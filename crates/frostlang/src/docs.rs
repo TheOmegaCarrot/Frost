@@ -1,0 +1,240 @@
+//! Documentation for script authors, carried by the modules it documents.
+//!
+//! A module's documentation is a [`Docs`].
+//! An extension crate defines its own with [`frost_docs!`](crate::frost_docs), in a function beside the one making its [`Extension`](crate::Extension),
+//! and attaches it with [`Extension::with_docs`](crate::Extension::with_docs):
+//!
+//! ```
+//! use frostlang::{Docs, Extension, Value, frost_docs};
+//!
+//! /// The script-author documentation of `ext.geometry`.
+//! pub fn docs() -> Docs {
+//!     frost_docs!(
+//!         "geometry",
+//!         r"# Geometry
+//!
+//! Shapes and their measures.
+//! "
+//!     )
+//! }
+//!
+//! /// The `ext.geometry` extension.
+//! pub fn extension() -> Extension {
+//!     Extension::builder("geometry")
+//!         .value("full_turn", Value::Int(360))
+//!         .build()
+//!         .with_docs(docs())
+//! }
+//! ```
+//!
+//! Keeping `docs` apart from `extension` lets tooling read the documentation without building the extension, which may need configuration.
+//! Having `extension` attach it keeps a configured [`Importer`](crate::Importer) self-describing (see [`Importer::modules`](crate::Importer::modules)).
+//!
+//! # Documentation in a build
+//!
+//! The `docs` feature decides whether [`frost_docs!`](crate::frost_docs) compiles Markdown into a build at all.
+//! It is off by default, and is best left for the final binary to decide:
+//! a library enabling it would force documentation on every build using it.
+//!
+//! This crate documents the globals ([`globals`]) and the language ([`language`]) itself.
+
+use std::borrow::Cow;
+
+/// The documentation of one module, or of one page about the language, for script authors:
+/// Markdown, named for what it documents.
+///
+/// Make one with [`frost_docs!`](crate::frost_docs), or, for documentation made at runtime, with [`new`](Self::new).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Docs {
+    name: Cow<'static, str>,
+    source: DocsSource,
+    markdown: Option<Cow<'static, str>>,
+}
+
+/// Where the Markdown of a [`Docs`] came from, for tools reporting problems in it.
+/// [`Display`](std::fmt::Display) gives a short description.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DocsSource {
+    /// A file, read by [`frost_docs!`](crate::frost_docs).
+    File {
+        /// The package invoking the macro.
+        package: &'static str,
+        /// The file's path as written, relative to the directory of `included_by`.
+        path: &'static str,
+        /// The source file invoking the macro, as [`file!`] names it.
+        included_by: &'static str,
+    },
+    /// Markdown written inline in a [`frost_docs!`](crate::frost_docs) invocation.
+    Inline {
+        /// The package invoking the macro.
+        package: &'static str,
+        /// The source file invoking the macro, as [`file!`] names it.
+        file: &'static str,
+        /// The line of the invocation, from 1.
+        line: u32,
+        /// The column of the invocation, from 1.
+        column: u32,
+    },
+    /// The label given to [`Docs::new`].
+    Label(Cow<'static, str>),
+}
+
+impl std::fmt::Display for DocsSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::File {
+                path, included_by, ..
+            } => write!(f, "{path} (included by {included_by})"),
+            Self::Inline {
+                file, line, column, ..
+            } => write!(f, "{file}:{line}:{column}"),
+            Self::Label(label) => f.write_str(label),
+        }
+    }
+}
+
+impl Docs {
+    /// Documentation named `name`, holding `markdown`.
+    /// `label` says where the Markdown came from, for tools reporting problems in it.
+    ///
+    /// The Markdown is kept whether or not the `docs` feature is enabled.
+    pub fn new(
+        name: impl Into<Cow<'static, str>>,
+        label: impl Into<Cow<'static, str>>,
+        markdown: impl Into<Cow<'static, str>>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            source: DocsSource::Label(label.into()),
+            markdown: Some(markdown.into()),
+        }
+    }
+
+    // `markdown` is `None` where the build leaves it out.
+    pub(crate) const fn from_macro(
+        name: &'static str,
+        source: DocsSource,
+        markdown: Option<&'static str>,
+    ) -> Self {
+        Self {
+            name: Cow::Borrowed(name),
+            source,
+            markdown: match markdown {
+                Some(markdown) => Some(Cow::Borrowed(markdown)),
+                None => None,
+            },
+        }
+    }
+
+    /// The name of what is documented: a module's own name, as `uuid` for the extension imported as `ext.uuid`, or a page's.
+    ///
+    /// A module's name here is the one it is known by in documentation,
+    /// even where a host has registered the module under another.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Where the Markdown came from, for tools reporting problems in it.
+    pub fn source(&self) -> &DocsSource {
+        &self.source
+    }
+
+    /// The Markdown, or `None` where this build leaves it out (see [`frost_docs!`](crate::frost_docs)).
+    pub fn markdown(&self) -> Option<&str> {
+        self.markdown.as_deref()
+    }
+}
+
+/// Makes the [`Docs`] named by its first argument from Markdown in a file, or written inline:
+///
+/// ```
+/// use frostlang::{Docs, frost_docs};
+///
+/// const INLINE: Docs = frost_docs!(
+///     "geometry",
+///     r"# Geometry
+///
+/// Shapes and their measures.
+/// "
+/// );
+/// ```
+///
+/// A file is named as [`include_str!`] names one, relative to the file invoking the macro:
+/// `frost_docs!("geometry", file = "geometry.md")`.
+///
+/// Without the `docs` feature of this crate, the Markdown is left out of the build:
+/// the file is never read, and the [`Docs`] holds no Markdown.
+/// The feature is this crate's, not the invoking crate's.
+/// A path is therefore checked only by a build with the feature,
+/// so a crate defining its docs should test with it enabled.
+///
+/// The result can initialize a `const` or `static`.
+#[macro_export]
+macro_rules! frost_docs {
+    ($name:expr, file = $path:literal $(,)?) => {
+        $crate::__private::macro_docs(
+            $name,
+            $crate::__private::DocsSource::File {
+                package: ::core::env!("CARGO_PKG_NAME"),
+                path: $path,
+                included_by: ::core::file!(),
+            },
+            $crate::__frost_docs_markdown!(file = $path),
+        )
+    };
+    ($name:expr, $markdown:literal $(,)?) => {
+        $crate::__private::macro_docs(
+            $name,
+            $crate::__private::DocsSource::Inline {
+                package: ::core::env!("CARGO_PKG_NAME"),
+                file: ::core::file!(),
+                line: ::core::line!(),
+                column: ::core::column!(),
+            },
+            $crate::__frost_docs_markdown!($markdown),
+        )
+    };
+}
+
+// The Markdown `frost_docs!` keeps, decided by this crate's `docs` feature.
+// It is defined once per state of the feature, rather than testing the feature in its expansion,
+// because a `cfg` in an expansion is evaluated in the invoking crate, against that crate's features.
+#[cfg(feature = "docs")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __frost_docs_markdown {
+    (file = $path:literal) => {
+        ::core::option::Option::Some(::core::include_str!($path))
+    };
+    ($markdown:literal) => {
+        ::core::option::Option::Some($markdown)
+    };
+}
+
+#[cfg(not(feature = "docs"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __frost_docs_markdown {
+    (file = $path:literal) => {
+        ::core::option::Option::None
+    };
+    // The unused `const` keeps inline Markdown type-checked without the feature, while emitting nothing.
+    ($markdown:literal) => {{
+        const _: &str = $markdown;
+        ::core::option::Option::None
+    }};
+}
+
+/// The documentation of the globals: the functions every script may call without importing anything.
+pub fn globals() -> Docs {
+    crate::frost_docs!("globals", file = "vm/globals.md")
+}
+
+/// The pages documenting the language itself, in reading order.
+pub fn language() -> &'static [Docs] {
+    static PAGES: [Docs; 1] = [crate::frost_docs!(
+        "introduction",
+        file = "docs/language/introduction.md"
+    )];
+    &PAGES
+}

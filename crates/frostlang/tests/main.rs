@@ -28,6 +28,7 @@ mod def_patterns;
 mod destructuring_in_blocks;
 mod disassemble;
 mod do_expressions;
+mod docs;
 mod effects;
 mod embedding;
 mod emitted_debug_info;

@@ -67,10 +67,7 @@ impl ImportResolver for Fails {
 }
 
 fn stdlib_module(name: &str, content: Value) -> StdlibModule {
-    StdlibModule(Module {
-        name: name.to_string(),
-        content,
-    })
+    StdlibModule(Module::new(name.to_string(), content))
 }
 
 /// An importer with a populated dummy registry and no resolvers.

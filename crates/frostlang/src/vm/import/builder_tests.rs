@@ -47,10 +47,7 @@ fn std_submap(builder: &ImporterBuilder) -> &FrostMap {
 
 /// A stdlib module with arbitrary content, as no real module's would be.
 fn stdlib_module(name: &str, content: Value) -> StdlibModule {
-    StdlibModule(Module {
-        name: name.to_string(),
-        content,
-    })
+    StdlibModule(Module::new(name.to_string(), content))
 }
 
 // -- Builder defaults / resolver registration --

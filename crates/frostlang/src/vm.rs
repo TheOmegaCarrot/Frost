@@ -29,7 +29,7 @@ pub use globals::{GLOBAL_NAMES, GLOBAL_PURITY, Purity};
 pub use import::{
     ComponentBuilder, Extension, ExtensionBuilder, ExtensionError, HostComponent,
     HostComponentBuilder, HostComponentError, ImportCtx, ImportResolver, Importer, ImporterBuilder,
-    InvalidComponentName, ModuleId, Stdlib, StdlibError, StdlibModule,
+    InvalidComponentName, ModuleId, RegisteredModule, Stdlib, StdlibError, StdlibModule,
 };
 pub use listing::{
     JumpTarget, ListedDebugInfo, ListedFunction, ListedInstruction, ListedSlot, Listing, Reference,

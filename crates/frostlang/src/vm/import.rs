@@ -2,7 +2,8 @@ use std::{borrow::Borrow, collections::BTreeMap, marker::PhantomData, sync::Arc}
 
 use crate::native::NativeDef;
 use crate::{
-    FrostError, MapKey, Value, ValueMap, core::util::identifier::is_identifier_like_and_not_keyword,
+    Docs, FrostError, MapKey, Value, ValueMap,
+    core::util::identifier::is_identifier_like_and_not_keyword,
 };
 
 use super::{ChildVmFactory, Vm};
@@ -126,8 +127,36 @@ pub trait ImportResolver: std::fmt::Debug + Send + Sync {
 pub struct Importer {
     // The tree of importable modules, including the stdlib, any extensions, and host-provided functionality.
     registry: Arc<BTreeMap<String, Value>>,
+    // The modules of the registry, one by one, in path order.
+    modules: Arc<[RegisteredModule]>,
     // The resolver sequence
     resolvers: Arc<[Arc<dyn ImportResolver>]>,
+}
+
+/// One module of an [`Importer`]'s registry, as [`Importer::modules`] lists them:
+/// a [`StdlibModule`], an [`Extension`], or a [`HostComponent`].
+#[derive(Debug, Clone)]
+pub struct RegisteredModule {
+    path: String,
+    content: Value,
+    docs: Option<Docs>,
+}
+
+impl RegisteredModule {
+    /// The path a script imports the module by: `std.math`, `ext.uuid`, or a host component's name.
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// The value a script receives from importing the module.
+    pub fn content(&self) -> &Value {
+        &self.content
+    }
+
+    /// The module's documentation for script authors, if it has any.
+    pub fn docs(&self) -> Option<&Docs> {
+        self.docs.as_ref()
+    }
 }
 
 /// Builds an [`Importer`] from an import registry and dynamic import resolvers.
@@ -138,6 +167,9 @@ pub struct Importer {
 pub struct ImporterBuilder {
     // Partial registry
     registry: BTreeMap<String, Value>,
+    // The registry's modules so far, keyed by path, for `Importer::modules`.
+    // Every method adding to or replacing part of `registry` updates this too, so that the listing describes exactly what scripts can import.
+    modules: BTreeMap<String, RegisteredModule>,
     // Growing list of resolvers
     resolvers: Vec<Arc<dyn ImportResolver>>,
 }
@@ -147,6 +179,18 @@ pub struct ImporterBuilder {
 struct Module {
     name: String,
     content: Value,
+    // Boxed so that rejections carrying a module back stay small.
+    docs: Option<Box<Docs>>,
+}
+
+impl Module {
+    fn new(name: String, content: Value) -> Self {
+        Self {
+            name,
+            content,
+            docs: None,
+        }
+    }
 }
 
 /// One standard-library module, such as the one imported as `std.math`.
@@ -176,6 +220,12 @@ impl StdlibModule {
     /// The module's content: the value a script receives from `import('std.{name}')`.
     pub fn content(&self) -> &Value {
         &self.0.content
+    }
+
+    /// The module's documentation for script authors, if it has any.
+    // TODO: nothing attaches documentation to a standard library module yet, so this is always `None`.
+    pub fn docs(&self) -> Option<&Docs> {
+        self.0.docs.as_deref()
     }
 }
 
@@ -270,6 +320,19 @@ impl Extension {
         &self.0.name
     }
 
+    /// Returns this extension documented by `docs`, replacing any documentation it had.
+    /// See the [`docs`](crate::docs) module.
+    #[must_use]
+    pub fn with_docs(mut self, docs: Docs) -> Self {
+        self.0.docs = Some(Box::new(docs));
+        self
+    }
+
+    /// The extension's documentation for script authors, if it has any.
+    pub fn docs(&self) -> Option<&Docs> {
+        self.0.docs.as_deref()
+    }
+
     /// Construct a new Extension.
     /// `name` must be a string that adheres to Frost's identifier rules. This includes forbidding
     /// Frost keywords being used as `Extension` names.
@@ -277,7 +340,7 @@ impl Extension {
     pub fn new(name: impl Into<String>, content: Value) -> Result<Self, InvalidComponentName> {
         let name = name.into();
         if is_identifier_like_and_not_keyword(&name) {
-            Ok(Self(Module { name, content }))
+            Ok(Self(Module::new(name, content)))
         } else {
             Err(InvalidComponentName(name))
         }
@@ -456,10 +519,7 @@ impl<T> ComponentBuilder<T> {
 
     /// The component, whose content is a Map of the entries.
     pub fn build(self) -> T {
-        (self.make)(Module {
-            name: self.name,
-            content: Value::from(self.entries),
-        })
+        (self.make)(Module::new(self.name, Value::from(self.entries)))
     }
 }
 
@@ -487,6 +547,19 @@ impl HostComponent {
         &self.0.name
     }
 
+    /// Returns this component documented by `docs`, replacing any documentation it had.
+    /// See the [`docs`](crate::docs) module.
+    #[must_use]
+    pub fn with_docs(mut self, docs: Docs) -> Self {
+        self.0.docs = Some(Box::new(docs));
+        self
+    }
+
+    /// The component's documentation for script authors, if it has any.
+    pub fn docs(&self) -> Option<&Docs> {
+        self.0.docs.as_deref()
+    }
+
     /// Construct a new HostComponent.
     /// `name` must be a string that adheres to Frost's identifier rules. This includes forbidding
     /// Frost keywords being used as `HostComponent` names.
@@ -494,7 +567,7 @@ impl HostComponent {
     pub fn new(name: impl Into<String>, content: Value) -> Result<Self, InvalidComponentName> {
         let name = name.into();
         if is_identifier_like_and_not_keyword(&name) {
-            Ok(Self(Module { name, content }))
+            Ok(Self(Module::new(name, content)))
         } else {
             Err(InvalidComponentName(name))
         }
@@ -562,14 +635,28 @@ impl ImporterBuilder {
     pub fn new() -> ImporterBuilder {
         Self {
             registry: BTreeMap::new(),
+            modules: BTreeMap::new(),
             resolvers: Vec::new(),
         }
+    }
+
+    /// Records `module`, registered at `path`, for [`Importer::modules`].
+    fn record(&mut self, path: String, module: &Module) {
+        let registered = RegisteredModule {
+            path: path.clone(),
+            content: module.content.clone(),
+            docs: module.docs.as_deref().cloned(),
+        };
+        self.modules.insert(path, registered);
     }
 
     /// Registers `extension` under `ext` (imported as `ext.{name}`).
     /// A name already claimed under `ext` is rejected with an [`ExtensionError`]
     /// handing the builder and the extension back unchanged.
     /// Imports under `ext` are a part of the import registry.
+    // The rejection hands the whole builder back by design, as the success does, so the `Result` is large either way.
+    // Boxing would only add an allocation.
+    #[allow(clippy::result_large_err)]
     pub fn with_extension(mut self, extension: Extension) -> Result<Self, ExtensionError> {
         // Extensions live under the `ext` namespace: a Map of extension-name -> content.
         let key = MapKey::from(extension.name());
@@ -587,6 +674,7 @@ impl ImporterBuilder {
             None => ValueMap::new(),
             Some(_) => unreachable!("the `ext` registry entry is always a Map"),
         };
+        self.record(format!("ext.{}", extension.name()), &extension.0);
         ext.insert(key, extension.0.content);
         self.registry
             .insert("ext".to_string(), Value::Map(ext.into()));
@@ -598,6 +686,8 @@ impl ImporterBuilder {
     /// rejected with a [`HostComponentError`] handing the builder and the
     /// component back unchanged.
     /// These components are a part of the import registry.
+    // Large by design, as for `with_extension`.
+    #[allow(clippy::result_large_err)]
     pub fn with_component(mut self, component: HostComponent) -> Result<Self, HostComponentError> {
         // Reservation is by *name*, not by presence,
         // so it holds regardless of whether `std`/`ext` are populated yet.
@@ -609,6 +699,7 @@ impl ImporterBuilder {
             return Err(HostComponentError::NameCollision(self, component));
         }
 
+        self.record(component.0.name.clone(), &component.0);
         self.registry.insert(component.0.name, component.0.content);
         Ok(self)
     }
@@ -618,6 +709,10 @@ impl ImporterBuilder {
     pub fn with_stdlib(mut self, stdlib: Stdlib) -> Self {
         // The `std` namespace is a Map of module-name -> content, replaced wholesale:
         // the stdlib is crate-controlled and has a single source.
+        self.modules.retain(|path, _| !path.starts_with("std."));
+        for StdlibModule(module) in &stdlib.modules {
+            self.record(format!("std.{}", module.name), module);
+        }
         let modules = stdlib
             .modules
             .into_iter()
@@ -640,12 +735,21 @@ impl ImporterBuilder {
     pub fn build(self) -> Arc<Importer> {
         Arc::new(Importer {
             registry: Arc::new(self.registry),
+            modules: self.modules.into_values().collect(),
             resolvers: Arc::from(self.resolvers),
         })
     }
 }
 
 impl Importer {
+    /// Every module of the registry, in path order:
+    /// each [`StdlibModule`] (`std.math`), [`Extension`] (`ext.uuid`), and [`HostComponent`].
+    ///
+    /// Modules an [`ImportResolver`] serves are not among them: they exist only once imported.
+    pub fn modules(&self) -> &[RegisteredModule] {
+        &self.modules
+    }
+
     pub(crate) fn import(&self, target: &str, ctx: &ImportCtx) -> Result<Value, FrostError> {
         // `target` is a `.`-separated path. The first segment selects a top-level
         // registry entry; the rest descend through nested Maps. A top-level hit is

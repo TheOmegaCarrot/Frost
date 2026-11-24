@@ -14,6 +14,7 @@
 //!   compiler errors to people, you probably want it. Implies `compile`.
 //! - `image`: the `image` module, for saving compiled programs to bytes and
 //!   loading them back.
+//! - `docs`: documentation for script authors, compiled in (see [`docs`]).
 //!
 //! A library that extends Frost, such as one providing native functions, should
 //! depend on this crate with `default-features = false`, so that its users
@@ -27,6 +28,7 @@ pub mod _conversions;
 #[cfg(feature = "compile")]
 pub mod compile;
 mod core;
+pub mod docs;
 #[cfg(feature = "image")]
 pub mod image;
 pub mod native;
@@ -41,14 +43,16 @@ pub use core::{
     write_escaped_string, write_quoted_string,
 };
 
+pub use docs::Docs;
+
 pub use vm::{
     AbortReason, Arity, CancelCallback, CancelToken, ChildVmFactory, Closure, CompiledProgram,
     ComponentBuilder, Extension, ExtensionBuilder, ExtensionError, HostComponent,
     HostComponentBuilder, HostComponentError, IdleVm, ImportCtx, ImportResolver, Importer,
     ImporterBuilder, InvalidComponentName, InvalidParams, MissingCaptures, ModuleId, NativeCtx,
-    NativeFn, NativeFunction, Param, Params, PrintSink, ProgramParts, ProgramResult, RunError,
-    RunErrorKind, SourceLocation, Stdlib, StdlibError, StdlibModule, StdoutSink, Vm, VmFactory,
-    VmRuntimeConfiguration, WellFormedProgram,
+    NativeFn, NativeFunction, Param, Params, PrintSink, ProgramParts, ProgramResult,
+    RegisteredModule, RunError, RunErrorKind, SourceLocation, Stdlib, StdlibError, StdlibModule,
+    StdoutSink, Vm, VmFactory, VmRuntimeConfiguration, WellFormedProgram,
 };
 
 /// Makes a Frost function from a Rust function.
@@ -345,6 +349,7 @@ pub mod __private {
     pub use crate::native::{Args, Bundle, FrostArg, IntoNativeResult, MutableBundle};
     pub use crate::{FrostType, NativeCtx, Params, Value, is_identifier_like_and_not_keyword};
 
+    pub use crate::docs::DocsSource;
     pub use crate::native::NativeDef;
 
     use std::borrow::Cow;
@@ -358,6 +363,15 @@ pub mod __private {
         make: fn(Cow<'static, str>) -> Value,
     ) -> NativeDef {
         NativeDef::new(base_name, make)
+    }
+
+    /// For [`frost_docs!`](crate::frost_docs).
+    pub const fn macro_docs(
+        name: &'static str,
+        source: DocsSource,
+        markdown: Option<&'static str>,
+    ) -> crate::Docs {
+        crate::Docs::from_macro(name, source, markdown)
     }
 
     /// `param`, narrowed to accept only `types`, for a `#[frost(types = ...)]`
