@@ -1,0 +1,73 @@
+//! FrostDoc: documentation for Frost's script authors, read from the Markdown that modules carry.
+//!
+//! A module's documentation arrives as a [`Docs`](frostlang::Docs) (see [`frostlang::docs`]).
+//! [`Module::from_docs`] reads it into a [`Module`], and [`Page::from_docs`] reads a page about the language into a [`Page`].
+//! Reading is total: every construct in the Markdown is kept, or reading fails with an [`IngestError`] locating it.
+//!
+//! The types serialize, through [`frostlang::to_value`], to the Frost form of the documentation:
+//! Maps tagged by `kind`, which a Frost script can match on.
+//! Every field is present, with Null for an absent value, such as an illustrative example's `expect`.
+//! The exception is an [`Expectation`], whose Frost form holds only the keys that apply:
+//! there Null is a value (`{result: null}` expects a Null result), so it cannot also mean absent.
+//!
+//! ```
+//! use frostlang::Docs;
+//! use frostlang_doc::{Block, Module};
+//!
+//! // Lines of Markdown, as a module's documentation file would hold them.
+//! // An array of lines, since a doctest drops a leading `# ` from its lines, which a heading has.
+//! let markdown = [
+//!     "# Geometry",
+//!     "",
+//!     "Shapes and their measures.",
+//!     "",
+//!     "## `full_turn`",
+//!     "",
+//!     "The degrees in a full turn.",
+//!     "",
+//!     "```frost",
+//!     "360 / 4",
+//!     "#= {result: 90}",
+//!     "```",
+//! ]
+//! .join("\n");
+//! let docs = Docs::new("geometry", "an example", markdown);
+//! let module = Module::from_docs(&docs)?;
+//! assert!(matches!(&module.body[..], [Block::Entry { path, .. }] if path == "full_turn"));
+//! # Ok::<(), frostlang_doc::IngestError>(())
+//! ```
+//!
+//! # The Markdown
+//!
+//! A document is CommonMark with GFM tables.
+//! It begins with its title, a `#` heading, and a summary paragraph.
+//!
+//! - A heading that is only a code span documents an item of the module: an entry, named by its path, as in `` ## `seed` `` or `` ## `ulid.new` ``.
+//!   A summary paragraph follows it. An entry holds no other entry, and each path is documented once.
+//! - A heading that is only a code span, marked `{.type}`, documents a type, as in `` ## `rng` {.type} ``.
+//!   A summary paragraph follows it, and its members are entries under it, each path beginning with the type's name and a `.`.
+//!   Each type is documented once.
+//! - Any other heading begins a section. A heading is at most one level deeper than the one before it, as `###` under `##`.
+//!   A heading has no attributes but `{.type}`; a literal `{` or `}` at its end is escaped, as `\{`.
+//! - A `frost` fence is an example, tested by running it.
+//!   It ends with its expectation: lines beginning `#=`, which together are a Frost Map.
+//!   The Map holds `result`, the value expected, or `raises`, a fragment of the expected error's message or an Array of them, none blank.
+//!   It may also hold `printed`, an Array of the text of each `print`.
+//!   A `frost illustrative` fence is an example that is not run. A fence naming another language, or none, is code that is not run.
+//!   Every fence is closed.
+//! - A link is written inline: to a URL, `[text](url)`, or, by the `frost:` scheme, to something documented, `[text](frost:path)`.
+//!   The shortcut ``[`path`]`` is a Frost link too.
+//! - Paragraphs, bullet and numbered lists, tables, code spans, emphasis, and strong emphasis are as CommonMark has them.
+//!   A table row has no more cells than its header; a `|` in a cell is escaped, as `\|`.
+//!
+//! A page documents no entries or types.
+//! Raw HTML, images, block quotes, horizontal rules, indented code, hard line breaks, footnotes, link titles, and link reference definitions are errors.
+
+mod emit;
+mod error;
+mod expect;
+mod ingest;
+mod ir;
+
+pub use error::IngestError;
+pub use ir::{Alignment, Block, Expectation, Inline, LinkTarget, Module, Outcome, Page};

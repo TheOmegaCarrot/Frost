@@ -1,0 +1,873 @@
+//! Markdown the documentation format rejects: each case's error and where it points.
+//!
+//! Most cases are a module's body, after a preamble giving it a title and a summary.
+//! Such a case's expected line counts from the body's first line, as line 1.
+
+use frostlang::Docs;
+use frostlang_doc::{IngestError, Module, Page};
+
+/// The lines before each case's body, giving it a title and a summary.
+const PREAMBLE: &str = r"# Title
+
+Summary.
+
+";
+
+/// One rejected document: what it is, and the error it must give.
+struct Rejection {
+    name: &'static str,
+    markdown: String,
+    /// A fragment the error's message contains.
+    fragment: &'static str,
+    /// The line the error points to, counted in the whole document.
+    line: u32,
+    column: u32,
+}
+
+/// A case whose Markdown is the whole document, its error pointing to `line` of the document.
+fn whole(
+    name: &'static str,
+    markdown: &str,
+    fragment: &'static str,
+    line: u32,
+    column: u32,
+) -> Rejection {
+    Rejection {
+        name,
+        markdown: markdown.to_string(),
+        fragment,
+        line,
+        column,
+    }
+}
+
+/// A case whose Markdown is a body after the preamble, its error pointing to `line` of the body.
+fn in_body(
+    name: &'static str,
+    body: &str,
+    fragment: &'static str,
+    line: u32,
+    column: u32,
+) -> Rejection {
+    let preamble_lines = u32::try_from(PREAMBLE.lines().count()).expect("the preamble is short");
+    Rejection {
+        name,
+        markdown: format!("{PREAMBLE}{body}"),
+        fragment,
+        line: preamble_lines + line,
+        column,
+    }
+}
+
+/// Checks that reading each case with `read` gives its error.
+fn check(cases: &[Rejection], read: impl Fn(&Docs) -> Result<(), IngestError>) {
+    for case in cases {
+        let docs = Docs::new("fixture", "a test", case.markdown.clone());
+        let error = read(&docs).expect_err(&format!("case `{}` is rejected", case.name));
+        let IngestError::Invalid {
+            line,
+            column,
+            message,
+            ..
+        } = &error
+        else {
+            panic!(
+                "case `{}` is rejected as invalid, not as {error:?}",
+                case.name
+            );
+        };
+        assert!(
+            message.contains(case.fragment),
+            "case `{}`: the message {message:?} names {:?}",
+            case.name,
+            case.fragment
+        );
+        assert_eq!(
+            (*line, *column),
+            (case.line, case.column),
+            "case `{}`: the error ({message}) points to the line and column of the problem",
+            case.name
+        );
+    }
+}
+
+fn read_module(docs: &Docs) -> Result<(), IngestError> {
+    Module::from_docs(docs).map(drop)
+}
+
+fn read_page(docs: &Docs) -> Result<(), IngestError> {
+    Page::from_docs(docs).map(drop)
+}
+
+#[test]
+fn a_malformed_document_is_rejected() {
+    check(
+        &[
+            whole("empty", "", "begins with its title", 1, 1),
+            whole("no title", "Summary.\n", "begins with its title", 1, 1),
+            whole(
+                "level-2 title",
+                r"## Title
+
+Summary.
+",
+                "begins with its title",
+                1,
+                1,
+            ),
+            whole(
+                "formatted title",
+                r"# A *b*
+
+Summary.
+",
+                "plain text",
+                1,
+                1,
+            ),
+            whole(
+                "title attribute",
+                r"# Title {#id}
+
+Summary.
+",
+                "no attributes",
+                1,
+                1,
+            ),
+            whole(
+                "empty title",
+                r"#
+
+Summary.
+",
+                "not empty",
+                1,
+                1,
+            ),
+            whole(
+                "no summary",
+                r"# Title
+
+## Section
+",
+                "summary paragraph must follow the title",
+                1,
+                1,
+            ),
+            whole(
+                "second title",
+                r"# Title
+
+Summary.
+
+# Again
+",
+                "only one `#` heading",
+                5,
+                1,
+            ),
+        ],
+        read_module,
+    );
+}
+
+#[test]
+fn a_misplaced_heading_is_rejected() {
+    check(
+        &[
+            in_body(
+                "skipped level",
+                r"## Two
+
+#### Four
+",
+                "must be under a level-3",
+                3,
+                1,
+            ),
+            in_body("empty heading", "##\n", "not empty", 1, 1),
+            in_body(
+                "heading id",
+                "## Section {#id}\n",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+            in_body(
+                "other class",
+                "## Section {.other}\n",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+            in_body(
+                "heading in a list",
+                "- ## In a list\n",
+                "a list item holds no heading",
+                1,
+                3,
+            ),
+        ],
+        read_module,
+    );
+}
+
+#[test]
+fn a_misplaced_entry_or_type_is_rejected() {
+    check(
+        &[
+            in_body(
+                "entry in an entry",
+                r"## `a`
+
+A.
+
+### `b`
+
+B.
+",
+                "holds no other entry",
+                5,
+                1,
+            ),
+            in_body(
+                "bad path",
+                r"## `a..b`
+
+A.
+",
+                "names separated by `.`",
+                1,
+                1,
+            ),
+            in_body(
+                "keyword path",
+                r"## `if`
+
+A.
+",
+                "names separated by `.`",
+                1,
+                1,
+            ),
+            in_body(
+                "no entry summary",
+                r"## `a`
+
+- A list.
+",
+                "summary paragraph must follow an entry",
+                1,
+                1,
+            ),
+            in_body(
+                "unnamed type",
+                r"## Shape {.type}
+
+A.
+",
+                "a type's heading is its name",
+                1,
+                1,
+            ),
+            in_body(
+                "dotted type",
+                r"## `a.b` {.type}
+
+A.
+",
+                "a type's name is one name",
+                1,
+                1,
+            ),
+            in_body(
+                "no type summary",
+                r"## `rng` {.type}
+
+### `rng.int`
+
+An Int.
+",
+                "summary paragraph must follow a type",
+                1,
+                1,
+            ),
+            in_body(
+                "foreign member",
+                r"## `rng` {.type}
+
+A.
+
+### `int`
+
+An Int.
+",
+                "path beginning `rng.`",
+                5,
+                1,
+            ),
+            in_body(
+                "member prefix only",
+                r"## `rng` {.type}
+
+A.
+
+### `rngx.int`
+
+An Int.
+",
+                "path beginning `rng.`",
+                5,
+                1,
+            ),
+            in_body(
+                "type in a type",
+                r"## `rng` {.type}
+
+A.
+
+### `inner` {.type}
+
+B.
+",
+                "belongs to a module",
+                5,
+                1,
+            ),
+            in_body(
+                "type in an entry",
+                r"## `a`
+
+A.
+
+### `inner` {.type}
+
+B.
+",
+                "belongs to a module",
+                5,
+                1,
+            ),
+        ],
+        read_module,
+    );
+}
+
+#[test]
+fn a_page_with_an_entry_or_type_is_rejected() {
+    check(
+        &[
+            in_body(
+                "entry",
+                r"## Section
+
+### `seed`
+
+A.
+",
+                "a page documents no entries",
+                3,
+                1,
+            ),
+            in_body(
+                "type",
+                r"## `rng` {.type}
+
+A.
+",
+                "a page documents no types",
+                1,
+                1,
+            ),
+        ],
+        read_page,
+    );
+}
+
+#[test]
+fn an_unsupported_construct_is_rejected() {
+    check(
+        &[
+            in_body("html block", "<div>x</div>\n", "raw HTML", 1, 1),
+            in_body("inline html", "a <b>x</b>\n", "raw HTML", 1, 3),
+            in_body("image", "an ![image](x.png)\n", "an image", 1, 4),
+            in_body("block quote", "> quoted\n", "a block quote", 1, 1),
+            in_body("rule", "***\n", "a horizontal rule", 1, 1),
+            in_body("indented code", "    code\n", "fenced", 1, 5),
+            in_body(
+                "hard break",
+                r"one\
+two
+",
+                "a hard line break",
+                1,
+                4,
+            ),
+            in_body(
+                "link title",
+                "[a](https://example.com \"t\")\n",
+                "no title",
+                1,
+                1,
+            ),
+            in_body("email autolink", "<someone@example.com>\n", "mailto", 1, 1),
+            in_body("numbered from 3", "3. three\n", "starts at 1", 1, 1),
+            in_body("empty frost path", "[a](frost:)\n", "names a path", 1, 1),
+        ],
+        read_module,
+    );
+}
+
+#[test]
+fn a_malformed_example_is_rejected() {
+    check(
+        &[
+            in_body(
+                "no expectation",
+                r"```frost
+1
+```
+",
+                "ends with its `#=` expectation",
+                1,
+                1,
+            ),
+            in_body(
+                "expectation mid-example",
+                r"```frost
+#= {result: 1}
+1
+```
+",
+                "must be the last lines",
+                1,
+                1,
+            ),
+            in_body(
+                "only an expectation",
+                r"```frost
+#= {result: 1}
+```
+",
+                "has code before",
+                1,
+                1,
+            ),
+            in_body(
+                "illustrative with expectation",
+                r"```frost illustrative
+1
+#= {result: 1}
+```
+",
+                "no `#=` expectation",
+                1,
+                1,
+            ),
+            in_body(
+                "frost with a word",
+                r"```frost tested
+1
+```
+",
+                "not `frost tested`",
+                1,
+                1,
+            ),
+            in_body(
+                "two words",
+                r"```two words
+x
+```
+",
+                "not `two words`",
+                1,
+                1,
+            ),
+        ],
+        read_module,
+    );
+}
+
+#[test]
+fn a_malformed_expectation_is_rejected() {
+    // An example of `1` whose expectation is `expectation`.
+    let example = |expectation: &str| {
+        format!(
+            r"```frost
+1
+#= {expectation}
+```
+"
+        )
+    };
+    check(
+        &[
+            in_body(
+                "does not compile",
+                &example("{result:"),
+                "does not compile",
+                1,
+                1,
+            ),
+            in_body(
+                "unbound name",
+                &example("{result: nowhere}"),
+                "`nowhere` is not defined",
+                1,
+                1,
+            ),
+            in_body(
+                "expectation raises",
+                &example("{result: 1 / 0}"),
+                "raises an error",
+                1,
+                1,
+            ),
+            in_body(
+                "not a Map",
+                &example("[1]"),
+                "an expectation is a Map",
+                1,
+                1,
+            ),
+            in_body(
+                "empty Map",
+                &example("{}"),
+                "one of `result` and `raises` is needed",
+                1,
+                1,
+            ),
+            in_body(
+                "printed alone",
+                &example("{printed: ['a']}"),
+                "one of `result` and `raises` is needed",
+                1,
+                1,
+            ),
+            in_body(
+                "unknown key",
+                &example("{result: 1, exports: {}}"),
+                r#"the key "exports""#,
+                1,
+                1,
+            ),
+            in_body("Int key", &example("{[1]: 1}"), "the key 1", 1, 1),
+            in_body(
+                "result and raises",
+                &example("{result: 1, raises: 'x'}"),
+                "not both",
+                1,
+                1,
+            ),
+            in_body(
+                "raises not text",
+                &example("{raises: 1}"),
+                "`raises` is a String",
+                1,
+                1,
+            ),
+            in_body(
+                "raises empty",
+                &example("{raises: []}"),
+                "`raises` is a String",
+                1,
+                1,
+            ),
+            in_body(
+                "blank fragment",
+                &example("{raises: ' '}"),
+                "none of them blank",
+                1,
+                1,
+            ),
+            in_body(
+                "blank fragment in an Array",
+                &example("{raises: ['zero', '']}"),
+                "none of them blank",
+                1,
+                1,
+            ),
+            in_body(
+                "printed not Strings",
+                &example("{result: 1, printed: [1]}"),
+                "`printed` is an Array of Strings",
+                1,
+                1,
+            ),
+            in_body(
+                "printed not an Array",
+                &example("{result: 1, printed: 'a'}"),
+                "`printed` is an Array of Strings",
+                1,
+                1,
+            ),
+            in_body(
+                "a Function",
+                &example("{result: [fn -> 1]}"),
+                "is plain data",
+                1,
+                1,
+            ),
+            // Limits stop a mistaken expectation rather than letting it hang the tool reading it.
+            in_body(
+                "endless recursion",
+                &example("{result: (fn f(n) -> 1 + f(n))(0)}"),
+                "raises an error",
+                1,
+                1,
+            ),
+            in_body(
+                "endless tail calls",
+                &example("{result: (fn f(n) -> f(n))(0)}"),
+                "raises an error",
+                1,
+                1,
+            ),
+        ],
+        read_module,
+    );
+}
+
+#[test]
+fn a_construct_the_parser_would_silently_alter_is_rejected() {
+    check(
+        &[
+            in_body(
+                "unclosed fence",
+                r"```toml
+a = 1
+
+## `seed`
+
+A.
+",
+                "closed by a matching fence",
+                1,
+                1,
+            ),
+            in_body(
+                "fence closed too short",
+                r"````
+x
+```
+",
+                "closed by a matching fence",
+                1,
+                1,
+            ),
+            in_body(
+                "extra table cell",
+                r"| a | b |
+| - | - |
+| 1 | 2 | 3 |
+",
+                "no more cells than its header",
+                3,
+                11,
+            ),
+            in_body(
+                "unescaped pipe in a cell",
+                r"| a |
+| - |
+| Int | Float |
+",
+                "no more cells than its header",
+                3,
+                9,
+            ),
+            in_body(
+                "empty heading attributes",
+                "## The empty Map {}\n",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+            in_body(
+                "one-character heading attribute",
+                "## Sets {x}\n",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+            in_body(
+                "empty attributes on an entry",
+                r"## `seed` {}
+
+A.
+",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+            whole(
+                "empty attributes on a title",
+                r"# Title {}
+
+Summary.
+",
+                "no attributes",
+                1,
+                1,
+            ),
+            in_body(
+                "empty attributes before a closing sequence",
+                "## Sets {} ##\n",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+            in_body(
+                "empty attributes on a setext heading",
+                r"Sets {}
+---
+",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+            in_body(
+                "one-character token after the type class",
+                r"## `rng` {.type x}
+
+A.
+",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+            in_body(
+                "one-character token before the type class",
+                r"## `rng` {x .type}
+
+A.
+",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+            in_body(
+                "one-character id beside the type class",
+                r"## `rng` {.type #}
+
+A.
+",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+            in_body(
+                "footnote",
+                r"A[^1].
+
+[^1]: Note.
+",
+                "a footnote",
+                1,
+                2,
+            ),
+            in_body("footnote definition", "[^1]: Note.\n", "a footnote", 1, 1),
+            in_body(
+                "reference definition",
+                r"[text][ref]
+
+[ref]: https://example.com
+",
+                "written inline",
+                3,
+                1,
+            ),
+            in_body(
+                "unused reference definition",
+                r"Text.
+
+[ref]: https://example.com
+",
+                "written inline",
+                3,
+                1,
+            ),
+        ],
+        read_module,
+    );
+}
+
+#[test]
+fn an_item_documented_twice_is_rejected() {
+    check(
+        &[
+            in_body(
+                "entry",
+                r"## `seed`
+
+A.
+
+## `seed`
+
+B.
+",
+                "the entry `seed` is documented twice",
+                5,
+                1,
+            ),
+            in_body(
+                "entry in another section",
+                r"## One
+
+### `seed`
+
+A.
+
+## Two
+
+### `seed`
+
+B.
+",
+                "the entry `seed` is documented twice",
+                9,
+                1,
+            ),
+            in_body(
+                "type",
+                r"## `rng` {.type}
+
+A.
+
+## `rng` {.type}
+
+B.
+",
+                "the type `rng` is documented twice",
+                5,
+                1,
+            ),
+        ],
+        read_module,
+    );
+}
+
+#[test]
+fn an_error_position_counts_characters_not_bytes() {
+    check(
+        &[in_body(
+            "inline html after multi-byte text",
+            "\u{e9} <b>x</b>\n",
+            "raw HTML",
+            1,
+            3,
+        )],
+        read_module,
+    );
+}
+
+#[test]
+fn an_error_names_its_source_line_and_column() {
+    let docs = Docs::new("fixture", "a test", format!("{PREAMBLE}> quoted\n"));
+    let error = Module::from_docs(&docs).expect_err("a block quote is rejected");
+    assert_eq!(
+        error.to_string(),
+        "a test, line 5, column 1: documentation has no place for a block quote"
+    );
+}

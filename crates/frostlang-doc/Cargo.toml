@@ -1,0 +1,26 @@
+[package]
+name = "frostlang-doc"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+# See `[[test]]`.
+autotests = false
+
+[dependencies]
+# With `docs`: anyone using the doc system gets the documentation compiled in.
+frostlang = { workspace = true, features = ["docs"] }
+# CommonMark, as rustdoc parses it. No defaults: they are its HTML renderer and
+# command-line tool.
+pulldown-cmark = { version = "0.13", default-features = false }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+# One binary for every integration test, rather than one per file, to save the
+# build time and disk of linking each separately. Each file in `tests/` is a
+# module of `tests/main.rs`, which must declare it.
+[[test]]
+name = "integration"
+path = "tests/main.rs"
+
+[lints]
+workspace = true
