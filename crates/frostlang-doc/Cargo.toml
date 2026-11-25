@@ -9,6 +9,8 @@ autotests = false
 [dependencies]
 # With `docs`: anyone using the doc system gets the documentation compiled in.
 frostlang = { workspace = true, features = ["docs"] }
+# To check that illustrative examples parse, without compiling them.
+frostlang-parse = { workspace = true }
 # CommonMark, as rustdoc parses it. No defaults: they are its HTML renderer and
 # command-line tool.
 pulldown-cmark = { version = "0.13", default-features = false }

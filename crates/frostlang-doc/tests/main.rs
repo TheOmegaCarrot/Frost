@@ -1,9 +1,12 @@
 //! The integration tests, built as one binary: each file here is a module.
 
 // Shared harness.
+mod geometry;
 mod helpers;
 
 mod canonical_spelling;
+mod checking;
+mod doc_set;
 mod frost_form;
 mod ingestion;
 mod rejections;

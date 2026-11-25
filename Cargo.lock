@@ -1074,6 +1074,7 @@ name = "frostlang-doc"
 version = "0.0.1"
 dependencies = [
  "frostlang",
+ "frostlang-parse",
  "pulldown-cmark",
  "serde",
  "thiserror",

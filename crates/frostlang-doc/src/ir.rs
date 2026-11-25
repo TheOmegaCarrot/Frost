@@ -130,7 +130,7 @@ pub struct Expectation {
 pub enum Outcome {
     /// It completes, with this value: plain data, holding no Function or Opaque.
     Result(Value),
-    /// It raises an error whose message contains each of these fragments.
+    /// It raises an error whose message contains each of these fragments, ignoring case.
     Raises(Vec<String>),
 }
 

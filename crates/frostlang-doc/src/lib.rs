@@ -53,21 +53,42 @@
 //!   It ends with its expectation: lines beginning `#=`, which together are a Frost Map.
 //!   The Map holds `result`, the value expected, or `raises`, a fragment of the expected error's message or an Array of them, none blank.
 //!   It may also hold `printed`, an Array of the text of each `print`.
-//!   A `frost illustrative` fence is an example that is not run. A fence naming another language, or none, is code that is not run.
+//!   A `frost illustrative` fence is an example that is not run, for code with effects or results that can't be pinned;
+//!   it is still checked to be valid Frost syntax.
+//!   A fence naming another language, or none, is code that is not run.
 //!   Every fence is closed.
 //! - A link is written inline: to a URL, `[text](url)`, or, by the `frost:` scheme, to something documented, `[text](frost:path)`.
-//!   The shortcut ``[`path`]`` is a Frost link too.
+//!   The shortcut ``[`path`]`` is a Frost link too. [`DocSet::resolve`] gives what a path may name.
 //! - Paragraphs, bullet and numbered lists, tables, code spans, emphasis, and strong emphasis are as CommonMark has them.
 //!   A table row has no more cells than its header; a `|` in a cell is escaped, as `\|`.
 //!
 //! A page documents no entries or types.
 //! Raw HTML, images, block quotes, horizontal rules, indented code, hard line breaks, footnotes, link titles, and link reference definitions are errors.
+//!
+//! # Checking
+//!
+//! A module's own crate checks its documentation against the module, in a test,
+//! with [`check`], or [`check_extension`] for an extension: entries against items, examples against their expectations, and links.
+//! [`check_core`] checks the core's own documentation.
+//!
+//! A [`DocSet`] holds the documentation of a whole build, for rendering it and for checking its links together.
 
+mod check;
+mod docset;
 mod emit;
 mod error;
 mod expect;
+mod failure;
 mod ingest;
 mod ir;
+mod items;
+mod place;
+mod run;
+mod walk;
 
+pub use check::{check, check_core, check_extension};
+pub use docset::{DocSet, References, Resolution};
 pub use error::IngestError;
+pub use failure::{CheckError, Failure, Problem};
 pub use ir::{Alignment, Block, Expectation, Inline, LinkTarget, Module, Outcome, Page};
+pub use place::{Document, Location, Target};
