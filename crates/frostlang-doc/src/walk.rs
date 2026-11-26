@@ -1,6 +1,6 @@
 //! Walking a document's content, noting where each entry, example, and link sits.
 
-use crate::{Block, Expectation, Inline, LinkTarget};
+use crate::{Block, Disambiguator, Expectation, Inline, LinkTarget};
 
 /// What a document's content holds, each part with the item it sits under.
 #[derive(Default)]
@@ -31,6 +31,7 @@ pub(crate) struct FoundLink<'a> {
     // The entry or type the link sits under, if any.
     pub(crate) item: Option<&'a str>,
     pub(crate) path: &'a str,
+    pub(crate) disambiguator: Option<Disambiguator>,
 }
 
 impl<'a> Contents<'a> {
@@ -140,10 +141,15 @@ impl<'a> Walker<'a> {
                 Inline::Text { .. } | Inline::Code { .. } => {}
                 Inline::Emphasis { text } | Inline::Strong { text } => self.inlines(text, scope),
                 Inline::Link { target, text } => {
-                    if let LinkTarget::Frost { path } = target {
+                    if let LinkTarget::Frost {
+                        path,
+                        disambiguator,
+                    } = target
+                    {
                         self.contents.links.push(FoundLink {
                             item: scope.item,
                             path,
+                            disambiguator: *disambiguator,
                         });
                     }
                     self.inlines(text, scope);

@@ -1,7 +1,9 @@
 //! What each Markdown construct reads as.
 
 use frostlang::{Docs, Value};
-use frostlang_doc::{Alignment, Block, Expectation, Inline, LinkTarget, Module, Outcome, Page};
+use frostlang_doc::{
+    Alignment, Block, Disambiguator, Expectation, Inline, LinkTarget, Module, Outcome, Page,
+};
 
 use crate::helpers::{code, paragraph, strings, text};
 
@@ -506,6 +508,7 @@ fn links_point_to_urls_or_frost_paths() {
     };
     let frost = |path: &str| LinkTarget::Frost {
         path: path.to_string(),
+        disambiguator: None,
     };
     assert_eq!(
         blocks,
@@ -521,6 +524,36 @@ fn links_point_to_urls_or_frost_paths() {
                     url("https://example.com/auto"),
                     vec![text("https://example.com/auto")]
                 ),
+            ],
+        }]
+    );
+}
+
+#[test]
+fn a_link_path_may_carry_a_disambiguator() {
+    let blocks = body(
+        "[`type@u64`] [`item@u64`] [`global@map`] [the type](frost:type@u64) [`type@u64`](frost:type@u64)\n",
+    );
+    let link = |target: LinkTarget, text: Vec<Inline>| Inline::Link { target, text };
+    let frost = |disambiguator: Disambiguator, path: &str| LinkTarget::Frost {
+        path: path.to_string(),
+        disambiguator: Some(disambiguator),
+    };
+    assert_eq!(
+        blocks,
+        [Block::Paragraph {
+            text: vec![
+                // A shortcut shows its bare path.
+                link(frost(Disambiguator::Type, "u64"), vec![code("u64")]),
+                text(" "),
+                link(frost(Disambiguator::Item, "u64"), vec![code("u64")]),
+                text(" "),
+                link(frost(Disambiguator::Global, "map"), vec![code("map")]),
+                text(" "),
+                // Any other link keeps the text it was given.
+                link(frost(Disambiguator::Type, "u64"), vec![text("the type")]),
+                text(" "),
+                link(frost(Disambiguator::Type, "u64"), vec![code("type@u64")]),
             ],
         }]
     );

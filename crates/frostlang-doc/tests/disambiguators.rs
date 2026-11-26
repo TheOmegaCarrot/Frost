@@ -1,0 +1,693 @@
+//! Disambiguators: `type@`, `item@`, and `global@` choosing among what a link's path may name.
+
+use frostlang::{Docs, Extension, HostComponent, ImporterBuilder, Value};
+use frostlang_doc::{
+    Candidate, Disambiguator, DocSet, Document, Location, Problem, Resolution, Target, check,
+    check_extension,
+};
+
+use crate::geometry::{self, ORIGIN, at, failures, problems};
+
+/// A type of the extension's own name as its Function `double`.
+const DOUBLE_TYPE: &str = r"## `double` {.type}
+
+What doubling gives.
+";
+
+fn own_document() -> Document {
+    Document::Module {
+        path: "ext.geometry".to_string(),
+    }
+}
+
+fn units_document() -> Document {
+    Document::Namespace {
+        module: "ext.geometry".to_string(),
+        namespace: "units".to_string(),
+    }
+}
+
+fn entry(path: &str) -> Target {
+    Target::Entry {
+        document: own_document(),
+        path: path.to_string(),
+    }
+}
+
+fn of_type(name: &str) -> Target {
+    Target::Type {
+        document: own_document(),
+        name: name.to_string(),
+    }
+}
+
+/// A page about the language, from which links resolve only absolutely.
+fn a_page() -> Document {
+    Document::Page {
+        path: "lang.overview".to_string(),
+    }
+}
+
+/// A set of the extension documented by `docs`.
+fn set_of(docs: Vec<Docs>) -> DocSet {
+    let importer = ImporterBuilder::new()
+        .with_extension(geometry::extension(false).with_docs(docs))
+        .expect("an empty importer accepts any extension")
+        .build();
+    DocSet::from_importer(&importer).expect("the set assembles")
+}
+
+/// A set of the extension documented with `more`.
+fn set_with(more: &str) -> DocSet {
+    set_of(geometry::docs(more))
+}
+
+/// The extension documented with `units` in a document of its own and, in its own document, a type `units` too, then `more`.
+fn units_namespace_and_type(more: &str) -> Vec<Docs> {
+    let own = format!(
+        r"# Geometry
+
+Shapes and their measures.
+
+## `double`
+
+Twice a number.
+
+## `origin`
+
+The origin.
+
+## `pen` {{.type}}
+
+A pen.
+
+### `pen.ink`
+
+The pen's ink.
+
+## `units` {{.type}}
+
+A unit of measure.
+
+{more}"
+    );
+    let units = r"# Units
+
+Conversions.
+
+## `units.half`
+
+Half a number.
+";
+    vec![
+        Docs::new("geometry", ORIGIN, own),
+        Docs::new("geometry.units", ORIGIN, units),
+    ]
+}
+
+/// Checks that `resolution` is ambiguous among exactly `expected`, in any order.
+fn assert_ambiguous(resolution: Resolution, expected: &[Target], context: &str) {
+    let Resolution::Ambiguous(targets) = resolution else {
+        panic!("{context}: ambiguous among {expected:?}, not {resolution:?}");
+    };
+    assert_eq!(targets.len(), expected.len(), "{context}: {targets:?}");
+    for target in expected {
+        assert!(
+            targets.contains(target),
+            "{context}: {target:?} among {targets:?}"
+        );
+    }
+}
+
+/// Checks that `problem` is an ambiguous link to `path`, with `disambiguator`, among exactly `expected`, in any order.
+fn assert_ambiguous_link(
+    problem: &Problem,
+    path: &str,
+    disambiguator: Option<Disambiguator>,
+    expected: &[Candidate],
+) {
+    let Problem::AmbiguousLink {
+        path: link_path,
+        disambiguator: link_disambiguator,
+        candidates,
+    } = problem
+    else {
+        panic!("an ambiguous link, not {problem:?}");
+    };
+    assert_eq!(
+        (link_path.as_str(), *link_disambiguator),
+        (path, disambiguator),
+        "the link as written"
+    );
+    assert_eq!(candidates.len(), expected.len(), "{candidates:?}");
+    for candidate in expected {
+        assert!(
+            candidates.contains(candidate),
+            "{candidate:?} among {candidates:?}"
+        );
+    }
+}
+
+// -- Resolution --
+
+#[test]
+fn a_bare_path_naming_an_entry_and_a_type_is_ambiguous() {
+    let set = set_with(DOUBLE_TYPE);
+    let both = [entry("double"), of_type("double")];
+    assert_ambiguous(
+        set.resolve(&own_document(), "double"),
+        &both,
+        "relative to the module",
+    );
+    assert_ambiguous(
+        set.resolve(&a_page(), "ext.geometry.double"),
+        &both,
+        "absolutely",
+    );
+}
+
+#[test]
+fn a_disambiguator_chooses_a_type_or_an_item() {
+    let set = set_with(DOUBLE_TYPE);
+    let cases = [
+        (own_document(), "type@double", of_type("double")),
+        (own_document(), "item@double", entry("double")),
+        (a_page(), "type@ext.geometry.double", of_type("double")),
+        (a_page(), "item@ext.geometry.double", entry("double")),
+    ];
+    for (from, path, target) in cases {
+        assert_eq!(
+            set.resolve(&from, path),
+            Resolution::Found(target),
+            "`{path}` from {from}"
+        );
+    }
+}
+
+#[test]
+fn a_disambiguator_chooses_a_namespace_s_document_or_a_type_of_its_name() {
+    // As `ext.formats` has a namespace `u64`, with a document of its own, and a type `u64`.
+    let set = set_of(units_namespace_and_type(""));
+    let namespace = Target::Document(units_document());
+    let both = [namespace.clone(), of_type("units")];
+    for from in [own_document(), units_document()] {
+        assert_ambiguous(set.resolve(&from, "units"), &both, &format!("from {from}"));
+        assert_eq!(
+            set.resolve(&from, "item@units"),
+            Resolution::Found(namespace.clone()),
+            "from {from}"
+        );
+        assert_eq!(
+            set.resolve(&from, "type@units"),
+            Resolution::Found(of_type("units")),
+            "from {from}"
+        );
+    }
+    assert_ambiguous(
+        set.resolve(&a_page(), "ext.geometry.units"),
+        &both,
+        "absolutely",
+    );
+    assert_eq!(
+        set.resolve(&a_page(), "item@ext.geometry.units"),
+        Resolution::Found(namespace)
+    );
+}
+
+#[test]
+fn a_disambiguator_may_prefix_any_path_it_admits() {
+    // Needed only where a path is ambiguous, a disambiguator is welcome anywhere, but must fit what the path names.
+    let set = set_with("");
+    let cases = [
+        ("item@units.half", Resolution::Found(entry("units.half"))),
+        ("type@pen", Resolution::Found(of_type("pen"))),
+        (
+            "item@ext.geometry",
+            Resolution::Found(Target::Document(own_document())),
+        ),
+        ("type@units.half", Resolution::Broken),
+        ("item@pen", Resolution::Broken),
+    ];
+    for (path, expected) in cases {
+        assert_eq!(set.resolve(&own_document(), path), expected, "`{path}`");
+    }
+}
+
+#[test]
+fn a_path_whose_at_sign_follows_no_disambiguator_is_broken() {
+    let set = set_with("");
+    assert_eq!(
+        set.resolve(&own_document(), "kind@double"),
+        Resolution::Broken
+    );
+}
+
+#[test]
+fn global_reaches_a_global_that_a_module_entry_shadows() {
+    // `tools` documents a constant named as the global `print`.
+    let tools = HostComponent::builder("tools")
+        .value("print", Value::Int(1))
+        .build()
+        .with_docs([Docs::new(
+            "tools",
+            "the tools docs",
+            r"# Tools
+
+Tools.
+
+## `print`
+
+A constant.
+",
+        )]);
+    let importer = ImporterBuilder::new()
+        .with_component(tools)
+        .expect("an empty importer accepts any component")
+        .build();
+    let set = DocSet::from_importer(&importer).expect("the set assembles");
+    let tools = Document::Module {
+        path: "tools".to_string(),
+    };
+    let global_print = Target::Entry {
+        document: Document::Globals,
+        path: "print".to_string(),
+    };
+    assert_eq!(
+        set.resolve(&tools, "print"),
+        Resolution::Found(Target::Entry {
+            document: tools.clone(),
+            path: "print".to_string(),
+        }),
+        "a bare name resolves relative to its module first"
+    );
+    assert_eq!(
+        set.resolve(&tools, "global@print"),
+        Resolution::Found(global_print.clone())
+    );
+    assert_eq!(
+        set.resolve(&a_page(), "global@print"),
+        Resolution::Found(global_print)
+    );
+    assert_eq!(
+        set.resolve(&tools, "global@tools"),
+        Resolution::Broken,
+        "only a global"
+    );
+}
+
+// -- Checking --
+
+#[test]
+fn an_ambiguous_link_fails_naming_the_disambiguator_reaching_each_target() {
+    let more = format!(
+        r"{DOUBLE_TYPE}
+## Links
+
+To [`double`].
+"
+    );
+    let failures = geometry::check(&more);
+    let [(location, problem)] = problems(&failures).try_into().unwrap_or_else(|problems| {
+        panic!("one failure, not {problems:?}");
+    });
+    assert_eq!(location, at(None));
+    assert_ambiguous_link(
+        &problem,
+        "double",
+        None,
+        &[
+            Candidate {
+                target: entry("double"),
+                disambiguators: vec![Disambiguator::Item],
+            },
+            Candidate {
+                target: of_type("double"),
+                disambiguators: vec![Disambiguator::Type],
+            },
+        ],
+    );
+}
+
+#[test]
+fn a_link_to_a_namespace_and_a_type_of_one_name_fails_naming_the_disambiguator_reaching_each() {
+    let failures = failures(check_extension(
+        &units_namespace_and_type(
+            r"## Links
+
+To [`units`].
+",
+        ),
+        [geometry::extension(false)],
+    ));
+    let [(location, problem)] = problems(&failures).try_into().unwrap_or_else(|problems| {
+        panic!("one failure, not {problems:?}");
+    });
+    assert_eq!(location, at(None));
+    assert_ambiguous_link(
+        &problem,
+        "units",
+        None,
+        &[
+            Candidate {
+                target: Target::Document(units_document()),
+                disambiguators: vec![Disambiguator::Item],
+            },
+            Candidate {
+                target: of_type("units"),
+                disambiguators: vec![Disambiguator::Type],
+            },
+        ],
+    );
+}
+
+#[test]
+fn a_failing_disambiguated_link_is_reported_as_written() {
+    let failures = geometry::check(
+        r"## Links
+
+To [`type@units.half`].
+",
+    );
+    let [(_, problem)] = problems(&failures).try_into().unwrap_or_else(|problems| {
+        panic!("one failure, not {problems:?}");
+    });
+    assert_eq!(
+        problem,
+        Problem::BrokenLink {
+            path: "units.half".to_string(),
+            disambiguator: Some(Disambiguator::Type),
+        }
+    );
+    assert_eq!(
+        problem.to_string(),
+        "the link to `type@units.half` resolves to nothing"
+    );
+}
+
+#[test]
+fn a_disambiguated_link_may_stay_ambiguous() {
+    // A host component `lang` documenting `overview`, beside the page `lang.overview`: both items, neither a global.
+    let lang = HostComponent::builder("lang")
+        .value("overview", Value::Int(1))
+        .build()
+        .with_docs([Docs::new(
+            "lang",
+            "the lang docs",
+            r"# Lang
+
+A component.
+
+## `overview`
+
+A constant.
+",
+        )]);
+    let importer = ImporterBuilder::new()
+        .with_extension(geometry::extension(false))
+        .expect("an empty importer accepts any extension")
+        .with_component(lang)
+        .expect("the component's name is free")
+        .build();
+    let docs = geometry::docs(
+        r"## Links
+
+To [`item@lang.overview`].
+",
+    );
+    let failures = failures(check(&docs, "ext.geometry", &[importer]));
+    let [(_, problem)] = problems(&failures).try_into().unwrap_or_else(|problems| {
+        panic!("one failure, not {problems:?}");
+    });
+    assert_ambiguous_link(
+        &problem,
+        "lang.overview",
+        Some(Disambiguator::Item),
+        &[
+            Candidate {
+                target: Target::Entry {
+                    document: Document::Module {
+                        path: "lang".to_string(),
+                    },
+                    path: "overview".to_string(),
+                },
+                disambiguators: Vec::new(),
+            },
+            Candidate {
+                target: Target::Document(a_page()),
+                disambiguators: Vec::new(),
+            },
+        ],
+    );
+}
+
+#[test]
+fn disambiguated_links_pass() {
+    let more = format!(
+        r"{DOUBLE_TYPE}
+## Links
+
+To [`type@double`], [`item@double`], and [`global@print`].
+"
+    );
+    let checked = check_extension(&geometry::docs(&more), [geometry::extension(false)]);
+    assert_eq!(checked, Ok(()));
+}
+
+#[test]
+fn an_entry_for_a_namespace_with_a_document_of_its_own_fails() {
+    // With both, `item@units` would have two candidates.
+    let own = Docs::new(
+        "geometry",
+        ORIGIN,
+        r"# Geometry
+
+Shapes and their measures.
+
+## `double`
+
+Twice a number.
+
+## `units`
+
+Conversions.
+
+## `origin`
+
+The origin.
+
+## `pen` {.type}
+
+A pen.
+
+### `pen.ink`
+
+The pen's ink.
+",
+    );
+    let units = Docs::new(
+        "geometry.units",
+        ORIGIN,
+        r"# Units
+
+Conversions.
+
+## `units.half`
+
+Half a number.
+",
+    );
+    let failures = failures(check_extension(&[own, units], [geometry::extension(false)]));
+    assert_eq!(
+        problems(&failures),
+        [(at(Some("units")), Problem::EntryForDocumentedNamespace)]
+    );
+}
+
+#[test]
+fn a_type_s_member_at_the_path_of_a_namespace_with_a_document_of_its_own_fails() {
+    // The type `pen`'s member `pen.ink` is also the namespace `pen.ink`, documented in a document of its own:
+    // with both, `item@pen.ink` would have two candidates.
+    let extension = Extension::builder("probe")
+        .module("pen", |pen| {
+            pen.module("ink", |ink| ink.value("color", Value::from("blue")))
+        })
+        .build();
+    let own = Docs::new(
+        "probe",
+        ORIGIN,
+        r"# Probe
+
+Pens.
+
+## `pen` {.type}
+
+A pen.
+
+### `pen.ink`
+
+Its ink.
+",
+    );
+    let ink = Docs::new(
+        "probe.pen.ink",
+        ORIGIN,
+        r"# Ink
+
+Ink.
+",
+    );
+    let failures = failures(check_extension(&[own, ink], [extension]));
+    let member = Location {
+        document: Document::Module {
+            path: "ext.probe".to_string(),
+        },
+        item: Some("pen.ink".to_string()),
+    };
+    assert_eq!(
+        problems(&failures),
+        [(member, Problem::EntryForDocumentedNamespace)]
+    );
+}
+
+#[test]
+fn a_type_documented_twice_fails_once_not_again_for_each_member() {
+    let mut docs = units_namespace_and_type("");
+    docs[1] = Docs::new(
+        "geometry.units",
+        ORIGIN,
+        r"# Units
+
+Conversions.
+
+## `units.half`
+
+Half a number.
+
+## `pen` {.type}
+
+A pen, again.
+
+### `pen.ink`
+
+The pen's ink, again.
+",
+    );
+    let failures = failures(check_extension(&docs, [geometry::extension(false)]));
+    let again = Location {
+        document: units_document(),
+        item: Some("pen".to_string()),
+    };
+    assert_eq!(problems(&failures), [(again, Problem::DocumentedTwice)]);
+}
+
+#[test]
+fn a_type_s_member_and_an_entry_of_one_path_in_two_documents_fail() {
+    // The type `pen`'s member `pen.ink` in the own document, and an entry `pen.ink` in the document of the namespace `pen`:
+    // with both, `item@pen.ink` would have two candidates.
+    let pen = Docs::new(
+        "geometry.pen",
+        ORIGIN,
+        r"# Pen
+
+The pen's namespace.
+
+## `pen.ink`
+
+The pen's ink, again.
+",
+    );
+    let mut docs = geometry::docs("");
+    docs.push(pen);
+    let failures = failures(check_extension(&docs, [geometry::extension(false)]));
+    let pen_document = Location {
+        document: Document::Namespace {
+            module: "ext.geometry".to_string(),
+            namespace: "pen".to_string(),
+        },
+        item: Some("pen.ink".to_string()),
+    };
+    assert_eq!(
+        problems(&failures),
+        [(pen_document, Problem::DocumentedTwice)]
+    );
+}
+
+// -- Dropped entries --
+
+#[test]
+fn a_disambiguated_link_to_an_entry_the_configuration_dropped_is_unavailable() {
+    // A component `extra` is linked to absolutely as `item@extra`, but the module means its own dropped entry.
+    let extra = HostComponent::builder("extra")
+        .value("answer", Value::Int(42))
+        .build()
+        .with_docs([Docs::new(
+            "extra",
+            "the extra docs",
+            r"# Extra
+
+Data.
+",
+        )]);
+    let more = r"## `extra`
+
+Not in this configuration.
+";
+    let importer = ImporterBuilder::new()
+        .with_extension(geometry::extension(false).with_docs(geometry::docs(more)))
+        .expect("an empty importer accepts any extension")
+        .with_component(extra)
+        .expect("the component's name is free")
+        .build();
+    let set = DocSet::from_importer(&importer).expect("the set assembles");
+    for path in ["item@extra", "item@ext.geometry.extra"] {
+        assert_eq!(
+            set.resolve(&own_document(), path),
+            Resolution::Unavailable,
+            "`{path}`"
+        );
+    }
+}
+
+// -- Rendering --
+
+#[test]
+fn the_book_links_a_disambiguated_link_to_its_target_showing_the_bare_path() {
+    let more = format!(
+        r"{DOUBLE_TYPE}
+## Links
+
+To [`type@double`] and [`item@double`].
+"
+    );
+    let book =
+        frostlang_doc::mdbook::render(&set_with(&more), "Geometry").expect("every link resolves");
+    let page = page(&book, "src/ext/geometry.md");
+    assert!(
+        page.contains("To [`double`](#type.double) and [`double`](#item.double)."),
+        "{page}"
+    );
+}
+
+#[test]
+fn the_book_links_item_to_a_namespace_s_own_page() {
+    let docs = units_namespace_and_type(
+        r"## Links
+
+To [`item@units`] and [`type@units`].
+",
+    );
+    let book =
+        frostlang_doc::mdbook::render(&set_of(docs), "Geometry").expect("every link resolves");
+    let page = page(&book, "src/ext/geometry.md");
+    assert!(
+        page.contains("To [`units`](geometry/units.md) and [`units`](#type.units)."),
+        "{page}"
+    );
+}
+
+/// The text of the book's file at `path`.
+fn page<'a>(book: &'a frostlang_doc::mdbook::Book, path: &str) -> &'a str {
+    book.files()
+        .find_map(|(file, text)| (file == path).then_some(text))
+        .unwrap_or_else(|| panic!("the book has {path}"))
+}

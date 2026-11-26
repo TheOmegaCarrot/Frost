@@ -275,7 +275,8 @@ To [`nowhere`].
     assert_eq!(
         problems,
         [&Problem::BrokenLink {
-            path: "nowhere".to_string()
+            path: "nowhere".to_string(),
+            disambiguator: None,
         }]
     );
 }

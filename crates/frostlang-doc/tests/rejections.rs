@@ -414,6 +414,20 @@ two
             in_body("email autolink", "<someone@example.com>\n", "mailto", 1, 1),
             in_body("numbered from 3", "3. three\n", "starts at 1", 1, 1),
             in_body("empty frost path", "[a](frost:)\n", "names a path", 1, 1),
+            in_body(
+                "empty disambiguated path",
+                "[a](frost:type@)\n",
+                "names a path",
+                1,
+                1,
+            ),
+            in_body(
+                "unknown disambiguator",
+                "[`kind@x`]\n",
+                "`kind@` is no disambiguator",
+                1,
+                1,
+            ),
         ],
         read_module,
     );

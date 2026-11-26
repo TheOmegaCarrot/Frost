@@ -62,6 +62,8 @@
 //!   Every fence is closed.
 //! - A link is written inline: to a URL, `[text](url)`, or, by the `frost:` scheme, to something documented, `[text](frost:path)`.
 //!   The shortcut ``[`path`]`` is a Frost link too. [`DocSet::resolve`] gives what a path may name.
+//!   A path may begin with a [`Disambiguator`], as ``[`type@u64`]``, where it alone could name several things;
+//!   a shortcut shows the path without it.
 //! - Paragraphs, bullet and numbered lists, tables, code spans, emphasis, and strong emphasis are as CommonMark has them.
 //!   A table row has no more cells than its header; a `|` in a cell is escaped, as `\|`.
 //!
@@ -98,6 +100,8 @@ mod walk;
 pub use check::{check, check_core, check_extension};
 pub use docset::{DocSet, DocumentContent, DocumentedModule, References, Resolution};
 pub use error::IngestError;
-pub use failure::{CheckError, Failure, Problem};
-pub use ir::{Alignment, Block, Expectation, Inline, LinkTarget, Module, Outcome, Page};
+pub use failure::{Candidate, CheckError, Failure, Problem};
+pub use ir::{
+    Alignment, Block, Disambiguator, Expectation, Inline, LinkTarget, Module, Outcome, Page,
+};
 pub use place::{Document, Location, Target};

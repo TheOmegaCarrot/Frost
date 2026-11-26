@@ -4,7 +4,7 @@ use frostlang::is_identifier_like_and_not_keyword;
 
 use crate::expect;
 use crate::ingest::{FROST_SCHEME, ILLUSTRATIVE, TESTED, TYPE_CLASS};
-use crate::{Alignment, Block, Inline, LinkTarget, Module, Page};
+use crate::{Alignment, Block, Disambiguator, Inline, LinkTarget, Module, Page};
 
 impl Module {
     /// This documentation as Markdown.
@@ -529,10 +529,15 @@ fn link(
 ) -> String {
     let link_text = inlines(text, context.in_link());
     match target {
-        LinkTarget::Frost { path } => {
+        LinkTarget::Frost {
+            path,
+            disambiguator,
+        } => {
+            let written = Disambiguator::written(*disambiguator, path);
             // The shortcut reads back as itself only for a path its label carries intact (an entry's path does),
             // and only when what follows cannot extend it:
             // `(` would make a destination, `[` a reference, `:` a definition, and a link another reference.
+            // Its label is the path as written, though it shows the bare path.
             let path_fits = path.split('.').all(is_identifier_like_and_not_keyword);
             let next_is_safe = match next {
                 Some(Inline::Text { text }) => !text.starts_with(['(', '[', ':']),
@@ -541,11 +546,11 @@ fn link(
             };
             match text {
                 [Inline::Code { code }] if code == path && path_fits && next_is_safe => {
-                    format!("[{}]", code_span(path, context.cell))
+                    format!("[{}]", code_span(&written, context.cell))
                 }
                 _ => format!(
                     "[{link_text}]({})",
-                    destination(&format!("{FROST_SCHEME}{path}"), context.cell)
+                    destination(&format!("{FROST_SCHEME}{written}"), context.cell)
                 ),
             }
         }

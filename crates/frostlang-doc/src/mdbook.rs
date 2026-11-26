@@ -359,9 +359,13 @@ impl PageRenderer<'_> {
                 text: self.inlines(text),
             }],
             Inline::Link {
-                target: LinkTarget::Frost { path },
+                target:
+                    LinkTarget::Frost {
+                        path,
+                        disambiguator,
+                    },
                 text,
-            } => match self.set.resolve(self.document, path) {
+            } => match self.set.resolve_link(self.document, *disambiguator, path) {
                 Resolution::Found(target) => vec![Inline::Link {
                     target: LinkTarget::Url {
                         url: self.url(&target),

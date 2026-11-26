@@ -137,6 +137,18 @@ fn interacting_constructs_survive_the_round_trip() {
             r"[`a`](frost:a)[b](https://example.com)",
         ),
         ("Frost path with parentheses", r"[x](frost:f(x))"),
+        (
+            "disambiguated shortcuts",
+            r"[`type@u64`], [`item@u64`], and [`global@map`]",
+        ),
+        (
+            "disambiguated link with text",
+            r"[the type](frost:type@u64)",
+        ),
+        (
+            "disambiguated link showing its prefix",
+            r"[`type@u64`](frost:type@u64)",
+        ),
         ("Frost path with a space", r"[x](<frost:a b>)"),
         ("destination with a backslash", r"[x](a\\*b)"),
         ("destination with an entity", r"[x](&amp;amp;)"),

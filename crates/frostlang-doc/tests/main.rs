@@ -6,6 +6,7 @@ mod helpers;
 
 mod canonical_spelling;
 mod checking;
+mod disambiguators;
 mod doc_set;
 mod frost_form;
 mod ingestion;

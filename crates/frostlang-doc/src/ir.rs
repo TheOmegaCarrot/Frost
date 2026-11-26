@@ -202,15 +202,63 @@ pub enum Inline {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LinkTarget {
-    /// Something documented in Frost's documentation, by its path as written:
-    /// `[text](frost:path)`, or the shortcut ``[`path`]``.
+    /// Something documented in Frost's documentation, by its path:
+    /// `[text](frost:path)`, or the shortcut ``[`path`]``, the path perhaps with a disambiguator, as `type@u64`.
     Frost {
-        /// The path, as written.
+        /// The path, without its disambiguator.
         path: String,
+        /// What kind of thing the path names, where the link says.
+        #[serde(serialize_with = "as_nullable")]
+        disambiguator: Option<Disambiguator>,
     },
     /// Anything else, by its URL.
     Url {
         /// The URL.
         url: String,
     },
+}
+
+/// What kind of thing a Frost link names, written as a prefix of its path, as in `type@u64`,
+/// where the path alone could name more than one thing (see [`DocSet::resolve`](crate::DocSet::resolve)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Disambiguator {
+    /// `type@`: a type.
+    Type,
+    /// `item@`: anything but a type, such as an entry or a namespace's document.
+    Item,
+    /// `global@`: a global.
+    Global,
+}
+
+impl Disambiguator {
+    pub(crate) const ALL: [Self; 3] = [Self::Type, Self::Item, Self::Global];
+
+    /// The prefix a path carries for this disambiguator, as `type@`.
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Self::Type => "type@",
+            Self::Item => "item@",
+            Self::Global => "global@",
+        }
+    }
+
+    // `written` split into its disambiguator, if it has one, and its path.
+    // `Err` gives the prefix of a path with a `@` naming no disambiguator.
+    pub(crate) fn split(written: &str) -> Result<(Option<Self>, &str), &str> {
+        let Some((prefix, path)) = written.split_once('@') else {
+            return Ok((None, written));
+        };
+        Self::ALL
+            .into_iter()
+            .find(|disambiguator| disambiguator.prefix().strip_suffix('@') == Some(prefix))
+            .map(|disambiguator| (Some(disambiguator), path))
+            .ok_or(prefix)
+    }
+
+    // `path` as written with `disambiguator`, if any.
+    pub(crate) fn written(disambiguator: Option<Self>, path: &str) -> String {
+        let prefix = disambiguator.map_or("", Self::prefix);
+        format!("{prefix}{path}")
+    }
 }

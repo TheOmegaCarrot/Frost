@@ -510,7 +510,8 @@ To [`nowhere`].
         [(
             at(None),
             Problem::BrokenLink {
-                path: "nowhere".to_string()
+                path: "nowhere".to_string(),
+                disambiguator: None,
             }
         )]
     );

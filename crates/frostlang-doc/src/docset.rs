@@ -7,11 +7,14 @@ use frostlang::docs::DocsSource;
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, Importer, Stdlib, is_identifier_like_and_not_keyword};
 
-use crate::failure::{CheckError, Failure, Problem};
+use crate::failure::{Candidate, CheckError, Failure, Problem};
 use crate::items::Items;
 use crate::place::{Document, Location, Target};
 use crate::walk::Contents;
-use crate::{Block, Inline, Module, Page};
+use crate::{Block, Disambiguator, Inline, Module, Page};
+
+#[cfg(test)]
+mod admits_tests;
 
 /// The path prefix of the introduction's pages, as `intro.welcome`.
 const INTRODUCTION: &str = "intro";
@@ -32,8 +35,9 @@ pub struct DocSet {
     modules: BTreeMap<String, DocumentedModule>,
     origins: BTreeMap<Document, DocsSource>,
     // What a link may name relative to the globals, or to a module, keyed by the globals' document or the module's own:
-    // each name with what it names, wherever among the module's documents that is.
-    names: BTreeMap<Document, BTreeMap<String, Target>>,
+    // each name with what it names, wherever among the module's documents that is:
+    // at most one item (an entry or a namespace's document) and one type.
+    names: BTreeMap<Document, BTreeMap<String, Vec<Target>>>,
     completeness: Completeness,
     // What was dropped from each module, by import path: the paths of entries and types, and the namespaces whose documents were dropped.
     dropped: BTreeMap<String, BTreeSet<String>>,
@@ -369,12 +373,47 @@ impl DocSet {
     /// a global, as `map`;
     /// a module, as `std.random`, or something documented within it, as `std.random.seed`;
     /// or a page about the language, as `intro.welcome` or `lang.overview`.
+    ///
+    /// A path naming several things at the first of those steps that finds any is [`Resolution::Ambiguous`],
+    /// as an entry and a type of one name in a module are.
+    /// A [`Disambiguator`] beginning the path keeps, at each step, only what it admits:
+    /// `type@` types, and `item@` everything else, so the first step finding any of those decides;
+    /// `global@` looks among the globals alone, ahead of the module's own names, as `global@map`.
+    /// A path whose `@` follows no disambiguator is [`Resolution::Broken`].
+    ///
+    /// This takes a path as written; for a link read into a [`LinkTarget::Frost`](crate::LinkTarget::Frost),
+    /// [`resolve_link`](Self::resolve_link) takes its parts.
     pub fn resolve(&self, from: &Document, path: &str) -> Resolution {
-        if let Some(target) = scope_of(from)
-            .and_then(|scope| self.names.get(&scope))
-            .and_then(|names| names.get(path))
-        {
-            return Resolution::Found(target.clone());
+        match Disambiguator::split(path) {
+            Ok((disambiguator, path)) => self.resolve_link(from, disambiguator, path),
+            Err(_) => Resolution::Broken,
+        }
+    }
+
+    /// What the Frost link to `path` with `disambiguator`, written in `from`, points to,
+    /// as [`resolve`](Self::resolve) gives for the path written with the disambiguator.
+    pub fn resolve_link(
+        &self,
+        from: &Document,
+        disambiguator: Option<Disambiguator>,
+        path: &str,
+    ) -> Resolution {
+        let admitted = |targets: &[Target]| -> Vec<Target> {
+            targets
+                .iter()
+                .filter(|target| admits(disambiguator, target))
+                .cloned()
+                .collect()
+        };
+        let named_in = |scope: &Document| {
+            let named = self.names.get(scope).and_then(|names| names.get(path));
+            admitted(named.map_or(&[], Vec::as_slice))
+        };
+        if disambiguator == Some(Disambiguator::Global) {
+            return found(named_in(&Document::Globals)).unwrap_or(Resolution::Broken);
+        }
+        if let Some(resolution) = scope_of(from).and_then(|scope| found(named_in(&scope))) {
+            return resolution;
         }
         // Relative first even for what the configuration dropped: the link means that, not a namesake.
         if let Some(module) = from.module()
@@ -382,25 +421,52 @@ impl DocSet {
         {
             return Resolution::Unavailable;
         }
-        let mut targets = self.absolute_targets(path);
-        match targets.len() {
-            0 if self.is_unavailable(path) => Resolution::Unavailable,
-            0 => Resolution::Broken,
-            1 => Resolution::Found(targets.remove(0)),
-            _ => Resolution::Ambiguous(targets),
-        }
+        found(admitted(&self.absolute_targets(path))).unwrap_or_else(|| {
+            if self.is_unavailable(path) {
+                Resolution::Unavailable
+            } else {
+                Resolution::Broken
+            }
+        })
+    }
+
+    /// `targets`, which a link to `path` written in `from` may point to, each with the disambiguators reaching it alone.
+    fn candidates(&self, from: &Document, path: &str, targets: Vec<Target>) -> Vec<Candidate> {
+        targets
+            .into_iter()
+            .map(|target| {
+                let reached = Resolution::Found(target.clone());
+                let disambiguators = Disambiguator::ALL
+                    .into_iter()
+                    .filter(|&disambiguator| {
+                        self.resolve_link(from, Some(disambiguator), path) == reached
+                    })
+                    .collect();
+                Candidate {
+                    target,
+                    disambiguators,
+                }
+            })
+            .collect()
     }
 
     fn absolute_targets(&self, path: &str) -> Vec<Target> {
-        let global = self.names[&Document::Globals].get(path).cloned();
-        let modules = self.modules.keys().filter_map(|module| {
+        let global = self.names[&Document::Globals]
+            .get(path)
+            .into_iter()
+            .flatten()
+            .cloned();
+        let modules = self.modules.keys().flat_map(|module| {
             let own = Document::Module {
                 path: module.clone(),
             };
             if path == module {
-                return Some(Target::Document(own));
+                return vec![Target::Document(own)];
             }
-            self.names[&own].get(path_within(module, path)?).cloned()
+            path_within(module, path)
+                .and_then(|within| self.names[&own].get(within))
+                .cloned()
+                .unwrap_or_default()
         });
         let page = self
             .pages()
@@ -463,15 +529,21 @@ impl DocSet {
                     document: document.clone(),
                     item: link.item.map(str::to_string),
                 };
-                let path = link.path.to_string();
-                let problem = match self.resolve(document, link.path) {
+                let problem = match self.resolve_link(document, link.disambiguator, link.path) {
                     Resolution::Found(target) => {
                         references.add(target, location);
                         return None;
                     }
                     Resolution::Unavailable => return None,
-                    Resolution::Broken => Problem::BrokenLink { path },
-                    Resolution::Ambiguous(targets) => Problem::AmbiguousLink { path, targets },
+                    Resolution::Broken => Problem::BrokenLink {
+                        path: link.path.to_string(),
+                        disambiguator: link.disambiguator,
+                    },
+                    Resolution::Ambiguous(targets) => Problem::AmbiguousLink {
+                        path: link.path.to_string(),
+                        disambiguator: link.disambiguator,
+                        candidates: self.candidates(document, link.path, targets),
+                    },
                 };
                 Some(Failure {
                     origin: origin.clone(),
@@ -494,6 +566,35 @@ fn scope_of(document: &Document) -> Option<Document> {
     }
 }
 
+/// Whether a link with `disambiguator`, if any, may point to `target`.
+fn admits(disambiguator: Option<Disambiguator>, target: &Target) -> bool {
+    let is_type = matches!(target, Target::Type { .. });
+    match disambiguator {
+        None => true,
+        Some(Disambiguator::Type) => is_type,
+        Some(Disambiguator::Item) => !is_type,
+        Some(Disambiguator::Global) => matches!(
+            target,
+            Target::Entry {
+                document: Document::Globals,
+                ..
+            } | Target::Type {
+                document: Document::Globals,
+                ..
+            }
+        ),
+    }
+}
+
+/// The resolution of a link that may point to each of `targets`, if there are any.
+fn found(mut targets: Vec<Target>) -> Option<Resolution> {
+    match targets.len() {
+        0 => None,
+        1 => Some(Resolution::Found(targets.remove(0))),
+        _ => Some(Resolution::Ambiguous(targets)),
+    }
+}
+
 /// The part of `path` within `prefix`, a module or a namespace, as `seed` of `std.random.seed`, if it is within it.
 fn path_within<'p>(prefix: &str, path: &'p str) -> Option<&'p str> {
     path.strip_prefix(prefix)?.strip_prefix('.')
@@ -504,7 +605,7 @@ fn path_within<'p>(prefix: &str, path: &'p str) -> Option<&'p str> {
 fn link_names(
     globals: &Module,
     modules: &BTreeMap<String, DocumentedModule>,
-) -> BTreeMap<Document, BTreeMap<String, Target>> {
+) -> BTreeMap<Document, BTreeMap<String, Vec<Target>>> {
     let items_of = |document: Document, module: &Module| {
         let contents = Contents::of(&module.summary, &module.body);
         let entries = contents.entries.iter().map(|entry| {
@@ -521,12 +622,11 @@ fn link_names(
             };
             (name.to_string(), target)
         });
-        // TODO: an entry and a type of one name collide here, and the type silently wins (FROST-6.17).
         entries.chain(types).collect::<Vec<_>>()
     };
     let globals = (
         Document::Globals,
-        items_of(Document::Globals, globals).into_iter().collect(),
+        by_name(items_of(Document::Globals, globals)),
     );
     let modules = modules.iter().map(|(path, module)| {
         let items = module
@@ -540,9 +640,19 @@ fn link_names(
             (namespace.to_string(), Target::Document(document))
         });
         let own = Document::Module { path: path.clone() };
-        (own, items.chain(namespaces).collect())
+        (own, by_name(items.chain(namespaces)))
     });
     std::iter::once(globals).chain(modules).collect()
+}
+
+/// `named`, each a name with what it names, gathered by name.
+fn by_name(named: impl IntoIterator<Item = (String, Target)>) -> BTreeMap<String, Vec<Target>> {
+    named
+        .into_iter()
+        .fold(BTreeMap::new(), |mut names, (name, target)| {
+            names.entry(name).or_insert_with(Vec::new).push(target);
+            names
+        })
 }
 
 /// The name of every standard library module, as `math` for `std.math`.
@@ -657,8 +767,9 @@ impl Reader {
     }
 
     /// Notes each entry of `module`, at `path`, in the wrong one of its documents (other than a type's member),
-    /// and each type documented in more than one of them.
+    /// each entry for a namespace with a document of its own, and each entry or type documented in more than one of them.
     fn check_arrangement(&mut self, path: &str, module: &DocumentedModule) {
+        let mut entries_seen = BTreeSet::new();
         let mut types_seen = BTreeSet::new();
         for (document, documented) in module.documents(path) {
             let namespace = match &document {
@@ -667,24 +778,40 @@ impl Reader {
             };
             let origin = self.origins[&document].clone();
             let contents = Contents::of(&documented.summary, &documented.body);
-            // A type's members go wherever the type is: a type may be documented in any one of the documents.
-            for entry in contents
-                .entries
-                .iter()
-                .filter(|entry| entry.member_of.is_none())
-            {
-                let belongs_in = module.namespace_holding(entry.path);
-                if belongs_in != namespace {
-                    let belongs_in = belongs_in.map(str::to_string);
-                    let problem = Problem::MisplacedEntry { belongs_in };
-                    self.fail(&origin, document.clone(), Some(entry.path), problem);
-                }
-            }
+            let mut types_documented_twice = BTreeSet::new();
             for type_name in &contents.types {
                 if !types_seen.insert(*type_name) {
+                    types_documented_twice.insert(*type_name);
                     let problem = Problem::DocumentedTwice;
                     self.fail(&origin, document.clone(), Some(type_name), problem);
                 }
+            }
+            for entry in &contents.entries {
+                // A type documented twice is reported once, not again for each of its members.
+                if entry
+                    .member_of
+                    .is_some_and(|type_name| types_documented_twice.contains(type_name))
+                {
+                    continue;
+                }
+                // A type's members go wherever the type is: a type may be documented in any one of the documents.
+                let belongs_in = module.namespace_holding(entry.path);
+                let misplaced = entry.member_of.is_none() && belongs_in != namespace;
+                // At most one problem per entry, so only an entry in its place counts toward documenting its path twice.
+                let problem = if module.namespaces.contains_key(entry.path) {
+                    // A link to the namespace could otherwise name both its document and this entry.
+                    Problem::EntryForDocumentedNamespace
+                } else if misplaced {
+                    Problem::MisplacedEntry {
+                        belongs_in: belongs_in.map(str::to_string),
+                    }
+                } else if !entries_seen.insert(entry.path) {
+                    // A type's member may repeat an entry of another document, and a link to the path could then name both.
+                    Problem::DocumentedTwice
+                } else {
+                    continue;
+                };
+                self.fail(&origin, document.clone(), Some(entry.path), problem);
             }
         }
     }

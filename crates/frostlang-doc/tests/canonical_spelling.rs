@@ -221,6 +221,7 @@ fn inline_content_escapes_what_markdown_would_read_as_syntax() {
                 link(
                     LinkTarget::Frost {
                         path: "seed".to_string(),
+                        disambiguator: None,
                     },
                     vec![code("seed")],
                 ),
@@ -228,6 +229,7 @@ fn inline_content_escapes_what_markdown_would_read_as_syntax() {
                 link(
                     LinkTarget::Frost {
                         path: "seed".to_string(),
+                        disambiguator: None,
                     },
                     vec![text("seeding")],
                 ),

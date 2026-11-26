@@ -10,7 +10,7 @@ use pulldown_cmark::{
 };
 
 use crate::expect;
-use crate::{Alignment, Block, IngestError, Inline, LinkTarget, Module, Page};
+use crate::{Alignment, Block, Disambiguator, IngestError, Inline, LinkTarget, Module, Page};
 
 /// The scheme of a link to something documented in Frost's documentation.
 pub(crate) const FROST_SCHEME: &str = "frost:";
@@ -634,18 +634,40 @@ impl<'a> Reader<'a> {
         if !title.is_empty() {
             return Err(self.error(offset, "a link has no title"));
         }
-        let target = match destination.strip_prefix(FROST_SCHEME) {
-            Some("") => return Err(self.error(offset, "a `frost:` link names a path")),
-            Some(path) => LinkTarget::Frost {
-                path: path.to_string(),
-            },
-            None => LinkTarget::Url {
-                url: destination.to_string(),
-            },
+        let Some(written) = destination.strip_prefix(FROST_SCHEME) else {
+            return Ok(Inline::Link {
+                target: LinkTarget::Url {
+                    url: destination.to_string(),
+                },
+                text: self.inlines(TagEnd::Link)?,
+            });
         };
+        let (disambiguator, path) = Disambiguator::split(written).map_err(|prefix| {
+            let prefixes =
+                Disambiguator::ALL.map(|disambiguator| format!("`{}`", disambiguator.prefix()));
+            let message = format!(
+                "`{prefix}@` is no disambiguator: a Frost link's path may begin with one of {}",
+                prefixes.join(", ")
+            );
+            self.error(offset, message)
+        })?;
+        if path.is_empty() {
+            return Err(self.error(offset, "a `frost:` link names a path"));
+        }
+        let mut text = self.inlines(TagEnd::Link)?;
+        // A shortcut shows the bare path: its disambiguator only chooses where the link goes.
+        if link_type == LinkType::ShortcutUnknown
+            && let [Inline::Code { code }] = text.as_mut_slice()
+            && code == written
+        {
+            *code = path.to_string();
+        }
         Ok(Inline::Link {
-            target,
-            text: self.inlines(TagEnd::Link)?,
+            target: LinkTarget::Frost {
+                path: path.to_string(),
+                disambiguator,
+            },
+            text,
         })
     }
 

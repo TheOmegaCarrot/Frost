@@ -6,8 +6,8 @@ use frostlang::docs::DocsSource;
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, HostComponent, Importer, ImporterBuilder, Stdlib, Value, frost_fn};
 use frostlang_doc::{
-    DocSet, Document, Failure, IngestError, Location, Problem, Resolution, Target, check,
-    check_extension,
+    Candidate, Disambiguator, DocSet, Document, Failure, IngestError, Location, Problem,
+    Resolution, Target, check, check_extension,
 };
 
 use crate::geometry::{self, ORIGIN, at, failures, problems};
@@ -592,6 +592,7 @@ See [`ext.geometry.missing`], [`nowhere`], and [`lang.missing`].
             at(Some("extra")),
             Problem::BrokenLink {
                 path: path.to_string(),
+                disambiguator: None,
             },
         )
     };
@@ -667,7 +668,8 @@ To [`std.maht.floor`].
         [(
             at(None),
             Problem::BrokenLink {
-                path: "std.maht.floor".to_string()
+                path: "std.maht.floor".to_string(),
+                disambiguator: None,
             }
         )]
     );
@@ -689,7 +691,8 @@ To [`ext.compass.north`] and [`ext.compass.south`].
         [(
             at(None),
             Problem::BrokenLink {
-                path: "ext.compass.south".to_string()
+                path: "ext.compass.south".to_string(),
+                disambiguator: None,
             }
         )]
     );
@@ -753,7 +756,18 @@ To [`lang.overview`].
             at(None),
             Problem::AmbiguousLink {
                 path: "lang.overview".to_string(),
-                targets: vec![component_function, page],
+                disambiguator: None,
+                // Both are items, and neither a global: no disambiguator tells them apart.
+                candidates: vec![
+                    Candidate {
+                        target: component_function,
+                        disambiguators: Vec::new(),
+                    },
+                    Candidate {
+                        target: page,
+                        disambiguators: Vec::new(),
+                    },
+                ],
             }
         )]
     );
@@ -800,7 +814,10 @@ fn links_are_found_wherever_text_is() {
     let paths: Vec<String> = problems(&failures)
         .into_iter()
         .map(|(location, problem)| match problem {
-            Problem::BrokenLink { path } if location == at(None) => path,
+            Problem::BrokenLink {
+                path,
+                disambiguator: None,
+            } if location == at(None) => path,
             other => panic!("only broken links fail, at no item, not {other:?} at {location}"),
         })
         .collect();
@@ -964,7 +981,7 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
         ),
         (
             failure(Some("shape"), Problem::DocumentedTwice),
-            "the docs: `ext.geometry`, at `shape`: the type is documented in another of the module's documents too",
+            "the docs: `ext.geometry`, at `shape`: it is documented in another of the module's documents too",
         ),
         (
             failure(
@@ -991,33 +1008,47 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
                 None,
                 Problem::BrokenLink {
                     path: "nowhere".to_string(),
+                    disambiguator: Some(Disambiguator::Type),
                 },
             ),
-            "the docs: `ext.geometry`: the link to `nowhere` resolves to nothing",
+            "the docs: `ext.geometry`: the link to `type@nowhere` resolves to nothing",
         ),
         (
             failure(
                 None,
                 Problem::AmbiguousLink {
                     path: "x".to_string(),
-                    targets: vec![
-                        Target::Entry {
-                            document: Document::Globals,
-                            path: "x".to_string(),
-                        },
-                        Target::Entry {
-                            document: Document::Module {
-                                path: "ext.geometry".to_string(),
+                    disambiguator: None,
+                    candidates: vec![
+                        Candidate {
+                            target: Target::Entry {
+                                document: Document::Globals,
+                                path: "x".to_string(),
                             },
-                            path: "x".to_string(),
+                            disambiguators: vec![Disambiguator::Item, Disambiguator::Global],
                         },
-                        Target::Document(Document::Page {
-                            path: "lang.x".to_string(),
-                        }),
+                        Candidate {
+                            target: Target::Type {
+                                document: Document::Module {
+                                    path: "ext.geometry".to_string(),
+                                },
+                                name: "x".to_string(),
+                            },
+                            disambiguators: vec![Disambiguator::Type],
+                        },
+                        Candidate {
+                            target: Target::Document(Document::Page {
+                                path: "lang.x".to_string(),
+                            }),
+                            disambiguators: Vec::new(),
+                        },
                     ],
                 },
             ),
-            "the docs: `ext.geometry`: the link to `x` may point to any of `x` in the globals, `ext.geometry.x`, `lang.x`",
+            "the docs: `ext.geometry`: the link to `x` may point to any of \
+             `x` in the globals (as `item@x` or `global@x`); \
+             `ext.geometry.x` (as `type@x`); \
+             `lang.x` (no disambiguated link reaches it)",
         ),
         (
             failure(
@@ -1051,18 +1082,27 @@ fn a_failure_in_a_namespace_document_reads_as_the_namespace_s_path() {
         },
         problem: Problem::AmbiguousLink {
             path: "half".to_string(),
-            targets: vec![
-                Target::Entry {
-                    document: units.clone(),
-                    path: "units.half".to_string(),
+            disambiguator: Some(Disambiguator::Item),
+            candidates: vec![
+                Candidate {
+                    target: Target::Entry {
+                        document: units.clone(),
+                        path: "units.half".to_string(),
+                    },
+                    disambiguators: Vec::new(),
                 },
-                Target::Document(units),
+                Candidate {
+                    target: Target::Document(units),
+                    disambiguators: Vec::new(),
+                },
             ],
         },
     };
     assert_eq!(
         failure.to_string(),
-        "the units docs: `ext.geometry.units`, at `origin`: the link to `half` may point to any of `ext.geometry.units.half`, `ext.geometry.units`"
+        "the units docs: `ext.geometry.units`, at `origin`: the link to `item@half` may point to any of \
+         `ext.geometry.units.half` (no disambiguated link reaches it); \
+         `ext.geometry.units` (no disambiguated link reaches it)"
     );
 }
 

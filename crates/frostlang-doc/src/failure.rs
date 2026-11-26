@@ -4,8 +4,8 @@ use std::fmt;
 
 use frostlang::docs::DocsSource;
 
-use crate::IngestError;
 use crate::place::{Location, Target};
+use crate::{Disambiguator, IngestError};
 
 /// Why documentation failed a check: all of its [`Failure`]s.
 #[derive(Clone, Debug, PartialEq)]
@@ -97,8 +97,12 @@ pub enum Problem {
         /// The namespace whose document it belongs in, or `None` for the module's own.
         belongs_in: Option<String>,
     },
-    /// The type at the failure's location is documented in another of its module's documents too.
+    /// The entry or type at the failure's location is documented in another of its module's documents too,
+    /// as a type's member is beside an entry of the same path.
     DocumentedTwice,
+    /// The entry, or type's member, at the failure's location has the path of a namespace documented in a document of its own,
+    /// which alone documents that path.
+    EntryForDocumentedNamespace,
     /// A tested example fails its expectation in every configuration.
     FailedExample {
         /// The example's position among the examples under its location, from 1.
@@ -115,16 +119,47 @@ pub enum Problem {
     },
     /// A Frost link resolves to nothing.
     BrokenLink {
-        /// The link's path, as written.
+        /// The link's path, without its disambiguator.
         path: String,
+        /// The link's disambiguator, if it has one.
+        disambiguator: Option<Disambiguator>,
     },
     /// A Frost link resolves to several things.
     AmbiguousLink {
-        /// The link's path, as written.
+        /// The link's path, without its disambiguator.
         path: String,
+        /// The link's disambiguator, if it has one.
+        disambiguator: Option<Disambiguator>,
         /// What it may point to.
-        targets: Vec<Target>,
+        candidates: Vec<Candidate>,
     },
+}
+
+/// One of the things an ambiguous Frost link may point to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Candidate {
+    /// What the link may point to.
+    pub target: Target,
+    /// Each disambiguator that, prefixing the link's path, points to this alone;
+    /// none where no disambiguator tells it apart.
+    pub disambiguators: Vec<Disambiguator>,
+}
+
+impl Candidate {
+    /// This candidate, for a link to `path`, as a failure describes it.
+    fn describe(&self, path: &str) -> String {
+        let spellings: Vec<String> = self
+            .disambiguators
+            .iter()
+            .map(|&disambiguator| {
+                format!("`{}`", Disambiguator::written(Some(disambiguator), path))
+            })
+            .collect();
+        match spellings.as_slice() {
+            [] => format!("{} (no disambiguated link reaches it)", self.target),
+            _ => format!("{} (as {})", self.target, spellings.join(" or ")),
+        }
+    }
 }
 
 impl fmt::Display for Problem {
@@ -155,21 +190,38 @@ impl fmt::Display for Problem {
                 f.write_str("the entry belongs in the module's own document")
             }
             Self::DocumentedTwice => {
-                f.write_str("the type is documented in another of the module's documents too")
+                f.write_str("it is documented in another of the module's documents too")
             }
+            Self::EntryForDocumentedNamespace => f.write_str(
+                "a namespace of this path has a document of its own, which alone documents it",
+            ),
             Self::FailedExample { ordinal, reasons } => {
                 write!(f, "example {ordinal}: {}", reasons.join("; "))
             }
             Self::Unparsable { ordinal, message } => {
                 write!(f, "example {ordinal} is not valid Frost: {message}")
             }
-            Self::BrokenLink { path } => write!(f, "the link to `{path}` resolves to nothing"),
-            Self::AmbiguousLink { path, targets } => {
-                let targets: Vec<String> = targets.iter().map(ToString::to_string).collect();
+            Self::BrokenLink {
+                path,
+                disambiguator,
+            } => {
+                let written = Disambiguator::written(*disambiguator, path);
+                write!(f, "the link to `{written}` resolves to nothing")
+            }
+            Self::AmbiguousLink {
+                path,
+                disambiguator,
+                candidates,
+            } => {
+                let written = Disambiguator::written(*disambiguator, path);
+                let candidates: Vec<String> = candidates
+                    .iter()
+                    .map(|candidate| candidate.describe(path))
+                    .collect();
                 write!(
                     f,
-                    "the link to `{path}` may point to any of {}",
-                    targets.join(", ")
+                    "the link to `{written}` may point to any of {}",
+                    candidates.join("; ")
                 )
             }
         }

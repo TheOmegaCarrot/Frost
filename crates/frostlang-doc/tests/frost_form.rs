@@ -74,7 +74,7 @@ See [`seed`] and *more*.
                                 kind: 'paragraph',
                                 text: [
                                     {kind: 'text', text: 'See '},
-                                    {kind: 'link', target: {kind: 'frost', path: 'seed'}, text: [{kind: 'code', code: 'seed'}]},
+                                    {kind: 'link', target: {kind: 'frost', path: 'seed', disambiguator: null}, text: [{kind: 'code', code: 'seed'}]},
                                     {kind: 'text', text: ' and '},
                                     {kind: 'emphasis', text: [{kind: 'text', text: 'more'}]},
                                     {kind: 'text', text: '.'},
@@ -98,6 +98,37 @@ See [`seed`] and *more*.
         result,
         Value::from("matched"),
         "the Frost form is Maps tagged by `kind`, but was {}",
+        result.to_pretty_string()
+    );
+}
+
+#[test]
+fn a_disambiguated_link_names_its_disambiguator() {
+    let markdown = r"# Title
+
+[`type@u64`] [`item@u64`] [`global@map`]
+";
+    let module =
+        Module::from_docs(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+    let value = to_value(&module).expect("the module serializes");
+    let source = r"
+        def frost = fn path, disambiguator -> {kind: 'frost', path, disambiguator}
+        match doc.summary {
+            [
+                {kind: 'link', target: (frost('u64', 'type'))},
+                {kind: 'text', text: ' '},
+                {kind: 'link', target: (frost('u64', 'item'))},
+                {kind: 'text', text: ' '},
+                {kind: 'link', target: (frost('map', 'global'))},
+            ] => 'matched',
+            _ => doc.summary,
+        }
+    ";
+    let result = run_with_doc(source, value);
+    assert_eq!(
+        result,
+        Value::from("matched"),
+        "a disambiguated link's target holds its bare path and its disambiguator, but the summary was {}",
         result.to_pretty_string()
     );
 }
