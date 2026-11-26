@@ -69,7 +69,7 @@ A pen.
 The pen's ink.
 ",
     );
-    let failures = failures(check_extension(&docs, [geometry::extension(false)]));
+    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
     let undocumented = |item: &str| {
         (
             at(None),
@@ -115,7 +115,7 @@ The origin.
 A pen, whose member `ink` is undocumented.
 ",
     );
-    let failures = failures(check_extension(&docs, [geometry::extension(false)]));
+    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
     assert_eq!(
         problems(&failures),
         [(
@@ -182,7 +182,7 @@ The pen's ink.
 Not in the module's `pen`.
 ",
     );
-    let failures = failures(check_extension(&docs, [geometry::extension(false)]));
+    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
     assert_eq!(
         problems(&failures),
         [(at(Some("pen.erase")), Problem::NamesNothing)]
@@ -234,7 +234,7 @@ fn a_configuration_without_the_module_fails() {
 #[test]
 fn unreadable_documentation_fails() {
     let docs = Docs::new("geometry", ORIGIN, "No title.\n");
-    let failures = failures(check_extension(&docs, [geometry::extension(false)]));
+    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
     let [failure] = failures.as_slice() else {
         panic!("one failure, not {failures:?}");
     };
@@ -459,7 +459,7 @@ A pen.
 The pen's ink.
 ",
     );
-    let failures = failures(check_extension(&docs, [geometry::extension(false)]));
+    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
     let ordinals: Vec<_> = problems(&failures)
         .into_iter()
         .map(|(location, problem)| match problem {
@@ -507,7 +507,7 @@ def = 1
 fn links_resolve_relatively_then_absolutely() {
     let more = r"## Links
 
-To [`double`], [`pen.ink`], [`pen`], [`ext.geometry`], [`ext.geometry.units.half`], and [`lang.introduction`].
+To [`double`], [`pen.ink`], [`pen`], [`ext.geometry`], [`ext.geometry.units.half`], [`intro.welcome`], and [`lang.overview`].
 ";
     let checked = check_extension(&geometry::docs(more), [geometry::extension(false)]);
     assert_eq!(checked, Ok(()));
@@ -560,7 +560,7 @@ fn with_compass(compass_docs: &'static str) -> Arc<Importer> {
     let compass = frostlang::Extension::builder("compass")
         .function(north_frost())
         .build()
-        .with_docs(Docs::new("compass", "the compass docs", compass_docs));
+        .with_docs([Docs::new("compass", "the compass docs", compass_docs)]);
     ImporterBuilder::new()
         .with_stdlib(Stdlib::complete(StdlibConfig::default()))
         .with_extension(geometry::extension(false))
@@ -624,11 +624,11 @@ To [`ext.compass.north`] and [`ext.compass.south`].
 }
 
 #[frost_fn]
-fn introduction() -> i64 {
+fn overview() -> i64 {
     0
 }
 
-/// A configuration with the extension, documented, and a host component named `name`, holding the function `introduction`, documented.
+/// A configuration with the extension, documented, and a host component named `name`, holding the function `overview`, documented.
 fn with_component(name: &'static str) -> Arc<Importer> {
     let docs = Docs::new(
         name,
@@ -637,15 +637,15 @@ fn with_component(name: &'static str) -> Arc<Importer> {
 
 A host component.
 
-## `introduction`
+## `overview`
 
 A function.
 ",
     );
     let component = HostComponent::builder(name)
-        .function(introduction_frost())
+        .function(overview_frost())
         .build()
-        .with_docs(docs);
+        .with_docs([docs]);
     ImporterBuilder::new()
         .with_stdlib(Stdlib::complete(StdlibConfig::default()))
         .with_extension(geometry::extension(false).with_docs(geometry::docs("")))
@@ -659,7 +659,7 @@ A function.
 fn a_link_with_several_absolute_targets_fails() {
     let more = r"## Links
 
-To [`lang.introduction`].
+To [`lang.overview`].
 ";
     let failures = failures(check(
         &geometry::docs(more),
@@ -667,20 +667,20 @@ To [`lang.introduction`].
         &[with_component("lang")],
     ));
     let page = Target::Document(Document::Page {
-        name: "introduction".to_string(),
+        path: "lang.overview".to_string(),
     });
     let component_function = Target::Item {
         document: Document::Module {
             path: "lang".to_string(),
         },
-        path: "introduction".to_string(),
+        path: "overview".to_string(),
     };
     assert_eq!(
         problems(&failures),
         [(
             at(None),
             Problem::AmbiguousLink {
-                path: "lang.introduction".to_string(),
+                path: "lang.overview".to_string(),
                 targets: vec![component_function, page],
             }
         )]
@@ -785,7 +785,7 @@ A pen.
 The pen's ink.
 ",
     );
-    let failures = failures(check_extension(&docs, [geometry::extension(false)]));
+    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
     let problems = problems(&failures);
     let [(location, Problem::FailedExample { ordinal: 1, .. })] = problems.as_slice() else {
         panic!("only the example in the list fails, so every entry is found: {problems:?}");
@@ -828,7 +828,7 @@ A pen.
 The pen's ink.
 ",
     );
-    let checked = check_extension(&docs, [geometry::extension(false)]);
+    let checked = check_extension(&[docs], [geometry::extension(false)]);
     assert_eq!(checked, Ok(()));
 }
 
@@ -896,6 +896,40 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
             "the docs: `ext.geometry`, at `triple`: the entry names nothing in the module",
         ),
         (
+            failure(None, Problem::UnknownNamespace),
+            "the docs: `ext.geometry`: the module has no such namespace",
+        ),
+        (
+            failure(
+                None,
+                Problem::MisnamedDocument {
+                    module: "geometry".to_string(),
+                },
+            ),
+            "the docs: `ext.geometry`: the document is not named for a namespace of `geometry`, as `geometry.<namespace>`",
+        ),
+        (
+            failure(None, Problem::DuplicateDocument),
+            "the docs: `ext.geometry`: another of the module's documents documents this namespace",
+        ),
+        (
+            failure(
+                Some("units.half"),
+                Problem::MisplacedEntry {
+                    belongs_in: Some("units".to_string()),
+                },
+            ),
+            "the docs: `ext.geometry`, at `units.half`: the entry belongs in the document of `units`",
+        ),
+        (
+            failure(Some("origin"), Problem::MisplacedEntry { belongs_in: None }),
+            "the docs: `ext.geometry`, at `origin`: the entry belongs in the module's own document",
+        ),
+        (
+            failure(Some("shape"), Problem::DocumentedTwice),
+            "the docs: `ext.geometry`, at `shape`: the type is documented in another of the module's documents too",
+        ),
+        (
             failure(
                 Some("double"),
                 Problem::FailedExample {
@@ -941,7 +975,7 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
                             path: "x".to_string(),
                         },
                         Target::Document(Document::Page {
-                            name: "x".to_string(),
+                            path: "lang.x".to_string(),
                         }),
                     ],
                 },
@@ -1018,5 +1052,5 @@ fn a_constant_value_is_never_required() {
 Only data.
 ",
     );
-    assert_eq!(check(&docs, "data", &[importer]), Ok(()));
+    assert_eq!(check(&[docs], "data", &[importer]), Ok(()));
 }

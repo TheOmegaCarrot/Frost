@@ -2,29 +2,48 @@
 
 use std::fmt;
 
-/// One document of the documentation.
+/// One document of the documentation: one page of it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Document {
     /// The globals: the functions every script may call without importing anything.
     Globals,
-    /// A module, by the path a script imports it by, as `std.math` or `ext.uuid`.
+    /// A module's own document, by the path a script imports the module by, as `std.math` or `ext.uuid`.
     Module {
         /// The import path.
         path: String,
     },
-    /// A page about the language, by its name, as `introduction`, which links name as `lang.introduction`.
-    Page {
-        /// The page's name.
-        name: String,
+    /// The document of one namespace of a module, on a page of its own, as `json` of `ext.formats`.
+    Namespace {
+        /// The module's import path.
+        module: String,
+        /// The namespace's path within the module.
+        namespace: String,
     },
+    /// A page about the language, by the path links name it by:
+    /// `intro.<name>` for a page of the introduction, `lang.<name>` for a page of the reference.
+    Page {
+        /// The page's path.
+        path: String,
+    },
+}
+
+impl Document {
+    /// The import path of the module this documents part of, if it documents a module.
+    pub fn module(&self) -> Option<&str> {
+        match self {
+            Self::Module { path } => Some(path),
+            Self::Namespace { module, .. } => Some(module),
+            Self::Globals | Self::Page { .. } => None,
+        }
+    }
 }
 
 impl fmt::Display for Document {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Globals => f.write_str("the globals"),
-            Self::Module { path } => write!(f, "`{path}`"),
-            Self::Page { name } => write!(f, "`lang.{name}`"),
+            Self::Module { path } | Self::Page { path } => write!(f, "`{path}`"),
+            Self::Namespace { module, namespace } => write!(f, "`{module}.{namespace}`"),
         }
     }
 }
@@ -53,11 +72,11 @@ impl fmt::Display for Location {
 pub enum Target {
     /// A whole document.
     Document(Document),
-    /// An entry or type within a document of the globals or a module.
+    /// An entry or type, within the document of the globals or of a module that documents it.
     Item {
         /// The document.
         document: Document,
-        /// The entry's path or the type's name, within the document.
+        /// The entry's path or the type's name: within the module, for a module's documents.
         path: String,
     },
 }
@@ -66,11 +85,10 @@ impl fmt::Display for Target {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Document(document) => write!(f, "{document}"),
-            Self::Item {
-                document: Document::Module { path: module },
-                path,
-            } => write!(f, "`{module}.{path}`"),
-            Self::Item { document, path } => write!(f, "`{path}` in {document}"),
+            Self::Item { document, path } => match document.module() {
+                Some(module) => write!(f, "`{module}.{path}`"),
+                None => write!(f, "`{path}` in {document}"),
+            },
         }
     }
 }

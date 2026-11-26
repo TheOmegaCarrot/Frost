@@ -87,8 +87,8 @@ The pen's ink.
 ";
 
 /// The documentation of the extension: everything but `extra`, followed by `more`.
-pub(crate) fn docs(more: &str) -> Docs {
-    Docs::new("geometry", ORIGIN, format!("{COMPLETE}\n{more}"))
+pub(crate) fn docs(more: &str) -> Vec<Docs> {
+    vec![Docs::new("geometry", ORIGIN, format!("{COMPLETE}\n{more}"))]
 }
 
 /// The failures of checking `docs(more)` against the extension without `extra`.

@@ -139,7 +139,7 @@ pub struct Importer {
 pub struct RegisteredModule {
     path: String,
     content: Value,
-    docs: Option<Docs>,
+    docs: Box<[Docs]>,
 }
 
 impl RegisteredModule {
@@ -153,9 +153,10 @@ impl RegisteredModule {
         &self.content
     }
 
-    /// The module's documentation for script authors, if it has any.
-    pub fn docs(&self) -> Option<&Docs> {
-        self.docs.as_ref()
+    /// The module's documentation for script authors, empty if it has none
+    /// (see [`Extension::with_docs`]).
+    pub fn docs(&self) -> &[Docs] {
+        &self.docs
     }
 }
 
@@ -179,8 +180,8 @@ pub struct ImporterBuilder {
 struct Module {
     name: String,
     content: Value,
-    // Boxed so that rejections carrying a module back stay small.
-    docs: Option<Box<Docs>>,
+    // A boxed slice rather than a `Vec`, so that rejections carrying a module back stay small.
+    docs: Box<[Docs]>,
 }
 
 impl Module {
@@ -188,7 +189,7 @@ impl Module {
         Self {
             name,
             content,
-            docs: None,
+            docs: Box::default(),
         }
     }
 }
@@ -222,10 +223,11 @@ impl StdlibModule {
         &self.0.content
     }
 
-    /// The module's documentation for script authors, if it has any.
-    // TODO: nothing attaches documentation to a standard library module yet, so this is always `None`.
-    pub fn docs(&self) -> Option<&Docs> {
-        self.0.docs.as_deref()
+    /// The module's documentation for script authors, empty if it has none
+    /// (see [`Extension::with_docs`]).
+    // TODO: nothing attaches documentation to a standard library module yet, so this is always empty.
+    pub fn docs(&self) -> &[Docs] {
+        &self.0.docs
     }
 }
 
@@ -320,17 +322,18 @@ impl Extension {
         &self.0.name
     }
 
-    /// Returns this extension documented by `docs`, replacing any documentation it had.
+    /// Returns this extension documented by `docs`, replacing any documentation it had:
+    /// its own document, and perhaps one for each namespace documented on a page of its own.
     /// See the [`docs`](crate::docs) module.
     #[must_use]
-    pub fn with_docs(mut self, docs: Docs) -> Self {
-        self.0.docs = Some(Box::new(docs));
+    pub fn with_docs(mut self, docs: impl IntoIterator<Item = Docs>) -> Self {
+        self.0.docs = docs.into_iter().collect();
         self
     }
 
-    /// The extension's documentation for script authors, if it has any.
-    pub fn docs(&self) -> Option<&Docs> {
-        self.0.docs.as_deref()
+    /// The extension's documentation for script authors, empty if it has none (see [`with_docs`](Self::with_docs)).
+    pub fn docs(&self) -> &[Docs] {
+        &self.0.docs
     }
 
     /// Construct a new Extension.
@@ -547,17 +550,17 @@ impl HostComponent {
         &self.0.name
     }
 
-    /// Returns this component documented by `docs`, replacing any documentation it had.
-    /// See the [`docs`](crate::docs) module.
+    /// Returns this component documented by `docs`, replacing any documentation it had,
+    /// as [`Extension::with_docs`] does.
     #[must_use]
-    pub fn with_docs(mut self, docs: Docs) -> Self {
-        self.0.docs = Some(Box::new(docs));
+    pub fn with_docs(mut self, docs: impl IntoIterator<Item = Docs>) -> Self {
+        self.0.docs = docs.into_iter().collect();
         self
     }
 
-    /// The component's documentation for script authors, if it has any.
-    pub fn docs(&self) -> Option<&Docs> {
-        self.0.docs.as_deref()
+    /// The component's documentation for script authors, empty if it has none.
+    pub fn docs(&self) -> &[Docs] {
+        &self.0.docs
     }
 
     /// Construct a new HostComponent.
@@ -645,7 +648,7 @@ impl ImporterBuilder {
         let registered = RegisteredModule {
             path: path.clone(),
             content: module.content.clone(),
-            docs: module.docs.as_deref().cloned(),
+            docs: module.docs.clone(),
         };
         self.modules.insert(path, registered);
     }

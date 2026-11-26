@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use frostlang::docs::DocsSource;
 use frostlang::stdlib::StdlibConfig;
-use frostlang::{Docs, Importer, Stdlib};
+use frostlang::{Docs, Importer, Stdlib, is_identifier_like_and_not_keyword};
 
 use crate::failure::{CheckError, Failure, Problem};
 use crate::items::Items;
@@ -13,22 +13,97 @@ use crate::place::{Document, Location, Target};
 use crate::walk::Contents;
 use crate::{Block, Module, Page};
 
+/// The path prefix of the introduction's pages, as `intro.welcome`.
+const INTRODUCTION: &str = "intro";
+
+/// The path prefix of the reference's pages, as `lang.overview`.
+const REFERENCE: &str = "lang";
+
 /// The documentation of a whole build of Frost: the globals, the pages about the language, and modules.
 ///
 /// Assemble one [`from_importer`](Self::from_importer), for exactly what a host's configuration provides,
 /// or as [`complete`](Self::complete) first-party documentation.
-/// Either way, it holds the globals and the language pages from [`frostlang::docs`].
+/// Either way, it holds the globals and the pages about the language from [`frostlang::docs`].
 #[derive(Clone, Debug)]
 pub struct DocSet {
     globals: Module,
-    pages: Vec<Page>,
-    modules: BTreeMap<String, Module>,
+    introduction: Vec<Page>,
+    reference: Vec<Page>,
+    modules: BTreeMap<String, DocumentedModule>,
     origins: BTreeMap<Document, DocsSource>,
-    // What a link may name within each document of the globals or a module.
-    documented: BTreeMap<Document, BTreeSet<String>>,
+    // What a link may name relative to the globals, or to a module, keyed by the globals' document or the module's own:
+    // each name with what it names, wherever among the module's documents that is.
+    names: BTreeMap<Document, BTreeMap<String, Target>>,
     completeness: Completeness,
-    // The entries dropped from each module, by import path.
+    // What was dropped from each module, by import path: the paths of entries and types, and the namespaces whose documents were dropped.
     dropped: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// The documentation of one module: its own document, and those of its namespaces documented on pages of their own.
+#[derive(Clone, Debug)]
+pub struct DocumentedModule {
+    own: Module,
+    namespaces: BTreeMap<String, Module>,
+}
+
+impl DocumentedModule {
+    /// The module's own document.
+    pub fn own(&self) -> &Module {
+        &self.own
+    }
+
+    /// The documents of the module's namespaces, each with the namespace's path within the module, in path order.
+    pub fn namespaces(&self) -> impl Iterator<Item = (&str, &Module)> {
+        self.namespaces
+            .iter()
+            .map(|(namespace, module)| (namespace.as_str(), module))
+    }
+
+    /// Each document of the module at `path`, with its identity: its own, then its namespaces'.
+    fn documents<'a>(&'a self, path: &'a str) -> impl Iterator<Item = (Document, &'a Module)> {
+        let own = std::iter::once((
+            Document::Module {
+                path: path.to_string(),
+            },
+            &self.own,
+        ));
+        let namespaces = self.namespaces.iter().map(move |(namespace, module)| {
+            let document = Document::Namespace {
+                module: path.to_string(),
+                namespace: namespace.clone(),
+            };
+            (document, module)
+        });
+        own.chain(namespaces)
+    }
+
+    /// The namespace whose document `path` belongs in: the innermost holding it that has one, or `None` for the module's own.
+    fn namespace_holding(&self, path: &str) -> Option<&str> {
+        self.namespaces
+            .keys()
+            .filter(|namespace| path_within(namespace, path).is_some())
+            .max_by_key(|namespace| namespace.len())
+            .map(String::as_str)
+    }
+
+    /// Drops what `items` lacks: the documents of absent namespaces, and the entries naming nothing.
+    /// Gives the paths of the entries and types dropped, and the namespaces whose documents were.
+    fn drop_absent(&mut self, items: &Items) -> BTreeSet<String> {
+        let mut dropped = BTreeSet::new();
+        self.namespaces.retain(|namespace, module| {
+            if items.has_namespace(namespace) {
+                return true;
+            }
+            let contents = Contents::of(&module.summary, &module.body);
+            dropped.extend(contents.documented().map(str::to_string));
+            dropped.insert(namespace.clone());
+            false
+        });
+        for module in std::iter::once(&mut self.own).chain(self.namespaces.values_mut()) {
+            drop_entries(&mut module.body, items, None, &mut dropped);
+        }
+        dropped
+    }
 }
 
 /// Whether a set holds every module its links may point to.
@@ -46,7 +121,8 @@ pub enum Resolution {
     /// What it points to.
     Found(Target),
     /// Something a set assembled [`from_importer`](DocSet::from_importer) leaves out:
-    /// an entry naming nothing the configuration provides, or a standard library module or extension it does not provide.
+    /// an entry naming nothing the configuration provides, a namespace it lacks,
+    /// or a standard library module or extension it does not provide.
     /// Not a failure: a renderer shows the link's text without the link.
     Unavailable,
     /// Nothing.
@@ -75,52 +151,54 @@ impl References {
     }
 }
 
-/// A module's documentation to assemble: its import path and its `Docs`.
-pub(crate) struct ModuleDocs<'a> {
+/// A module's documentation to assemble: its import path and its `Docs`, its own first.
+pub(crate) struct ModuleSource<'a> {
     pub(crate) path: String,
-    pub(crate) docs: &'a Docs,
+    pub(crate) docs: &'a [Docs],
     /// The module's items in the configuration the set documents, if it documents one.
-    /// Entries naming none of them are dropped, and links to them are unavailable.
+    /// What names none of them is dropped, and links to it are unavailable.
     pub(crate) items: Option<Items>,
 }
 
 impl DocSet {
     /// The documentation of `importer`'s configuration: each of its [`modules`](Importer::modules) that has documentation.
-    /// An entry naming nothing the configuration provides is dropped, and links to it are [`Resolution::Unavailable`].
+    /// The document of a namespace the configuration lacks, and an entry naming nothing it provides, are dropped,
+    /// and links to them are [`Resolution::Unavailable`].
     pub fn from_importer(importer: &Importer) -> Result<Self, CheckError> {
-        let modules = importer.modules().iter().filter_map(|module| {
-            Some(ModuleDocs {
+        let modules = importer
+            .modules()
+            .iter()
+            .filter(|module| !module.docs().is_empty())
+            .map(|module| ModuleSource {
                 path: module.path().to_string(),
-                docs: module.docs()?,
+                docs: module.docs(),
                 items: Some(Items::of_content(module.content())),
-            })
-        });
+            });
         Self::assemble(modules, Completeness::Partial)
     }
 
-    /// The documentation of every standard library module, and of `extensions`, each mounted at `ext.<name>`:
+    /// The documentation of every standard library module, and of `extensions`, each mounted at `ext.<name>`, its own document's name:
     /// with the first-party extensions, all of Frost's own documentation.
     /// Every link in it must resolve: none is [`Resolution::Unavailable`].
-    pub fn complete(extensions: &[Docs]) -> Result<Self, CheckError> {
+    pub fn complete(extensions: &[Vec<Docs>]) -> Result<Self, CheckError> {
         let stdlib = Stdlib::complete(StdlibConfig::default());
-        let std = stdlib
-            .modules()
-            .iter()
-            .filter_map(|module| Some((format!("std.{}", module.name()), module.docs()?)));
-        let ext = extensions
-            .iter()
-            .map(|docs| (format!("ext.{}", docs.name()), docs));
-        let modules = std.chain(ext).map(|(path, docs)| ModuleDocs {
-            path,
+        let std = stdlib.modules().iter().map(|module| ModuleSource {
+            path: format!("std.{}", module.name()),
+            docs: module.docs(),
+            items: None,
+        });
+        let ext = extensions.iter().map(|docs| ModuleSource {
+            path: format!("ext.{}", docs.first().map_or("", |own| own.name())),
             docs,
             items: None,
         });
+        let modules = std.chain(ext).filter(|module| !module.docs.is_empty());
         Self::assemble(modules, Completeness::Complete)
     }
 
-    /// The set of the core's documentation and `modules`.
+    /// The set of the core's documentation and `modules`, each of which has at least its own document.
     pub(crate) fn assemble<'a>(
-        modules: impl IntoIterator<Item = ModuleDocs<'a>>,
+        modules: impl IntoIterator<Item = ModuleSource<'a>>,
         completeness: Completeness,
     ) -> Result<Self, CheckError> {
         let mut reader = Reader::default();
@@ -129,26 +207,16 @@ impl DocSet {
             &frostlang::docs::globals(),
             Module::from_docs,
         );
-        let pages: Vec<Page> = frostlang::docs::language()
-            .iter()
-            .filter_map(|docs| {
-                let document = Document::Page {
-                    name: docs.name().to_string(),
-                };
-                reader.read(document, docs, Page::from_docs)
-            })
-            .collect();
+        let introduction = reader.read_pages(INTRODUCTION, frostlang::docs::introduction());
+        let reference = reader.read_pages(REFERENCE, frostlang::docs::language());
         let mut dropped = BTreeMap::new();
         let mut read_modules = BTreeMap::new();
-        for ModuleDocs { path, docs, items } in modules {
-            let document = Document::Module { path: path.clone() };
-            let Some(mut module) = reader.read(document, docs, Module::from_docs) else {
+        for ModuleSource { path, docs, items } in modules {
+            let Some(mut module) = reader.read_module(&path, docs) else {
                 continue;
             };
             if let Some(items) = &items {
-                let mut absent = BTreeSet::new();
-                drop_entries(&mut module.body, items, None, &mut absent);
-                dropped.insert(path.clone(), absent);
+                dropped.insert(path.clone(), module.drop_absent(items));
             }
             read_modules.insert(path, module);
         }
@@ -157,13 +225,14 @@ impl DocSet {
             return Err(CheckError(failures));
         }
         let globals = globals.expect("documentation that cannot be read leaves a failure");
-        let documented = documented_names(&globals, &read_modules);
+        let names = link_names(&globals, &read_modules);
         Ok(Self {
             globals,
-            pages,
+            introduction,
+            reference,
             modules: read_modules,
             origins,
-            documented,
+            names,
             completeness,
             dropped,
         })
@@ -174,45 +243,87 @@ impl DocSet {
         &self.globals
     }
 
-    /// The pages about the language, in reading order.
-    pub fn pages(&self) -> &[Page] {
-        &self.pages
+    /// The pages of the introduction to the language, in reading order, linked to as `intro.<name>`.
+    pub fn introduction(&self) -> &[Page] {
+        &self.introduction
+    }
+
+    /// The pages of the language's reference, in reading order, linked to as `lang.<name>`.
+    pub fn language(&self) -> &[Page] {
+        &self.reference
     }
 
     /// Each module's documentation, with the path a script imports it by, in path order.
-    pub fn modules(&self) -> impl Iterator<Item = (&str, &Module)> {
+    pub fn modules(&self) -> impl Iterator<Item = (&str, &DocumentedModule)> {
         self.modules
             .iter()
             .map(|(path, module)| (path.as_str(), module))
     }
 
-    /// Each document of the set: the globals, the pages, then the modules.
+    /// The pages about the language, each with its path.
+    fn pages(&self) -> impl Iterator<Item = (String, &Page)> {
+        let introduction = self
+            .introduction
+            .iter()
+            .map(|page| (format!("{INTRODUCTION}.{}", page.name), page));
+        let reference = self
+            .reference
+            .iter()
+            .map(|page| (format!("{REFERENCE}.{}", page.name), page));
+        introduction.chain(reference)
+    }
+
+    /// Each document of the set: the globals, the pages about the language, then each module's.
     pub(crate) fn documents(&self) -> impl Iterator<Item = Document> + '_ {
-        let pages = self.pages.iter().map(|page| Document::Page {
-            name: page.name.clone(),
-        });
+        let pages = self.pages().map(|(path, _)| Document::Page { path });
         let modules = self
             .modules
-            .keys()
-            .map(|path| Document::Module { path: path.clone() });
+            .iter()
+            .flat_map(|(path, module)| module.documents(path).map(|(document, _)| document));
         std::iter::once(Document::Globals)
             .chain(pages)
             .chain(modules)
     }
 
+    /// The documents of `scope`, the globals' document or a module's own: the globals', or each of the module's.
+    pub(crate) fn documents_of(&self, scope: &Document) -> Vec<Document> {
+        match scope {
+            Document::Module { path } => self.modules[path]
+                .documents(path)
+                .map(|(document, _)| document)
+                .collect(),
+            _ => vec![scope.clone()],
+        }
+    }
+
+    /// What a link may name relative to `scope`, the globals' document or a module's own.
+    pub(crate) fn names_in(&self, scope: &Document) -> impl Iterator<Item = &str> {
+        self.names
+            .get(scope)
+            .into_iter()
+            .flat_map(|names| names.keys().map(String::as_str))
+    }
+
     /// The contents of `document`, one of the set's.
     pub(crate) fn contents(&self, document: &Document) -> Contents<'_> {
+        let module = |path: &str| &self.modules[path];
         let (summary, body) = match document {
             Document::Globals => (&self.globals.summary, &self.globals.body),
             Document::Module { path } => {
-                let module = &self.modules[path];
-                (&module.summary, &module.body)
+                let own = &module(path).own;
+                (&own.summary, &own.body)
             }
-            Document::Page { name } => {
-                let page = self
-                    .pages
-                    .iter()
-                    .find(|page| page.name == *name)
+            Document::Namespace {
+                module: path,
+                namespace,
+            } => {
+                let page = &module(path).namespaces[namespace];
+                (&page.summary, &page.body)
+            }
+            Document::Page { path } => {
+                let (_, page) = self
+                    .pages()
+                    .find(|(page_path, _)| page_path == path)
                     .expect("the document is one of the set's");
                 (&page.summary, &page.body)
             }
@@ -227,24 +338,21 @@ impl DocSet {
 
     /// What the Frost link to `path`, written in `from`, points to.
     ///
-    /// A path names, first, an entry or type of `from` itself, as `seed` or `rng.int`.
+    /// A path names, first, something documented in the module `from` documents, or in the globals for the globals' document:
+    /// an entry or type, as `seed` or `rng.int`, or a namespace with a page of its own, as `json`.
     /// Failing that, it names one of:
     /// a global, as `map`;
-    /// a module, as `std.random`, or an entry or type within it, as `std.random.seed`;
-    /// or a page about the language, as `lang.introduction`.
+    /// a module, as `std.random`, or something documented within it, as `std.random.seed`;
+    /// or a page about the language, as `intro.welcome` or `lang.overview`.
     pub fn resolve(&self, from: &Document, path: &str) -> Resolution {
-        if self
-            .documented
-            .get(from)
-            .is_some_and(|names| names.contains(path))
+        if let Some(target) = scope_of(from)
+            .and_then(|scope| self.names.get(&scope))
+            .and_then(|names| names.get(path))
         {
-            return Resolution::Found(Target::Item {
-                document: from.clone(),
-                path: path.to_string(),
-            });
+            return Resolution::Found(target.clone());
         }
-        // Relative first even for an entry the configuration dropped: the link means that entry, not a namesake.
-        if let Document::Module { path: module } = from
+        // Relative first even for what the configuration dropped: the link means that, not a namesake.
+        if let Some(module) = from.module()
             && self.is_dropped(module, path)
         {
             return Resolution::Unavailable;
@@ -259,52 +367,38 @@ impl DocSet {
     }
 
     fn absolute_targets(&self, path: &str) -> Vec<Target> {
-        let global = self.documented[&Document::Globals]
-            .contains(path)
-            .then(|| Target::Item {
-                document: Document::Globals,
-                path: path.to_string(),
-            });
+        let global = self.names[&Document::Globals].get(path).cloned();
         let modules = self.modules.keys().filter_map(|module| {
-            let document = Document::Module {
+            let own = Document::Module {
                 path: module.clone(),
             };
             if path == module {
-                return Some(Target::Document(document));
+                return Some(Target::Document(own));
             }
-            let within = path_within(module, path)?;
-            self.documented[&document]
-                .contains(within)
-                .then(|| Target::Item {
-                    document,
-                    path: within.to_string(),
-                })
+            self.names[&own].get(path_within(module, path)?).cloned()
         });
-        let page = path.strip_prefix("lang.").and_then(|name| {
-            self.pages.iter().any(|page| page.name == name).then(|| {
-                Target::Document(Document::Page {
-                    name: name.to_string(),
-                })
-            })
-        });
+        let page = self
+            .pages()
+            .find(|(page_path, _)| page_path == path)
+            .map(|(path, _)| Target::Document(Document::Page { path }));
         global.into_iter().chain(modules).chain(page).collect()
     }
 
-    /// Whether the entry at `within` was dropped from the module at `module`.
+    /// Whether `within` was dropped from the module at `module`.
     fn is_dropped(&self, module: &str, within: &str) -> bool {
         self.dropped
             .get(module)
-            .is_some_and(|entries| entries.contains(within))
+            .is_some_and(|dropped| dropped.contains(within))
     }
 
     /// Whether the absolute `path`, resolving to nothing, names something the set leaves out:
-    /// a dropped entry, a standard library module the set lacks, or any extension it lacks.
+    /// something dropped, a standard library module the set lacks, or any extension it lacks.
     fn is_unavailable(&self, path: &str) -> bool {
         if self.completeness == Completeness::Complete {
             return false;
         }
-        let dropped = self.dropped.iter().any(|(module, entries)| {
-            path_within(module, path).is_some_and(|within| entries.contains(within))
+        let dropped = self.dropped.iter().any(|(module, dropped)| {
+            path_within(module, path).is_some_and(|within| dropped.contains(within))
         });
         let mut segments = path.split('.');
         let lacked_module = match (segments.next(), segments.next()) {
@@ -364,29 +458,59 @@ impl DocSet {
     }
 }
 
-/// The part of `path` within the module at `module`, as `seed` of `std.random.seed`, if it is within it.
-fn path_within<'p>(module: &str, path: &'p str) -> Option<&'p str> {
-    path.strip_prefix(module)?.strip_prefix('.')
+/// The globals' document, or the module's own document, that links from `document` resolve relative to, if any.
+fn scope_of(document: &Document) -> Option<Document> {
+    match document {
+        Document::Globals => Some(Document::Globals),
+        Document::Module { .. } | Document::Namespace { .. } => Some(Document::Module {
+            path: document.module()?.to_string(),
+        }),
+        Document::Page { .. } => None,
+    }
 }
 
-/// What a link may name within the globals and within each module: every entry's path and every type's name.
-fn documented_names(
+/// The part of `path` within `prefix`, a module or a namespace, as `seed` of `std.random.seed`, if it is within it.
+fn path_within<'p>(prefix: &str, path: &'p str) -> Option<&'p str> {
+    path.strip_prefix(prefix)?.strip_prefix('.')
+}
+
+/// What a link may name relative to the globals and to each module, keyed by the globals' document or the module's own:
+/// every entry's path and every type's name, with the document holding it, and every namespace with a document of its own.
+fn link_names(
     globals: &Module,
-    modules: &BTreeMap<String, Module>,
-) -> BTreeMap<Document, BTreeSet<String>> {
-    let modules = modules
-        .iter()
-        .map(|(path, module)| (Document::Module { path: path.clone() }, module));
-    std::iter::once((Document::Globals, globals))
-        .chain(modules)
-        .map(|(document, module)| {
-            let contents = Contents::of(&module.summary, &module.body);
-            (
-                document,
-                contents.documented().map(str::to_string).collect(),
-            )
-        })
-        .collect()
+    modules: &BTreeMap<String, DocumentedModule>,
+) -> BTreeMap<Document, BTreeMap<String, Target>> {
+    let items_of = |document: Document, module: &Module| {
+        let contents = Contents::of(&module.summary, &module.body);
+        contents
+            .documented()
+            .map(|path| {
+                let target = Target::Item {
+                    document: document.clone(),
+                    path: path.to_string(),
+                };
+                (path.to_string(), target)
+            })
+            .collect::<Vec<_>>()
+    };
+    let globals = (
+        Document::Globals,
+        items_of(Document::Globals, globals).into_iter().collect(),
+    );
+    let modules = modules.iter().map(|(path, module)| {
+        let items = module
+            .documents(path)
+            .flat_map(|(document, documented)| items_of(document, documented));
+        let pages = module.documents(path).skip(1).map(|(document, _)| {
+            let Document::Namespace { namespace, .. } = &document else {
+                unreachable!("a module's documents after its own are its namespaces'");
+            };
+            (namespace.clone(), Target::Document(document.clone()))
+        });
+        let own = Document::Module { path: path.clone() };
+        (own, items.chain(pages).collect())
+    });
+    std::iter::once(globals).chain(modules).collect()
 }
 
 /// The name of every standard library module, as `math` for `std.math`.
@@ -403,7 +527,7 @@ fn std_module_names() -> &'static BTreeSet<String> {
     &NAMES
 }
 
-/// Reads documents, noting where each came from and each that cannot be read.
+/// Reads documents, noting where each came from and each failure to read one.
 #[derive(Default)]
 struct Reader {
     origins: BTreeMap<Document, DocsSource>,
@@ -419,20 +543,116 @@ impl Reader {
     ) -> Option<T> {
         self.origins.insert(document.clone(), docs.source().clone());
         read(docs)
-            .map_err(|error| self.failures.push(unreadable(document, docs, error)))
+            .map_err(|error| self.fail(docs, document, None, Problem::Unreadable(error)))
             .ok()
     }
-}
 
-/// The failure of `docs`, documenting `document`, to be read.
-fn unreadable(document: Document, docs: &Docs, error: crate::IngestError) -> Failure {
-    Failure {
-        origin: docs.source().clone(),
-        location: Location {
-            document,
-            item: None,
-        },
-        problem: Problem::Unreadable(error),
+    /// Notes `problem` at `item`, if any, in `document`, whose Markdown is that of `docs`.
+    fn fail(&mut self, docs: &Docs, document: Document, item: Option<&str>, problem: Problem) {
+        self.failures.push(Failure {
+            origin: docs.source().clone(),
+            location: Location {
+                document,
+                item: item.map(str::to_string),
+            },
+            problem,
+        });
+    }
+
+    /// Reads the pages of `pages`, whose paths begin with `prefix`.
+    fn read_pages(&mut self, prefix: &str, pages: &[Docs]) -> Vec<Page> {
+        pages
+            .iter()
+            .filter_map(|docs| {
+                let document = Document::Page {
+                    path: format!("{prefix}.{}", docs.name()),
+                };
+                self.read(document, docs, Page::from_docs)
+            })
+            .collect()
+    }
+
+    /// Reads `docs`, the documentation of the module at `path`, its own document first,
+    /// noting what breaks the rules for a module's documents.
+    fn read_module(&mut self, path: &str, docs: &[Docs]) -> Option<DocumentedModule> {
+        let (own_docs, namespace_docs) = docs.split_first()?;
+        let own_document = Document::Module {
+            path: path.to_string(),
+        };
+        let own = self.read(own_document.clone(), own_docs, Module::from_docs);
+        let mut namespaces = BTreeMap::new();
+        let mut namespace_sources = BTreeMap::new();
+        for docs in namespace_docs {
+            let namespace = path_within(own_docs.name(), docs.name())
+                .filter(|namespace| namespace.split('.').all(is_identifier_like_and_not_keyword));
+            let Some(namespace) = namespace else {
+                let module = own_docs.name().to_string();
+                self.fail(
+                    docs,
+                    own_document.clone(),
+                    None,
+                    Problem::MisnamedDocument { module },
+                );
+                continue;
+            };
+            let document = Document::Namespace {
+                module: path.to_string(),
+                namespace: namespace.to_string(),
+            };
+            if namespace_sources.insert(namespace, docs).is_some() {
+                self.fail(docs, document, None, Problem::DuplicateDocument);
+                continue;
+            }
+            if let Some(read) = self.read(document, docs, Module::from_docs) {
+                namespaces.insert(namespace.to_string(), read);
+            }
+        }
+        let module = DocumentedModule {
+            own: own?,
+            namespaces,
+        };
+        self.check_placement(path, &module, own_docs, &namespace_sources);
+        Some(module)
+    }
+
+    /// Notes each entry of `module`, at `path`, in the wrong one of its documents, and each type documented twice.
+    /// `own_docs` and `namespace_sources` are where its documents came from.
+    fn check_placement(
+        &mut self,
+        path: &str,
+        module: &DocumentedModule,
+        own_docs: &Docs,
+        namespace_sources: &BTreeMap<&str, &Docs>,
+    ) {
+        let mut types_seen = BTreeSet::new();
+        for (document, documented) in module.documents(path) {
+            let (namespace, docs) = match &document {
+                Document::Namespace { namespace, .. } => (
+                    Some(namespace.as_str()),
+                    namespace_sources[namespace.as_str()],
+                ),
+                _ => (None, own_docs),
+            };
+            let contents = Contents::of(&documented.summary, &documented.body);
+            for entry in &contents.entries {
+                let belongs_in = module.namespace_holding(entry.path);
+                if belongs_in != namespace {
+                    let belongs_in = belongs_in.map(str::to_string);
+                    let problem = Problem::MisplacedEntry { belongs_in };
+                    self.fail(docs, document.clone(), Some(entry.path), problem);
+                }
+            }
+            for type_name in &contents.types {
+                if !types_seen.insert(*type_name) {
+                    self.fail(
+                        docs,
+                        document.clone(),
+                        Some(type_name),
+                        Problem::DocumentedTwice,
+                    );
+                }
+            }
+        }
     }
 }
 

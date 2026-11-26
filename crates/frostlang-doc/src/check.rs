@@ -7,7 +7,7 @@ use frostlang::bytecode::GLOBAL_NAMES;
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, Extension, Importer, ImporterBuilder, Stdlib};
 
-use crate::docset::{Completeness, DocSet, ModuleDocs, References};
+use crate::docset::{Completeness, DocSet, ModuleSource, References};
 use crate::failure::{CheckError, Failure, Problem};
 use crate::items::Items;
 use crate::place::{Document, Location};
@@ -16,15 +16,20 @@ use crate::walk::FoundExample;
 
 /// Checks `docs`, the documentation of the module a script imports by `path`, against that module in each of `configurations`.
 ///
+/// `docs` is the module's own document, then one for each namespace documented on a page of its own,
+/// as [`Extension::with_docs`] takes them.
 /// Each configuration is an [`Importer`] providing the module, the standard library, and anything else its examples need.
 /// The checks:
 ///
+/// - Each namespace document is named for the module and a namespace the module has in some configuration, as `formats.json` beside `formats`.
+///   Each entry is in the document of the innermost namespace holding it that has one, and otherwise in the module's own.
+///   Each type is documented once among them.
 /// - Every Function and Opaque of the module, in any configuration, has an entry.
 ///   A namespace Map or a constant may have one.
 /// - Every entry names something in the module, in some configuration.
 ///   The members of a type that is not in the module are checked only by the checks below.
 /// - Every tested example matches its expectation in some configuration,
-///   run in a fresh VM importing from that configuration, with the module bound to the name of `docs`.
+///   run in a fresh VM importing from that configuration, with the module bound to the name of its own document.
 ///   It runs under a budget of calls, so that one that never ends fails.
 ///   The VM is fresh, but the configuration's modules are not:
 ///   a module holding state, such as `std.random`'s shared generator, carries it from one example to the next, in document order.
@@ -37,25 +42,35 @@ use crate::walk::FoundExample;
 /// The check reads the documentation of every module the configurations provide, failing if any cannot be read.
 ///
 /// For an extension imported as `ext.<name>`, [`check_extension`] is shorter.
-pub fn check(docs: &Docs, path: &str, configurations: &[Arc<Importer>]) -> Result<(), CheckError> {
-    let document = Document::Module {
+///
+/// # Panics
+///
+/// If `docs` is empty: a module's documentation has at least its own document.
+pub fn check(
+    docs: &[Docs],
+    path: &str,
+    configurations: &[Arc<Importer>],
+) -> Result<(), CheckError> {
+    let [own_docs, ..] = docs else {
+        panic!("a module's documentation has at least its own document");
+    };
+    let own = Document::Module {
         path: path.to_string(),
     };
     // The modules the links may point to: every module the configurations provide,
     // with the documentation being checked in place of any at its path.
-    let mut provided: BTreeMap<&str, &Docs> = BTreeMap::new();
+    let mut provided: BTreeMap<&str, &[Docs]> = BTreeMap::new();
     for module in configurations
         .iter()
         .flat_map(|importer| importer.modules())
+        .filter(|module| !module.docs().is_empty())
     {
-        if let Some(module_docs) = module.docs() {
-            provided.entry(module.path()).or_insert(module_docs);
-        }
+        provided.entry(module.path()).or_insert(module.docs());
     }
     provided.insert(path, docs);
     let modules = provided
         .into_iter()
-        .map(|(module_path, module_docs)| ModuleDocs {
+        .map(|(module_path, module_docs)| ModuleSource {
             path: module_path.to_string(),
             docs: module_docs,
             items: None,
@@ -73,7 +88,7 @@ pub fn check(docs: &Docs, path: &str, configurations: &[Arc<Importer>]) -> Resul
         {
             Some(registered) => {
                 items.add(Items::of_content(registered.content()));
-                let binding = (docs.name().to_string(), registered.content().clone());
+                let binding = (own_docs.name().to_string(), registered.content().clone());
                 let fixture = Fixture {
                     importer: Arc::clone(importer),
                     binding: Some(binding),
@@ -81,27 +96,38 @@ pub fn check(docs: &Docs, path: &str, configurations: &[Arc<Importer>]) -> Resul
                 fixtures.push((configuration, fixture));
             }
             None => failures.push(Failure {
-                origin: docs.source().clone(),
+                origin: own_docs.source().clone(),
                 location: Location {
-                    document: document.clone(),
+                    document: own.clone(),
                     item: None,
                 },
                 problem: Problem::Unregistered { configuration },
             }),
         }
     }
-    failures.extend(document_failures(&set, &document, Some(&items), &fixtures));
+    failures.extend(coverage_failures(&set, &own, &items));
+    for document in set.documents_of(&own) {
+        failures.extend(document_failures(&set, &document, &fixtures));
+    }
     CheckError::unless_any(failures)
 }
 
 /// Checks `docs`, the documentation of the extension imported as `ext.<name>`, as [`check`] does,
 /// against each of `configurations` of the extension.
+/// `<name>` is the name of the extension's own document, the first of `docs`.
 ///
 /// Each configuration is installed, on its own, in an [`Importer`] with the [complete](Stdlib::complete) standard library.
+///
+/// # Panics
+///
+/// If `docs` is empty, as [`check`] does.
 pub fn check_extension(
-    docs: &Docs,
+    docs: &[Docs],
     configurations: impl IntoIterator<Item = Extension>,
 ) -> Result<(), CheckError> {
+    let [own_docs, ..] = docs else {
+        panic!("a module's documentation has at least its own document");
+    };
     let importers: Vec<Arc<Importer>> = configurations
         .into_iter()
         .map(|extension| {
@@ -111,24 +137,26 @@ pub fn check_extension(
                 .build()
         })
         .collect();
-    check(docs, &format!("ext.{}", docs.name()), &importers)
+    check(docs, &format!("ext.{}", own_docs.name()), &importers)
 }
 
 /// Checks the core's own documentation: the globals, the pages about the language, and each standard library module.
 ///
 /// Each module is checked as [`check`] does, against the [complete](Stdlib::complete) standard library.
 /// The globals are checked the same way, against the functions every script may call.
-/// The examples of the language pages are run, and their links resolved.
+/// The examples of the pages about the language are run, and their links resolved.
 /// Links into extensions are left for checking the whole documentation, as for [`check`].
 pub fn check_core() -> Result<(), CheckError> {
     let importer = stdlib_importer().build();
-    let std_modules = importer.modules().iter().filter_map(|module| {
-        Some(ModuleDocs {
+    let std_modules = importer
+        .modules()
+        .iter()
+        .filter(|module| !module.docs().is_empty())
+        .map(|module| ModuleSource {
             path: module.path().to_string(),
-            docs: module.docs()?,
+            docs: module.docs(),
             items: None,
-        })
-    });
+        });
     let set = DocSet::assemble(std_modules, Completeness::Partial)?;
     let fixtures = [(
         1,
@@ -139,20 +167,22 @@ pub fn check_core() -> Result<(), CheckError> {
     )];
 
     let global_items = Items::of_functions(GLOBAL_NAMES.iter().copied());
-    let mut failures = document_failures(&set, &Document::Globals, Some(&global_items), &fixtures);
-    for page in set.pages() {
-        let document = Document::Page {
-            name: page.name.clone(),
-        };
-        failures.extend(document_failures(&set, &document, None, &fixtures));
+    let mut failures = coverage_failures(&set, &Document::Globals, &global_items);
+    let core_documents = set
+        .documents()
+        .filter(|document| matches!(document, Document::Globals | Document::Page { .. }));
+    for document in core_documents.collect::<Vec<_>>() {
+        failures.extend(document_failures(&set, &document, &fixtures));
     }
     for module in importer.modules() {
-        let Some(docs) = module.docs() else {
+        if module.docs().is_empty() {
             continue;
-        };
-        if let Err(CheckError(module_failures)) =
-            check(docs, module.path(), std::slice::from_ref(&importer))
-        {
+        }
+        if let Err(CheckError(module_failures)) = check(
+            module.docs(),
+            module.path(),
+            std::slice::from_ref(&importer),
+        ) {
             failures.extend(module_failures);
         }
     }
@@ -164,45 +194,68 @@ fn stdlib_importer() -> ImporterBuilder {
     ImporterBuilder::new().with_stdlib(Stdlib::complete(StdlibConfig::default()))
 }
 
-/// The failures of `document`, one of `set`'s:
-/// of its coverage of `items`, if given; of its examples, run against each of `fixtures`; and of its links.
-fn document_failures(
-    set: &DocSet,
-    document: &Document,
-    items: Option<&Items>,
-    fixtures: &[(u32, Fixture)],
-) -> Vec<Failure> {
-    let contents = set.contents(document);
-    let origin = set.origin(document);
-    let failure = |item: Option<&str>, problem| Failure {
-        origin: origin.clone(),
+/// The failures of `scope`'s documentation, the globals' or a module's, to cover `items`:
+/// items needing an entry without one, entries naming nothing, and namespace documents of namespaces the module lacks.
+fn coverage_failures(set: &DocSet, scope: &Document, items: &Items) -> Vec<Failure> {
+    let failure = |document: &Document, item: Option<&str>, problem| Failure {
+        origin: set.origin(document).clone(),
         location: Location {
             document: document.clone(),
             item: item.map(str::to_string),
         },
         problem,
     };
-    let mut failures = Vec::new();
-    if let Some(items) = items {
-        let documented: BTreeSet<&str> = contents.documented().collect();
-        failures.extend(items.undocumented(&documented).map(|item| {
+    let documented: BTreeSet<&str> = set.names_in(scope).collect();
+    let mut failures: Vec<Failure> = items
+        .undocumented(&documented)
+        .map(|item| {
             let problem = Problem::Undocumented {
                 item: item.to_string(),
             };
-            failure(None, problem)
-        }));
+            failure(scope, None, problem)
+        })
+        .collect();
+    for document in set.documents_of(scope) {
+        if let Document::Namespace { namespace, .. } = &document
+            && !items.has_namespace(namespace)
+        {
+            failures.push(failure(&document, None, Problem::UnknownNamespace));
+        }
+        let contents = set.contents(&document);
         failures.extend(
             contents
                 .entries
                 .iter()
                 .filter(|entry| items.names_nothing(entry.path, entry.member_of))
-                .map(|entry| failure(Some(entry.path), Problem::NamesNothing)),
+                .map(|entry| failure(&document, Some(entry.path), Problem::NamesNothing)),
         );
     }
-    failures.extend(contents.examples.iter().filter_map(|example| {
-        let problem = example_problem(example, fixtures)?;
-        Some(failure(example.item, problem))
-    }));
+    failures
+}
+
+/// The failures of `document`, one of `set`'s: of its examples, run against each of `fixtures`, and of its links.
+fn document_failures(
+    set: &DocSet,
+    document: &Document,
+    fixtures: &[(u32, Fixture)],
+) -> Vec<Failure> {
+    let contents = set.contents(document);
+    let origin = set.origin(document);
+    let mut failures: Vec<Failure> = contents
+        .examples
+        .iter()
+        .filter_map(|example| {
+            let problem = example_problem(example, fixtures)?;
+            Some(Failure {
+                origin: origin.clone(),
+                location: Location {
+                    document: document.clone(),
+                    item: example.item.map(str::to_string),
+                },
+                problem,
+            })
+        })
+        .collect();
     failures.extend(set.link_failures(document, &mut References::default()));
     failures
 }

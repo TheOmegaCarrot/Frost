@@ -144,43 +144,49 @@ fn runtime_docs_keep_their_markdown_whatever_the_feature() {
 
 // -- Attachment --
 
-#[test]
-fn an_extension_has_no_docs_until_given_them() {
-    let extension = Extension::new("geometry", Value::Int(1)).expect("a valid name");
-    assert_eq!(extension.docs(), None);
-    let built = Extension::builder("geometry").build();
-    assert_eq!(built.docs(), None);
+/// Documentation of a namespace of `geometry`, on a page of its own.
+fn units_docs() -> Docs {
+    Docs::new("geometry.units", "made at runtime", "# Units\n")
 }
 
 #[test]
-fn an_extension_keeps_the_docs_it_is_given() {
+fn an_extension_has_no_docs_until_given_them() {
+    let extension = Extension::new("geometry", Value::Int(1)).expect("a valid name");
+    assert!(extension.docs().is_empty());
+    let built = Extension::builder("geometry").build();
+    assert!(built.docs().is_empty());
+}
+
+#[test]
+fn an_extension_keeps_the_docs_it_is_given_in_order() {
     let extension = Extension::builder("geometry")
         .value("full_turn", Value::Int(360))
         .build()
-        .with_docs(geometry_docs());
-    assert_eq!(extension.docs(), Some(&geometry_docs()));
+        .with_docs([geometry_docs(), units_docs()]);
+    assert_eq!(extension.docs(), [geometry_docs(), units_docs()]);
 }
 
 #[test]
 fn an_extension_given_docs_again_keeps_only_the_last() {
     let extension = Extension::builder("geometry")
         .build()
-        .with_docs(geometry_docs())
-        .with_docs(other_docs());
-    assert_eq!(extension.docs(), Some(&other_docs()));
+        .with_docs([geometry_docs(), units_docs()])
+        .with_docs([other_docs()]);
+    assert_eq!(extension.docs(), [other_docs()]);
 }
 
 #[test]
 fn a_renamed_extension_keeps_its_docs_and_their_name() {
     let extension = Extension::builder("geometry")
         .build()
-        .with_docs(geometry_docs())
+        .with_docs([geometry_docs()])
         .rename("shapes")
         .expect("a valid name");
     assert_eq!(extension.name(), "shapes");
+    let names: Vec<&str> = extension.docs().iter().map(Docs::name).collect();
     assert_eq!(
-        extension.docs().map(Docs::name),
-        Some("geometry"),
+        names,
+        ["geometry"],
         "documentation keeps the name the module is documented under"
     );
 }
@@ -188,36 +194,36 @@ fn a_renamed_extension_keeps_its_docs_and_their_name() {
 #[test]
 fn a_host_component_has_no_docs_until_given_them() {
     let component = HostComponent::new("app", Value::Int(1)).expect("a valid name");
-    assert_eq!(component.docs(), None);
+    assert!(component.docs().is_empty());
     let built = HostComponent::builder("app").build();
-    assert_eq!(built.docs(), None);
+    assert!(built.docs().is_empty());
 }
 
 #[test]
-fn a_host_component_keeps_the_docs_it_is_given() {
+fn a_host_component_keeps_the_docs_it_is_given_in_order() {
     let component = HostComponent::builder("app")
         .build()
-        .with_docs(geometry_docs());
-    assert_eq!(component.docs(), Some(&geometry_docs()));
+        .with_docs([geometry_docs(), units_docs()]);
+    assert_eq!(component.docs(), [geometry_docs(), units_docs()]);
 }
 
 #[test]
 fn a_host_component_given_docs_again_keeps_only_the_last() {
     let component = HostComponent::builder("app")
         .build()
-        .with_docs(geometry_docs())
-        .with_docs(other_docs());
-    assert_eq!(component.docs(), Some(&other_docs()));
+        .with_docs([geometry_docs()])
+        .with_docs([other_docs()]);
+    assert_eq!(component.docs(), [other_docs()]);
 }
 
 #[test]
 fn a_renamed_host_component_keeps_its_docs() {
     let component = HostComponent::builder("app")
         .build()
-        .with_docs(other_docs())
+        .with_docs([other_docs()])
         .rename("game")
         .expect("a valid name");
-    assert_eq!(component.docs(), Some(&other_docs()));
+    assert_eq!(component.docs(), [other_docs()]);
 }
 
 // -- Importer::modules --
@@ -290,19 +296,19 @@ fn a_listed_module_carries_its_docs() {
         .with_extension(
             Extension::builder("geometry")
                 .build()
-                .with_docs(geometry_docs()),
+                .with_docs([geometry_docs(), units_docs()]),
         )
         .expect("an unclaimed name")
         .with_component(
             HostComponent::builder("app")
                 .build()
-                .with_docs(other_docs()),
+                .with_docs([other_docs()]),
         )
         .expect("an unclaimed name")
         .with_extension(Extension::builder("bare").build())
         .expect("an unclaimed name")
         .build();
-    let docs: Vec<(&str, Option<&Docs>)> = importer
+    let docs: Vec<(&str, &[Docs])> = importer
         .modules()
         .iter()
         .map(|m| (m.path(), m.docs()))
@@ -310,9 +316,9 @@ fn a_listed_module_carries_its_docs() {
     assert_eq!(
         docs,
         [
-            ("app", Some(&other_docs())),
-            ("ext.bare", None),
-            ("ext.geometry", Some(&geometry_docs())),
+            ("app", &[other_docs()][..]),
+            ("ext.bare", &[]),
+            ("ext.geometry", &[geometry_docs(), units_docs()]),
         ]
     );
 }
@@ -323,7 +329,7 @@ fn a_renamed_extension_is_listed_under_its_new_path() {
         .with_extension(
             Extension::builder("geometry")
                 .build()
-                .with_docs(geometry_docs())
+                .with_docs([geometry_docs()])
                 .rename("shapes")
                 .expect("a valid name"),
         )
@@ -333,7 +339,7 @@ fn a_renamed_extension_is_listed_under_its_new_path() {
         panic!("one module is registered");
     };
     assert_eq!(shapes.path(), "ext.shapes");
-    assert_eq!(shapes.docs().map(Docs::name), Some("geometry"));
+    assert_eq!(shapes.docs(), [geometry_docs()]);
 }
 
 #[test]
@@ -368,12 +374,12 @@ fn a_rejected_extension_is_not_listed() {
         .with_extension(
             Extension::builder("geometry")
                 .build()
-                .with_docs(geometry_docs()),
+                .with_docs([geometry_docs()]),
         )
         .expect("an unclaimed name");
     let rejected = Extension::builder("geometry")
         .build()
-        .with_docs(other_docs());
+        .with_docs([other_docs()]);
     let (builder, _) = builder
         .with_extension(rejected)
         .expect_err("the name is claimed")
@@ -382,7 +388,7 @@ fn a_rejected_extension_is_not_listed() {
     let [geometry] = importer.modules() else {
         panic!("only the first extension is registered");
     };
-    assert_eq!(geometry.docs(), Some(&geometry_docs()));
+    assert_eq!(geometry.docs(), [geometry_docs()]);
 }
 
 #[test]
@@ -441,20 +447,33 @@ fn the_globals_are_documented() {
     );
 }
 
-#[test]
-fn the_language_is_documented_in_uniquely_named_pages() {
-    let pages = docs::language();
-    assert!(!pages.is_empty(), "the language has at least one page");
+/// Checks that `pages`, the pages of `what`, are compiled in exactly with the feature and are uniquely named.
+fn assert_uniquely_named_pages(what: &str, pages: &[Docs]) {
+    assert!(!pages.is_empty(), "the {what} has at least one page");
     for page in pages {
         assert_eq!(
             page.markdown().is_some(),
             DOCS_ENABLED,
-            "page `{}` is compiled in exactly when the `docs` feature is on",
+            "{what} page `{}` is compiled in exactly when the `docs` feature is on",
             page.name()
         );
     }
     let mut names: Vec<&str> = pages.iter().map(Docs::name).collect();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), pages.len(), "page names are unique");
+    assert_eq!(
+        names.len(),
+        pages.len(),
+        "the {what}'s page names are unique"
+    );
+}
+
+#[test]
+fn the_language_is_introduced_in_uniquely_named_pages() {
+    assert_uniquely_named_pages("introduction", docs::introduction());
+}
+
+#[test]
+fn the_language_reference_is_in_uniquely_named_pages() {
+    assert_uniquely_named_pages("reference", docs::language());
 }

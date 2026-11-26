@@ -9,5 +9,6 @@ mod checking;
 mod doc_set;
 mod frost_form;
 mod ingestion;
+mod namespaces;
 mod rejections;
 mod round_trip;

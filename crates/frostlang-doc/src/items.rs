@@ -78,6 +78,11 @@ impl Items {
         }
     }
 
+    /// Whether `path` is a namespace Map of the module.
+    pub(crate) fn has_namespace(&self, path: &str) -> bool {
+        self.namespaces.contains(path)
+    }
+
     /// The items that must have an entry, but whose paths are not among `documented`.
     pub(crate) fn undocumented<'a>(
         &'a self,

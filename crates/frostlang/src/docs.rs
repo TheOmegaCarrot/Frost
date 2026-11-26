@@ -1,27 +1,37 @@
 //! Documentation for script authors, carried by the modules it documents.
 //!
-//! A module's documentation is a [`Docs`].
-//! An extension crate defines its own with [`frost_docs!`](crate::frost_docs), in a function beside the one making its [`Extension`](crate::Extension),
+//! A module's documentation is one or more [`Docs`]: the module's own, named for the module,
+//! and perhaps one for each namespace of the module documented on a page of its own, named for the module and the namespace, as `geometry.units`.
+//! An extension crate defines its documentation with [`frost_docs!`](crate::frost_docs), in a function beside the one making its [`Extension`](crate::Extension),
 //! and attaches it with [`Extension::with_docs`](crate::Extension::with_docs):
 //!
 //! ```
 //! use frostlang::{Docs, Extension, Value, frost_docs};
 //!
 //! /// The script-author documentation of `ext.geometry`.
-//! pub fn docs() -> Docs {
-//!     frost_docs!(
-//!         "geometry",
-//!         r"# Geometry
+//! pub fn docs() -> Vec<Docs> {
+//!     vec![
+//!         frost_docs!(
+//!             "geometry",
+//!             r"# Geometry
 //!
 //! Shapes and their measures.
 //! "
-//!     )
+//!         ),
+//!         frost_docs!(
+//!             "geometry.units",
+//!             r"# Units
+//!
+//! Measures of angles.
+//! "
+//!         ),
+//!     ]
 //! }
 //!
 //! /// The `ext.geometry` extension.
 //! pub fn extension() -> Extension {
 //!     Extension::builder("geometry")
-//!         .value("full_turn", Value::Int(360))
+//!         .module("units", |units| units.value("full_turn", Value::Int(360)))
 //!         .build()
 //!         .with_docs(docs())
 //! }
@@ -36,7 +46,7 @@
 //! It is off by default, and is best left for the final binary to decide:
 //! a library enabling it would force documentation on every build using it.
 //!
-//! This crate documents the globals ([`globals`]) and the language ([`language`]) itself.
+//! This crate documents the globals ([`globals`]) and the language itself: an [`introduction`] and a reference ([`language`]).
 
 use std::borrow::Cow;
 
@@ -230,11 +240,22 @@ pub fn globals() -> Docs {
     crate::frost_docs!("globals", file = "vm/globals.md")
 }
 
-/// The pages documenting the language itself, in reading order.
+/// The pages introducing the language to a newcomer, in reading order.
+///
+/// A page's name is its path among these pages: `basics`, or `functions.closures` for a page under `functions`.
+pub fn introduction() -> &'static [Docs] {
+    static PAGES: [Docs; 1] = [crate::frost_docs!(
+        "welcome",
+        file = "docs/introduction/welcome.md"
+    )];
+    &PAGES
+}
+
+/// The pages of the language's reference, in reading order, named as the [`introduction`]'s pages are.
 pub fn language() -> &'static [Docs] {
     static PAGES: [Docs; 1] = [crate::frost_docs!(
-        "introduction",
-        file = "docs/language/introduction.md"
+        "overview",
+        file = "docs/language/overview.md"
     )];
     &PAGES
 }

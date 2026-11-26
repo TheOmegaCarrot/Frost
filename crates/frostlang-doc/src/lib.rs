@@ -87,7 +87,7 @@ mod run;
 mod walk;
 
 pub use check::{check, check_core, check_extension};
-pub use docset::{DocSet, References, Resolution};
+pub use docset::{DocSet, DocumentedModule, References, Resolution};
 pub use error::IngestError;
 pub use failure::{CheckError, Failure, Problem};
 pub use ir::{Alignment, Block, Expectation, Inline, LinkTarget, Module, Outcome, Page};

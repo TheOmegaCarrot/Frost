@@ -79,6 +79,23 @@ pub enum Problem {
     },
     /// The entry at the failure's location names nothing in the module.
     NamesNothing,
+    /// A namespace document documents a namespace the module has in no configuration.
+    UnknownNamespace,
+    /// A document beside a module's own is not named for the module and a namespace, as `formats.json` beside `formats`.
+    MisnamedDocument {
+        /// The name of the module's own document, which the name begins with.
+        module: String,
+    },
+    /// Two of a module's documents document the same namespace.
+    DuplicateDocument,
+    /// The entry at the failure's location is in the wrong one of its module's documents:
+    /// an entry belongs in the document of the innermost namespace holding it that has one, and otherwise in the module's own.
+    MisplacedEntry {
+        /// The namespace whose document it belongs in, or `None` for the module's own.
+        belongs_in: Option<String>,
+    },
+    /// The type at the failure's location is documented in another of its module's documents too.
+    DocumentedTwice,
     /// A tested example fails its expectation in every configuration.
     FailedExample {
         /// The example's position among the examples under its location, from 1.
@@ -117,6 +134,23 @@ impl fmt::Display for Problem {
             ),
             Self::Undocumented { item } => write!(f, "`{item}` has no entry"),
             Self::NamesNothing => f.write_str("the entry names nothing in the module"),
+            Self::UnknownNamespace => f.write_str("the module has no such namespace"),
+            Self::MisnamedDocument { module } => write!(
+                f,
+                "the document is not named for a namespace of `{module}`, as `{module}.<namespace>`"
+            ),
+            Self::DuplicateDocument => {
+                f.write_str("another of the module's documents documents this namespace")
+            }
+            Self::MisplacedEntry {
+                belongs_in: Some(namespace),
+            } => write!(f, "the entry belongs in the document of `{namespace}`"),
+            Self::MisplacedEntry { belongs_in: None } => {
+                f.write_str("the entry belongs in the module's own document")
+            }
+            Self::DocumentedTwice => {
+                f.write_str("the type is documented in another of the module's documents too")
+            }
             Self::FailedExample { ordinal, reasons } => {
                 write!(f, "example {ordinal}: {}", reasons.join("; "))
             }
