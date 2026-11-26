@@ -107,12 +107,12 @@ fn split_documentation_passes() {
 #[test]
 fn links_name_what_any_of_a_module_s_documents_documents() {
     let set = DocSet::complete(&[split("", "")]).expect("the set assembles");
-    let half = Target::Item {
+    let half = Target::Entry {
         document: units_document(),
         path: "units.half".to_string(),
     };
     let units_page = Target::Document(units_document());
-    let double = Target::Item {
+    let double = Target::Entry {
         document: own_document(),
         path: "double".to_string(),
     };

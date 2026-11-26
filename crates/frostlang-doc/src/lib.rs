@@ -72,6 +72,11 @@
 //! [`check_core`] checks the core's own documentation.
 //!
 //! A [`DocSet`] holds the documentation of a whole build, for rendering it and for checking its links together.
+//!
+//! # Rendering
+//!
+//! [`mdbook::render`] renders a [`DocSet`] as the source of a book for an unmodified mdbook.
+//! Another backend can read the set's documents through [`DocSet::documents`], resolving their links with [`DocSet::resolve`].
 
 mod check;
 mod docset;
@@ -82,12 +87,13 @@ mod failure;
 mod ingest;
 mod ir;
 mod items;
+pub mod mdbook;
 mod place;
 mod run;
 mod walk;
 
 pub use check::{check, check_core, check_extension};
-pub use docset::{DocSet, DocumentedModule, References, Resolution};
+pub use docset::{DocSet, DocumentContent, DocumentedModule, References, Resolution};
 pub use error::IngestError;
 pub use failure::{CheckError, Failure, Problem};
 pub use ir::{Alignment, Block, Expectation, Inline, LinkTarget, Module, Outcome, Page};

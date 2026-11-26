@@ -72,23 +72,32 @@ impl fmt::Display for Location {
 pub enum Target {
     /// A whole document.
     Document(Document),
-    /// An entry or type, within the document of the globals or of a module that documents it.
-    Item {
+    /// An entry, within the document of the globals or of a module that documents it.
+    Entry {
         /// The document.
         document: Document,
-        /// The entry's path or the type's name: within the module, for a module's documents.
+        /// The entry's path: within the module, for a module's documents.
         path: String,
+    },
+    /// A type, within the document of the globals or of a module that documents it.
+    Type {
+        /// The document.
+        document: Document,
+        /// The type's name.
+        name: String,
     },
 }
 
 impl fmt::Display for Target {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Document(document) => write!(f, "{document}"),
-            Self::Item { document, path } => match document.module() {
-                Some(module) => write!(f, "`{module}.{path}`"),
-                None => write!(f, "`{path}` in {document}"),
-            },
+        let (document, path) = match self {
+            Self::Document(document) => return write!(f, "{document}"),
+            Self::Entry { document, path } => (document, path),
+            Self::Type { document, name } => (document, name),
+        };
+        match document.module() {
+            Some(module) => write!(f, "`{module}.{path}`"),
+            None => write!(f, "`{path}` in {document}"),
         }
     }
 }

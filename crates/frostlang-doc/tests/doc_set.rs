@@ -13,11 +13,19 @@ fn geometry_document() -> Document {
     }
 }
 
-/// An item of the extension's documentation.
-fn geometry_item(path: &str) -> Target {
-    Target::Item {
+/// An entry of the extension's documentation.
+fn geometry_entry(path: &str) -> Target {
+    Target::Entry {
         document: geometry_document(),
         path: path.to_string(),
+    }
+}
+
+/// A type of the extension's documentation.
+fn geometry_type(name: &str) -> Target {
+    Target::Type {
+        document: geometry_document(),
+        name: name.to_string(),
     }
 }
 
@@ -139,7 +147,7 @@ Its area.
     }
     assert_eq!(
         set.resolve(&from, "shape.area"),
-        Resolution::Found(geometry_item("shape.area"))
+        Resolution::Found(geometry_entry("shape.area"))
     );
 }
 
@@ -163,6 +171,100 @@ fn a_set_holds_the_core_documentation() {
         core_names(frostlang::docs::language()),
         "the reference's pages are the core's, in order"
     );
+}
+
+#[test]
+fn a_set_lists_its_documents_in_reading_order_with_their_content() {
+    // Two extensions, given out of path order, one with documents for a namespace and one under it.
+    let titled = |name: &'static str, title: &str| {
+        Docs::new(name, "a test", format!("# {title}\n\nAbout {title}.\n"))
+    };
+    let zeta = vec![titled("zeta", "Zeta")];
+    let alpha = vec![
+        titled("alpha", "Alpha"),
+        titled("alpha.beta.gamma", "Gamma"),
+        titled("alpha.beta", "Beta"),
+    ];
+    let set = DocSet::complete(&[zeta, alpha]).expect("the set assembles");
+    let documents: Vec<Document> = set.documents().map(|(document, _)| document).collect();
+
+    let page = |prefix: &str, docs: &Docs| Document::Page {
+        path: format!("{prefix}.{}", docs.name()),
+    };
+    let core = std::iter::once(Document::Globals)
+        .chain(
+            frostlang::docs::introduction()
+                .iter()
+                .map(|docs| page("intro", docs)),
+        )
+        .chain(
+            frostlang::docs::language()
+                .iter()
+                .map(|docs| page("lang", docs)),
+        );
+    let core: Vec<Document> = core.collect();
+    assert_eq!(
+        documents[..core.len()],
+        core,
+        "the globals come first, then the introduction's pages and the reference's, in the core's order"
+    );
+
+    let namespace = |namespace: &str| Document::Namespace {
+        module: "ext.alpha".to_string(),
+        namespace: namespace.to_string(),
+    };
+    let modules: Vec<Document> = documents[core.len()..]
+        .iter()
+        .filter(|document| {
+            document
+                .module()
+                .is_some_and(|module| module.starts_with("ext."))
+        })
+        .cloned()
+        .collect();
+    assert_eq!(
+        modules,
+        [
+            Document::Module {
+                path: "ext.alpha".to_string()
+            },
+            namespace("beta"),
+            namespace("beta.gamma"),
+            Document::Module {
+                path: "ext.zeta".to_string()
+            },
+        ],
+        "modules in path order, each its own document, then its namespaces' in path order"
+    );
+
+    for (document, content) in set.documents() {
+        assert_eq!(
+            set.content(&document),
+            Some(content),
+            "{document}'s content is found by its identity"
+        );
+    }
+    let gamma = set
+        .content(&namespace("beta.gamma"))
+        .expect("the namespace's document is the set's");
+    assert_eq!(gamma.title, "Gamma");
+
+    let missing = [
+        Document::Page {
+            path: "lang.missing".to_string(),
+        },
+        Document::Module {
+            path: "ext.missing".to_string(),
+        },
+        namespace("missing"),
+        Document::Namespace {
+            module: "ext.missing".to_string(),
+            namespace: "beta".to_string(),
+        },
+    ];
+    for document in missing {
+        assert_eq!(set.content(&document), None, "{document} is not the set's");
+    }
 }
 
 #[test]
@@ -286,11 +388,11 @@ fn links_resolve_to_documents_and_items() {
         })
     };
     let cases = [
-        ("double", geometry_item("double")),
-        ("pen", geometry_item("pen")),
-        ("pen.ink", geometry_item("pen.ink")),
+        ("double", geometry_entry("double")),
+        ("pen", geometry_type("pen")),
+        ("pen.ink", geometry_entry("pen.ink")),
         ("ext.geometry", Target::Document(geometry_document())),
-        ("ext.geometry.units.half", geometry_item("units.half")),
+        ("ext.geometry.units.half", geometry_entry("units.half")),
         ("intro.welcome", page("intro.welcome")),
         ("lang.overview", page("lang.overview")),
     ];
@@ -312,7 +414,7 @@ fn a_page_resolves_only_absolutely() {
     assert_eq!(set.resolve(&from, "double"), Resolution::Broken);
     assert_eq!(
         set.resolve(&from, "ext.geometry.double"),
-        Resolution::Found(geometry_item("double"))
+        Resolution::Found(geometry_entry("double"))
     );
 }
 
@@ -347,12 +449,12 @@ Like [`ext.geometry.double`], see [`ext.geometry`].
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        referencing(&geometry_item("double")),
+        referencing(&geometry_entry("double")),
         [uses_at(None), uses_at(Some("twice"))],
         "`double` is linked to from the summary of `uses` and from its entry `twice`"
     );
     assert_eq!(
-        referencing(&geometry_item("units.half")),
+        referencing(&geometry_entry("units.half")),
         [at(Some("double"))],
         "`units.half` is linked to from the entry `double`"
     );

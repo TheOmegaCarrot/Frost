@@ -169,6 +169,7 @@ pub fn check_core() -> Result<(), CheckError> {
     let mut failures = coverage_failures(&set, &Document::Globals, &global_items);
     let core_documents = set
         .documents()
+        .map(|(document, _)| document)
         .filter(|document| matches!(document, Document::Globals | Document::Page { .. }));
     for document in core_documents {
         failures.extend(document_failures(&set, &document, &fixtures));
@@ -220,7 +221,7 @@ fn coverage_failures(set: &DocSet, scope: &Document, items: &Items) -> Vec<Failu
         {
             failures.push(failure(&document, None, Problem::UnknownNamespace));
         }
-        let contents = set.contents(&document);
+        let contents = set.walk(&document);
         failures.extend(
             contents
                 .entries
@@ -238,7 +239,7 @@ fn document_failures(
     document: &Document,
     fixtures: &[(u32, Fixture)],
 ) -> Vec<Failure> {
-    let contents = set.contents(document);
+    let contents = set.walk(document);
     let origin = set.origin(document);
     let mut failures: Vec<Failure> = contents
         .examples

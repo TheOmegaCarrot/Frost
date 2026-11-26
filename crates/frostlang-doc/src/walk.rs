@@ -43,7 +43,7 @@ impl<'a> Contents<'a> {
         walker.contents
     }
 
-    /// The paths of every entry and the name of every type: what a link may name within the document.
+    /// The path of every entry and the name of every type.
     pub(crate) fn documented(&self) -> impl Iterator<Item = &'a str> + '_ {
         self.entries
             .iter()

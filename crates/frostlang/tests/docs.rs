@@ -466,7 +466,8 @@ fn assert_uniquely_named_pages(what: &str, pages: &[Docs]) {
         pages.len(),
         "the {what}'s page names are unique"
     );
-    // A page's name is a path: names without a `.`, joined by them, and a page under another comes after it.
+    // A page's name is a path: names without a `.`, joined by them.
+    // A page under another comes after it, and before any page outside it, so that a table of contents can nest pages as listed.
     for (index, page) in pages.iter().enumerate() {
         let name = page.name();
         assert!(
@@ -474,11 +475,18 @@ fn assert_uniquely_named_pages(what: &str, pages: &[Docs]) {
             "{what} page `{name}` is named by a path of names"
         );
         if let Some((parent, _)) = name.rsplit_once('.') {
+            let parent_index = pages[..index]
+                .iter()
+                .position(|earlier| earlier.name() == parent);
+            let Some(parent_index) = parent_index else {
+                panic!("{what} page `{name}` comes after its parent page, `{parent}`");
+            };
+            let under_parent = format!("{parent}.");
             assert!(
-                pages[..index]
+                pages[parent_index + 1..index]
                     .iter()
-                    .any(|earlier| earlier.name() == parent),
-                "{what} page `{name}` comes after its parent page, `{parent}`"
+                    .all(|between| between.name().starts_with(&under_parent)),
+                "{what} page `{name}` is not separated from its parent page, `{parent}`, by a page outside it"
             );
         }
     }

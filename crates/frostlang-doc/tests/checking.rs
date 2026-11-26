@@ -670,7 +670,7 @@ To [`lang.overview`].
     let page = Target::Document(Document::Page {
         path: "lang.overview".to_string(),
     });
-    let component_function = Target::Item {
+    let component_function = Target::Entry {
         document: Document::Module {
             path: "lang".to_string(),
         },
@@ -696,7 +696,7 @@ fn a_relative_link_shadows_an_absolute_one() {
     let from = Document::Module {
         path: "ext.geometry".to_string(),
     };
-    let own_entry = Target::Item {
+    let own_entry = Target::Entry {
         document: from.clone(),
         path: "double".to_string(),
     };
@@ -969,11 +969,11 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
                 Problem::AmbiguousLink {
                     path: "x".to_string(),
                     targets: vec![
-                        Target::Item {
+                        Target::Entry {
                             document: Document::Globals,
                             path: "x".to_string(),
                         },
-                        Target::Item {
+                        Target::Entry {
                             document: Document::Module {
                                 path: "ext.geometry".to_string(),
                             },
@@ -1020,7 +1020,7 @@ fn a_failure_in_a_namespace_document_reads_as_the_namespace_s_path() {
         problem: Problem::AmbiguousLink {
             path: "half".to_string(),
             targets: vec![
-                Target::Item {
+                Target::Entry {
                     document: units.clone(),
                     path: "units.half".to_string(),
                 },

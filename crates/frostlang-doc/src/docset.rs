@@ -11,7 +11,7 @@ use crate::failure::{CheckError, Failure, Problem};
 use crate::items::Items;
 use crate::place::{Document, Location, Target};
 use crate::walk::Contents;
-use crate::{Block, Module, Page};
+use crate::{Block, Inline, Module, Page};
 
 /// The path prefix of the introduction's pages, as `intro.welcome`.
 const INTRODUCTION: &str = "intro";
@@ -103,6 +103,35 @@ impl DocumentedModule {
             drop_entries(&mut module.body, items, None, &mut dropped);
         }
         dropped
+    }
+}
+
+/// The content of one document of a [`DocSet`], whether a module's or a page about the language.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DocumentContent<'a> {
+    /// The title, from the document's single top-level heading.
+    pub title: &'a str,
+    /// The paragraph after the title.
+    pub summary: &'a [Inline],
+    /// Everything after the summary, in the order written.
+    pub body: &'a [Block],
+}
+
+impl<'a> DocumentContent<'a> {
+    fn of_module(module: &'a Module) -> Self {
+        Self {
+            title: &module.title,
+            summary: &module.summary,
+            body: &module.body,
+        }
+    }
+
+    fn of_page(page: &'a Page) -> Self {
+        Self {
+            title: &page.title,
+            summary: &page.summary,
+            body: &page.body,
+        }
     }
 }
 
@@ -273,16 +302,39 @@ impl DocSet {
         introduction.chain(language)
     }
 
-    /// Each document of the set: the globals, the pages about the language, then each module's.
-    pub(crate) fn documents(&self) -> impl Iterator<Item = Document> + '_ {
-        let pages = self.pages().map(|(path, _)| Document::Page { path });
-        let modules = self
-            .modules
-            .iter()
-            .flat_map(|(path, module)| module.documents(path).map(|(document, _)| document));
-        std::iter::once(Document::Globals)
-            .chain(pages)
-            .chain(modules)
+    /// Each document of the set with its content:
+    /// the globals; the introduction's pages, then the reference's, in reading order;
+    /// then each module, in path order, its own document followed by its namespaces' in path order.
+    pub fn documents(&self) -> impl Iterator<Item = (Document, DocumentContent<'_>)> {
+        let globals =
+            std::iter::once((Document::Globals, DocumentContent::of_module(&self.globals)));
+        let pages = self
+            .pages()
+            .map(|(path, page)| (Document::Page { path }, DocumentContent::of_page(page)));
+        let modules = self.modules.iter().flat_map(|(path, module)| {
+            module
+                .documents(path)
+                .map(|(document, documented)| (document, DocumentContent::of_module(documented)))
+        });
+        globals.chain(pages).chain(modules)
+    }
+
+    /// The content of `document`, if it is one of the set's.
+    pub fn content(&self, document: &Document) -> Option<DocumentContent<'_>> {
+        match document {
+            Document::Globals => Some(DocumentContent::of_module(&self.globals)),
+            Document::Module { path } => {
+                Some(DocumentContent::of_module(&self.modules.get(path)?.own))
+            }
+            Document::Namespace { module, namespace } => {
+                let documented = self.modules.get(module)?.namespaces.get(namespace)?;
+                Some(DocumentContent::of_module(documented))
+            }
+            Document::Page { path } => self
+                .pages()
+                .find(|(page_path, _)| page_path == path)
+                .map(|(_, page)| DocumentContent::of_page(page)),
+        }
     }
 
     /// The documents of `scope`, the globals' document or a module's own: the globals', or each of the module's.
@@ -304,31 +356,12 @@ impl DocSet {
             .flat_map(|names| names.keys().map(String::as_str))
     }
 
-    /// The contents of `document`, one of the set's.
-    pub(crate) fn contents(&self, document: &Document) -> Contents<'_> {
-        let module = |path: &str| &self.modules[path];
-        let (summary, body) = match document {
-            Document::Globals => (&self.globals.summary, &self.globals.body),
-            Document::Module { path } => {
-                let own = &module(path).own;
-                (&own.summary, &own.body)
-            }
-            Document::Namespace {
-                module: path,
-                namespace,
-            } => {
-                let page = &module(path).namespaces[namespace];
-                (&page.summary, &page.body)
-            }
-            Document::Page { path } => {
-                let (_, page) = self
-                    .pages()
-                    .find(|(page_path, _)| page_path == path)
-                    .expect("the document is one of the set's");
-                (&page.summary, &page.body)
-            }
-        };
-        Contents::of(summary, body)
+    /// The entries, types, examples, and links of `document`, one of the set's, each with where it sits.
+    pub(crate) fn walk(&self, document: &Document) -> Contents<'_> {
+        let content = self
+            .content(document)
+            .expect("the document is one of the set's");
+        Contents::of(content.summary, content.body)
     }
 
     /// Where the Markdown of `document`, one of the set's, came from.
@@ -417,7 +450,7 @@ impl DocSet {
         let mut references = References::default();
         let failures: Vec<Failure> = self
             .documents()
-            .flat_map(|document| self.link_failures(&document, &mut references))
+            .flat_map(|(document, _)| self.link_failures(&document, &mut references))
             .collect();
         CheckError::unless_any(failures).map(|()| references)
     }
@@ -430,7 +463,7 @@ impl DocSet {
         references: &mut References,
     ) -> Vec<Failure> {
         let origin = self.origin(document);
-        self.contents(document)
+        self.walk(document)
             .links
             .iter()
             .filter_map(|link| {
@@ -482,16 +515,21 @@ fn link_names(
 ) -> BTreeMap<Document, BTreeMap<String, Target>> {
     let items_of = |document: Document, module: &Module| {
         let contents = Contents::of(&module.summary, &module.body);
-        contents
-            .documented()
-            .map(|path| {
-                let target = Target::Item {
-                    document: document.clone(),
-                    path: path.to_string(),
-                };
-                (path.to_string(), target)
-            })
-            .collect::<Vec<_>>()
+        let entries = contents.entries.iter().map(|entry| {
+            let target = Target::Entry {
+                document: document.clone(),
+                path: entry.path.to_string(),
+            };
+            (entry.path.to_string(), target)
+        });
+        let types = contents.types.iter().map(|name| {
+            let target = Target::Type {
+                document: document.clone(),
+                name: name.to_string(),
+            };
+            (name.to_string(), target)
+        });
+        entries.chain(types).collect::<Vec<_>>()
     };
     let globals = (
         Document::Globals,

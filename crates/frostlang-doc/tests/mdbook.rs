@@ -1,0 +1,483 @@
+//! Rendering a `DocSet` as the source of a book, against a golden copy, and building it with mdbook.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use frostlang::{Docs, Extension, HostComponent, Importer, ImporterBuilder, frost_fn};
+use frostlang_doc::mdbook::{Book, render};
+use frostlang_doc::{DocSet, Problem, check, check_extension};
+
+use crate::geometry;
+
+/// The environment variable that, when set, rewrites the golden book from the fixture instead of comparing with it.
+const BLESS: &str = "FROSTDOC_BLESS";
+
+/// The golden copy of the fixture's book, less what the core's own documentation decides (see [`is_core_page`]).
+fn golden_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mdbook/book")
+}
+
+/// Documentation read from `tests/fixtures/mdbook/input/<name>.md`, named `name`.
+macro_rules! input {
+    ($name:literal) => {
+        Docs::new(
+            $name,
+            concat!("tests/fixtures/mdbook/input/", $name, ".md"),
+            include_str!(concat!("fixtures/mdbook/input/", $name, ".md")),
+        )
+    };
+}
+
+#[frost_fn]
+fn measure() -> i64 {
+    0
+}
+
+#[frost_fn]
+fn find() -> i64 {
+    0
+}
+
+#[frost_fn]
+fn score() -> i64 {
+    0
+}
+
+/// `ext.survey`, with the namespaces `land` and `land.plots`, and `maps` only `with_maps`.
+fn survey(with_maps: bool) -> Extension {
+    Extension::builder("survey")
+        .function(measure_frost())
+        .module("land", |land| {
+            land.function(measure_frost())
+                .module("plots", |plots| plots.function(measure_frost()))
+        })
+        .with_if(with_maps, |survey| {
+            survey.module("maps", |maps| maps.function(find_frost()))
+        })
+        .build()
+}
+
+fn geometry_docs() -> Vec<Docs> {
+    vec![input!("geometry"), input!("geometry.units")]
+}
+
+fn survey_docs() -> Vec<Docs> {
+    vec![
+        input!("survey"),
+        input!("survey.land"),
+        input!("survey.land.plots"),
+        input!("survey.maps"),
+    ]
+}
+
+/// The host component `game`.
+fn game() -> HostComponent {
+    HostComponent::builder("game")
+        .function(score_frost())
+        .build()
+}
+
+/// The fixture's configuration: `ext.geometry`, `ext.survey` without `maps`, and the host component `game`, each documented.
+fn configuration() -> Arc<Importer> {
+    ImporterBuilder::new()
+        .with_extension(geometry::extension(false).with_docs(geometry_docs()))
+        .expect("an empty importer accepts any extension")
+        .with_extension(survey(false).with_docs(survey_docs()))
+        .expect("the extension's name is free")
+        .with_component(game().with_docs([input!("game")]))
+        .expect("the component's name is free")
+        .build()
+}
+
+/// The fixture's book.
+fn fixture_book() -> Book {
+    let set =
+        DocSet::from_importer(&configuration()).expect("the fixture's documentation assembles");
+    render(&set, "Fixture").expect("the fixture's links resolve")
+}
+
+/// The book's file at `path`.
+fn file<'a>(book: &'a Book, path: &str) -> &'a str {
+    book.files()
+        .find(|(file, _)| *file == path)
+        .map_or_else(|| panic!("the book has {path}"), |(_, text)| text)
+}
+
+/// Whether the book's file at `path` is a page of the core's own documentation.
+/// The golden copy leaves these out, and the core's entries in the table of contents,
+/// so that it need not change with the core's documentation.
+fn is_core_page(path: &str) -> bool {
+    path == "globals.md" || path.starts_with("intro/") || path.starts_with("lang/")
+}
+
+/// The book's file at `path`, as the golden copy holds it: without the table of contents' entries for the core's pages.
+fn as_golden(path: &str, text: &str) -> Option<String> {
+    if let Some(page) = path.strip_prefix("src/")
+        && is_core_page(page)
+    {
+        return None;
+    }
+    if path != "src/SUMMARY.md" {
+        return Some(text.to_string());
+    }
+    let summary = text
+        .split_inclusive('\n')
+        .filter(|line| {
+            // An entry reads `- [Title](path)`.
+            let target = line
+                .trim_end()
+                .strip_suffix(')')
+                .and_then(|entry| entry.rsplit_once("]("))
+                .map(|(_, target)| target);
+            !target.is_some_and(is_core_page)
+        })
+        .collect();
+    Some(summary)
+}
+
+/// Every file under `root`, by its path within it, with `/` between components.
+fn read_tree(root: &Path) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        let entries = std::fs::read_dir(&directory)
+            .unwrap_or_else(|error| panic!("{} is readable: {error}", directory.display()));
+        for entry in entries {
+            let path = entry.expect("the directory's entries are readable").path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                let relative = path
+                    .strip_prefix(root)
+                    .expect("the file is under the root")
+                    .components()
+                    .map(|component| component.as_os_str().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("{} is readable: {error}", path.display()));
+                files.insert(relative, text);
+            }
+        }
+    }
+    files
+}
+
+#[test]
+fn the_fixture_s_documentation_passes_its_checks() {
+    // So that the golden book shows documentation as it is meant to be written.
+    let configurations = [geometry::extension(false)];
+    assert_eq!(check_extension(&geometry_docs(), configurations), Ok(()));
+    assert_eq!(
+        check_extension(&survey_docs(), [survey(false), survey(true)]),
+        Ok(())
+    );
+    let importer = ImporterBuilder::new()
+        .with_component(game())
+        .expect("the component's name is free")
+        .build();
+    assert_eq!(check(&[input!("game")], "game", &[importer]), Ok(()));
+}
+
+#[test]
+fn the_fixture_renders_as_the_golden_book() {
+    let rendered: BTreeMap<String, String> = fixture_book()
+        .files()
+        .filter_map(|(path, text)| Some((path.to_string(), as_golden(path, text)?)))
+        .collect();
+    let root = golden_root();
+    if std::env::var_os(BLESS).is_some() {
+        if root.exists() {
+            std::fs::remove_dir_all(&root).expect("the old golden book is removable");
+        }
+        for (path, text) in &rendered {
+            let file = root.join(path);
+            std::fs::create_dir_all(file.parent().expect("a file has a directory"))
+                .expect("the golden book's directories are creatable");
+            std::fs::write(&file, text).expect("the golden book is writable");
+        }
+    }
+    let golden = read_tree(&root);
+    let rendered_paths: Vec<&String> = rendered.keys().collect();
+    let golden_paths: Vec<&String> = golden.keys().collect();
+    assert_eq!(
+        rendered_paths, golden_paths,
+        "the book has the golden book's files; set {BLESS}=1 to rewrite the golden book"
+    );
+    for (path, text) in &rendered {
+        assert_eq!(
+            text, &golden[path],
+            "{path} differs from the golden book's; set {BLESS}=1 to rewrite the golden book"
+        );
+    }
+}
+
+#[test]
+fn the_book_has_a_page_and_a_contents_entry_for_each_core_document() {
+    let book = fixture_book();
+    let summary = file(&book, "src/SUMMARY.md");
+    let introduction = frostlang::docs::introduction()
+        .iter()
+        .map(|docs| format!("intro/{}.md", docs.name().replace('.', "/")));
+    let language = frostlang::docs::language()
+        .iter()
+        .map(|docs| format!("lang/{}.md", docs.name().replace('.', "/")));
+    let core = std::iter::once("globals.md".to_string())
+        .chain(introduction)
+        .chain(language);
+    for page in core {
+        file(&book, &format!("src/{page}"));
+        assert!(
+            summary.contains(&format!("]({page})")),
+            "the table of contents lists {page}:\n{summary}"
+        );
+    }
+}
+
+#[test]
+fn a_link_to_a_page_about_the_language_leads_to_it() {
+    let page = frostlang::docs::language()[0].name();
+    let markdown = format!(
+        r"# Linking
+
+To [the page](frost:lang.{page}).
+"
+    );
+    let set = DocSet::complete(&[vec![Docs::new("linking", "a test", markdown)]])
+        .expect("the set assembles");
+    let book = render(&set, "Linking").expect("the link resolves");
+    let expected = format!("[the page](../lang/{}.md)", page.replace('.', "/"));
+    let linking = file(&book, "src/ext/linking.md");
+    assert!(
+        linking.contains(&expected),
+        "the link leads up from `ext/` to the page: {linking}"
+    );
+}
+
+#[test]
+fn rendering_fails_on_a_broken_link() {
+    let docs = Docs::new(
+        "geometry",
+        "the broken docs",
+        r"# Geometry
+
+To [`nowhere`].
+",
+    );
+    let set = DocSet::complete(&[vec![docs]]).expect("the set assembles");
+    let error = render(&set, "Broken").expect_err("a broken link fails the rendering");
+    let problems: Vec<&Problem> = error
+        .failures()
+        .iter()
+        .map(|failure| &failure.problem)
+        .collect();
+    assert_eq!(
+        problems,
+        [&Problem::BrokenLink {
+            path: "nowhere".to_string()
+        }]
+    );
+}
+
+#[test]
+fn the_book_s_title_reads_back_from_its_configuration() {
+    let set = DocSet::complete(&[]).expect("the core's documentation assembles");
+    for title in [
+        "Plain",
+        r#"Quote " and backslash \"#,
+        "Tab\t, newline\n, and delete\u{7f}",
+        "Non-ASCII: \u{e9}t\u{e9}",
+    ] {
+        let book = render(&set, title).expect("the core's links resolve");
+        let toml: toml::Table = file(&book, "book.toml")
+            .parse()
+            .unwrap_or_else(|error| panic!("the configuration for {title:?} is TOML: {error}"));
+        assert_eq!(
+            toml["book"]["title"].as_str(),
+            Some(title),
+            "the title reads back as written"
+        );
+    }
+}
+
+/// Collects every event at the level of a warning or above.
+struct Warnings(Arc<Mutex<Vec<String>>>);
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Warnings {
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        if *event.metadata().level() <= tracing::Level::WARN {
+            let mut message = String::new();
+            event.record(&mut MessageVisitor(&mut message));
+            self.0.lock().unwrap().push(message);
+        }
+    }
+}
+
+/// Writes an event's fields as text.
+struct MessageVisitor<'a>(&'a mut String);
+
+impl tracing::field::Visit for MessageVisitor<'_> {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0.push_str(&format!("{}: {value:?} ", field.name()));
+    }
+}
+
+/// The book, written to a temporary directory and built there by mdbook, with the warnings mdbook logged.
+struct Built {
+    directory: tempfile::TempDir,
+    warnings: Vec<String>,
+}
+
+impl Built {
+    fn of(book: &Book) -> Self {
+        use tracing_subscriber::layer::SubscriberExt;
+
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        book.write_to(directory.path())
+            .expect("the book is writable");
+        let warnings = Arc::new(Mutex::new(Vec::new()));
+        let subscriber = tracing_subscriber::registry().with(Warnings(Arc::clone(&warnings)));
+        tracing::subscriber::with_default(subscriber, || {
+            mdbook_driver::MDBook::load(directory.path())
+                .expect("mdbook loads the book")
+                .build()
+                .expect("mdbook builds the book");
+        });
+        let warnings = warnings.lock().unwrap().clone();
+        Self {
+            directory,
+            warnings,
+        }
+    }
+
+    /// The HTML mdbook wrote for the page at `page`, a path within `src`, as `ext/geometry.md`.
+    fn html(&self, page: &str) -> String {
+        let path = Path::new("book").join(page).with_extension("html");
+        std::fs::read_to_string(self.directory.path().join(&path))
+            .unwrap_or_else(|error| panic!("mdbook wrote {}: {error}", path.display()))
+    }
+}
+
+/// The content of a page's HTML: what lies between `<main>` and `</main>`, leaving out mdbook's navigation.
+fn main_content(html: &str) -> &str {
+    let start = html.find("<main>").expect("the page has a <main>");
+    let end = html.find("</main>").expect("the page's <main> ends");
+    &html[start..end]
+}
+
+/// The value of each `href` in `html`.
+fn hrefs(html: &str) -> Vec<&str> {
+    html.split("href=\"")
+        .skip(1)
+        .map(|rest| &rest[..rest.find('"').expect("an href is quoted")])
+        .collect()
+}
+
+#[test]
+fn an_unmodified_mdbook_builds_the_book_without_warnings() {
+    let book = fixture_book();
+    let built = Built::of(&book);
+    assert_eq!(
+        built.warnings,
+        Vec::<String>::new(),
+        "mdbook warns of nothing"
+    );
+
+    let source = read_tree(&built.directory.path().join("src"));
+    let written: BTreeMap<String, String> = book
+        .files()
+        .filter_map(|(path, text)| Some((path.strip_prefix("src/")?.to_string(), text.to_string())))
+        .collect();
+    assert_eq!(
+        source, written,
+        "mdbook made no page of its own: every page the table of contents names is the book's"
+    );
+}
+
+#[test]
+fn every_link_within_the_book_leads_to_a_page_and_anchor_it_has() {
+    let book = fixture_book();
+    let built = Built::of(&book);
+    let pages = book
+        .files()
+        .filter_map(|(path, _)| path.strip_prefix("src/"))
+        .filter(|page| *page != "SUMMARY.md");
+    let mut links_followed = 0;
+    for page in pages {
+        let html = built.html(page);
+        for href in hrefs(main_content(&html)) {
+            if href.starts_with("https://") {
+                continue;
+            }
+            let (file, fragment) = href.split_once('#').unwrap_or((href, ""));
+            let target_page = if file.is_empty() {
+                page.to_string()
+            } else {
+                let directory = Path::new(page).parent().expect("a page has a directory");
+                let mut target = PathBuf::new();
+                for component in directory.join(file).components() {
+                    match component {
+                        std::path::Component::ParentDir => {
+                            assert!(target.pop(), "{href} in {page} leads out of the book");
+                        }
+                        component => target.push(component),
+                    }
+                }
+                target.with_extension("md").to_string_lossy().into_owned()
+            };
+            let target = built.html(&target_page);
+            if !fragment.is_empty() {
+                assert!(
+                    main_content(&target).contains(&format!("id=\"{fragment}\"")),
+                    "{href} in {page} leads to an anchor {target_page} has"
+                );
+            }
+            links_followed += 1;
+        }
+    }
+    assert!(
+        links_followed >= 10,
+        "the fixture's links are followed, not skipped: {links_followed}"
+    );
+}
+
+#[test]
+fn mdbook_shows_code_and_text_as_written() {
+    let built = Built::of(&fixture_book());
+    let geometry = built.html("ext/geometry.md");
+    assert!(
+        geometry.contains("<title>Geometry"),
+        "a directive in a code span sets no title"
+    );
+    let content = main_content(&geometry);
+    let shown = [
+        "{{#title Replaced}}",
+        "{{#include ../../book.toml}}",
+        "{{#include a}}",
+        "{{#playground b}}",
+    ];
+    for directive in shown {
+        assert!(
+            content.contains(directive),
+            "the directive {directive} in code is shown, not followed:\n{content}"
+        );
+    }
+    assert!(
+        !content.contains("\\{{#"),
+        "no directive is shown with the escape that stops mdbook following it:\n{content}"
+    );
+    assert!(
+        !content.contains("<dl>"),
+        "a paragraph beginning with a colon is no definition:\n{content}"
+    );
+    let survey = main_content(&built.html("ext/survey.md")).to_string();
+    assert!(
+        !survey.contains("<ol"),
+        "the text of an unavailable link is no list's number:\n{survey}"
+    );
+    assert!(
+        survey.contains("<code>maps.find</code>"),
+        "code beside the code of an unavailable link reads as written:\n{survey}"
+    );
+}

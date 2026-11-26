@@ -244,6 +244,7 @@ pub fn globals() -> Docs {
 /// The pages introducing the language to a newcomer, in reading order.
 ///
 /// A page's name is its path among these pages: `basics`, or `functions.closures` for a page under `functions`.
+/// A page under another comes after it, and before any page outside it.
 pub fn introduction() -> &'static [Docs] {
     static PAGES: [Docs; 1] = [crate::frost_docs!(
         "welcome",

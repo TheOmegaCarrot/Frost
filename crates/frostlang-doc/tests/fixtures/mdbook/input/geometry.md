@@ -1,0 +1,65 @@
+# Geometry
+
+Shapes and their *measures*. See also [the guide](https://example.com/guide).
+
+## Measuring
+
+### `double`
+
+Twice a number, as [`units.half`] halves one, and unlike [`std.math`].
+
+```frost
+geometry.double(2)
+#= {result: 4}
+```
+
+```frost
+print('doubling')
+geometry.double('two')
+#= {printed: ['doubling'], raises: 'Int'}
+```
+
+```frost
+print('one\ntwo')
+geometry.double(3)
+#= {printed: ['one\ntwo'], result: 6}
+```
+
+```frost
+geometry.double(null)
+#= {raises: ['double', 'Int']}
+```
+
+### `origin`
+
+The origin, a point. Compare [`ext.survey.measure`].
+
+: A colon begins this paragraph, as mdbook would read a definition.
+
+## `pen` {.type}
+
+A pen, whose title is not `{{#title Replaced}}`.
+
+### `pen.ink`
+
+The pen's ink, which **matters** to [`double`]. Templates write `{{#include a}}` or `{{#playground b}}`.
+
+```text
+{{#include ../../book.toml}}
+```
+
+```frost illustrative
+geometry.pen.ink()
+```
+
+| Shape | Sides |
+| :-- | --: |
+| triangle | 3 |
+| square | 4 |
+
+- One
+- Two, with `code`
+
+```toml
+sides = 3
+```

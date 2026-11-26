@@ -17,6 +17,16 @@ pulldown-cmark = { version = "0.13", default-features = false }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 
+[dev-dependencies]
+# To build the mdbook backend's output with an unmodified mdbook. No defaults: they are its server and file watcher.
+mdbook-driver = { version = "0.5.4", default-features = false }
+tempfile = "3.27"
+# To read back the book's configuration.
+toml = "1.1"
+# mdbook reports its warnings through `tracing`; the tests collect them.
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
 # One binary for every integration test, rather than one per file, to save the
 # build time and disk of linking each separately. Each file in `tests/` is a
 # module of `tests/main.rs`, which must declare it.
