@@ -5,10 +5,10 @@ use std::path::Path;
 
 use frostlang::{RenderLimits, Value};
 
-use crate::emit::{self, Spelling, entry_anchor, type_anchor};
+use crate::emit::{self, Headings};
 use crate::{
-    Block, CheckError, DocSet, Document, DocumentContent, Expectation, Inline, LinkTarget, Outcome,
-    Resolution, Target,
+    Block, DocSet, Document, DocumentId, Expectation, Inline, LinkTarget, Outcome, ResolvedLink,
+    Target,
 };
 
 /// The source of a book: its files, by their paths within the book's root directory.
@@ -49,24 +49,52 @@ impl Book {
 /// and `host/` the host's components.
 /// The document of a namespace sits under its module's, as `ext/formats/json.md`.
 ///
-/// Fails as [`DocSet::check_links`] does unless every link resolves, so that the book holds no broken link.
-/// A link to something the set leaves out ([`Resolution::Unavailable`]) is rendered as its text.
-pub fn render(set: &DocSet, title: &str) -> Result<Book, CheckError> {
-    set.check_links()?;
+/// Each Frost link leads to the page, and the heading, of its target;
+/// a link to something the set leaves out (see [`ResolvedLink::Frost`]) is rendered as its text.
+pub fn render(set: &DocSet, title: &str) -> Book {
     let mut files = BTreeMap::new();
     files.insert("book.toml".to_string(), book_toml(title));
     files.insert("src/SUMMARY.md".to_string(), summary(set));
     for (document, content) in set.documents() {
         let file = page_file(&document);
-        let page = PageRenderer {
-            set,
-            document: &document,
-            file: &file,
-        }
-        .page(content);
+        let page = PageRenderer { file: &file }.page(content);
         files.insert(format!("src/{file}"), page);
     }
-    Ok(Book { files })
+    Book { files }
+}
+
+/// Headings as a page of a book spells them: an entry's or type's carries its anchor (see [`entry_anchor`] and [`type_anchor`]),
+/// and a type's names it as a type.
+struct BookHeadings;
+
+impl Headings for BookHeadings {
+    fn entry_heading(&self, path: &str) -> String {
+        format!(
+            "{} {{#{}}}",
+            emit::heading_code_span(path),
+            entry_anchor(path)
+        )
+    }
+
+    fn type_heading(&self, name: &str) -> String {
+        format!(
+            "Type {} {{#{}}}",
+            emit::heading_code_span(name),
+            type_anchor(name)
+        )
+    }
+}
+
+// Anchors hold a `.`, which no heading id mdbook makes from a heading's text does, so they never collide with those.
+
+/// The anchor of an entry's heading: `item.` and its path, as `item.rng.int`.
+fn entry_anchor(path: &str) -> String {
+    format!("item.{path}")
+}
+
+/// The anchor of a type's heading: `type.` and its name, as `type.rng`.
+fn type_anchor(name: &str) -> String {
+    format!("type.{name}")
 }
 
 /// The book's configuration, naming its title.
@@ -94,12 +122,12 @@ fn toml_string(text: &str) -> String {
 /// The path of `document`'s page, within the book's `src` directory.
 // TODO: mdbook makes a page named `readme`, in any case, its directory's `index`, breaking links to it;
 // and names differing only in case, as host components `Game` and `game`, share a file on a filesystem ignoring case.
-fn page_file(document: &Document) -> String {
+fn page_file(document: &DocumentId) -> String {
     match document {
-        Document::Globals => "globals.md".to_string(),
-        Document::Page { path } => format!("{}.md", path.replace('.', "/")),
-        Document::Module { path } => format!("{}.md", module_directory(path)),
-        Document::Namespace { module, namespace } => {
+        DocumentId::Globals => "globals.md".to_string(),
+        DocumentId::Page { path } => format!("{}.md", path.replace('.', "/")),
+        DocumentId::Module { path } => format!("{}.md", module_directory(path)),
+        DocumentId::Namespace { module, namespace } => {
             format!(
                 "{}/{}.md",
                 module_directory(module),
@@ -171,12 +199,12 @@ enum Part {
 
 impl Part {
     /// The part listing `document`.
-    fn of(document: &Document) -> Self {
+    fn of(document: &DocumentId) -> Self {
         match document {
-            Document::Globals => Self::Globals,
-            Document::Page { path } if path.starts_with("intro.") => Self::Introduction,
-            Document::Page { .. } => Self::Language,
-            Document::Module { path } | Document::Namespace { module: path, .. } => {
+            DocumentId::Globals => Self::Globals,
+            DocumentId::Page { path } if path.starts_with("intro.") => Self::Introduction,
+            DocumentId::Page { .. } => Self::Language,
+            DocumentId::Module { path } | DocumentId::Namespace { module: path, .. } => {
                 match ModuleKind::of(path) {
                     ModuleKind::Std => Self::Std,
                     ModuleKind::Ext => Self::Ext,
@@ -201,10 +229,10 @@ impl Part {
 /// The book's table of contents: under a heading for each part, a link to each of its pages.
 /// The globals are listed at the end of the language reference, and parts with no pages are left out.
 fn summary(set: &DocSet) -> String {
-    let documents: Vec<(Document, DocumentContent)> = set.documents().collect();
+    let documents: Vec<(DocumentId, &Document<ResolvedLink>)> = set.documents().collect();
     let mut namespaces: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for (document, _) in &documents {
-        if let Document::Namespace { module, namespace } = document {
+        if let DocumentId::Namespace { module, namespace } = document {
             namespaces.entry(module).or_default().insert(namespace);
         }
     }
@@ -213,7 +241,7 @@ fn summary(set: &DocSet) -> String {
         let item = format!(
             "{}- [{}]({})",
             "    ".repeat(depth(document, &namespaces)),
-            emit::link_text(content.title),
+            emit::link_text(&content.title),
             page_file(document)
         );
         parts.entry(Part::of(document)).or_default().push(item);
@@ -240,12 +268,12 @@ fn summary(set: &DocSet) -> String {
 /// which is its parent, since its parent comes just before its parent's other descendants:
 /// for a page, by the rule for the order of the core's pages (see [`frostlang::docs::introduction`]);
 /// for a namespace, by path order, in which each namespace comes just before those within it.
-fn depth(document: &Document, namespaces: &BTreeMap<&str, BTreeSet<&str>>) -> usize {
+fn depth(document: &DocumentId, namespaces: &BTreeMap<&str, BTreeSet<&str>>) -> usize {
     match document {
-        Document::Globals | Document::Module { .. } => 0,
+        DocumentId::Globals | DocumentId::Module { .. } => 0,
         // The path is `intro.` or `lang.` and the page's name, whose dots separate its ancestors.
-        Document::Page { path } => path.matches('.').count() - 1,
-        Document::Namespace { module, namespace } => {
+        DocumentId::Page { path } => path.matches('.').count() - 1,
+        DocumentId::Namespace { module, namespace } => {
             let documented_ancestors = namespaces[module.as_str()]
                 .iter()
                 .filter(|other| namespace.starts_with(&format!("{other}.")))
@@ -257,31 +285,29 @@ fn depth(document: &Document, namespaces: &BTreeMap<&str, BTreeSet<&str>>) -> us
 
 /// Renders the page of one document of a set.
 struct PageRenderer<'a> {
-    set: &'a DocSet,
-    document: &'a Document,
     // The path of the page, within the book's `src` directory.
     file: &'a str,
 }
 
 impl PageRenderer<'_> {
     /// The page holding `content`, the document's.
-    fn page(&self, content: DocumentContent) -> String {
-        let summary = self.inlines(content.summary);
-        let body = self.blocks(content.body);
+    fn page(&self, content: &Document<ResolvedLink>) -> String {
+        let summary = self.inlines(&content.summary);
+        let body = self.blocks(&content.body);
         escape_directives(&emit::document(
-            content.title,
+            &content.title,
             &summary,
             &body,
-            Spelling::Book,
+            &BookHeadings,
         ))
     }
 
-    /// `blocks` as a book shows them: links resolved, and examples as code showing their expectations.
-    fn blocks(&self, blocks: &[Block]) -> Vec<Block> {
+    /// `blocks` as a book shows them: links leading within the book, and examples as code showing their expectations.
+    fn blocks(&self, blocks: &[Block<ResolvedLink>]) -> Vec<Block> {
         blocks.iter().map(|block| self.block(block)).collect()
     }
 
-    fn block(&self, block: &Block) -> Block {
+    fn block(&self, block: &Block<ResolvedLink>) -> Block {
         match block {
             Block::Paragraph { text } => Block::Paragraph {
                 text: self.inlines(text),
@@ -290,7 +316,10 @@ impl PageRenderer<'_> {
                 language: Some("frost".to_string()),
                 code: example_code(code, expect.as_ref()),
             },
-            Block::Code { .. } => block.clone(),
+            Block::Code { language, code } => Block::Code {
+                language: language.clone(),
+                code: code.clone(),
+            },
             Block::Section { title, content } => Block::Section {
                 title: self.inlines(title),
                 content: self.blocks(content),
@@ -332,8 +361,8 @@ impl PageRenderer<'_> {
         }
     }
 
-    /// `inlines` with each Frost link resolved: to a link within the book, or to its text where unavailable.
-    fn inlines(&self, inlines: &[Inline]) -> Vec<Inline> {
+    /// `inlines` with each Frost link leading within the book, or as its text where unavailable.
+    fn inlines(&self, inlines: &[Inline<ResolvedLink>]) -> Vec<Inline> {
         join_text(
             inlines
                 .iter()
@@ -342,48 +371,37 @@ impl PageRenderer<'_> {
         )
     }
 
-    fn inline(&self, inline: &Inline) -> Vec<Inline> {
+    fn inline(&self, inline: &Inline<ResolvedLink>) -> Vec<Inline> {
         match inline {
-            Inline::Text { .. } | Inline::Code { .. } => vec![inline.clone()],
+            Inline::Text { text } => vec![Inline::Text { text: text.clone() }],
+            Inline::Code { code } => vec![Inline::Code { code: code.clone() }],
             Inline::Emphasis { text } => vec![Inline::Emphasis {
                 text: self.inlines(text),
             }],
             Inline::Strong { text } => vec![Inline::Strong {
                 text: self.inlines(text),
             }],
-            Inline::Link {
-                target: target @ LinkTarget::Url { .. },
-                text,
-            } => vec![Inline::Link {
-                target: target.clone(),
-                text: self.inlines(text),
-            }],
-            Inline::Link {
-                target:
-                    LinkTarget::Frost {
-                        path,
-                        disambiguator,
-                    },
-                text,
-            } => match self.set.resolve_link(self.document, *disambiguator, path) {
-                Resolution::Found(target) => vec![Inline::Link {
-                    target: LinkTarget::Url {
-                        url: self.url(&target),
-                    },
+            Inline::Link { target, text } => {
+                let url = match target {
+                    ResolvedLink::Url { url } => url.clone(),
+                    ResolvedLink::Frost {
+                        target: Some(target),
+                        ..
+                    } => self.url(target),
+                    ResolvedLink::Frost { target: None, .. } => return self.inlines(text),
+                };
+                vec![Inline::Link {
+                    target: LinkTarget::Url { url },
                     text: self.inlines(text),
-                }],
-                Resolution::Unavailable => self.inlines(text),
-                Resolution::Broken | Resolution::Ambiguous(_) => {
-                    unreachable!("the set's links are checked before its pages are rendered")
-                }
-            },
+                }]
+            }
         }
     }
 
     /// The link from this page to `target`.
     fn url(&self, target: &Target) -> String {
         let (document, anchor) = match target {
-            Target::Document(document) => (document, None),
+            Target::Document { document } => (document, None),
             Target::Entry { document, path } => (document, Some(entry_anchor(path))),
             Target::Type { document, name } => (document, Some(type_anchor(name))),
         };

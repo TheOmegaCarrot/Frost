@@ -1,9 +1,10 @@
 //! The Frost form of the documentation: the IR serialized through the serde bridge, as a script sees it.
 
 use frostlang::compile::{CompilerOptions, compile_in_scope};
-use frostlang::{Docs, Value, Vm, to_value};
-use frostlang_doc::{Expectation, Module, Outcome};
+use frostlang::{Docs, ImporterBuilder, Value, Vm, to_value};
+use frostlang_doc::{DocSet, Document, Expectation, Outcome};
 
+use crate::geometry;
 use crate::helpers::strings;
 
 /// The tail of `source`, run with `doc` bound to `value`.
@@ -51,7 +52,7 @@ See [`seed`] and *more*.
 | a |
 ";
     let module =
-        Module::from_docs(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+        Document::read_module(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
     let value = to_value(&module).expect("the module serializes");
     let source = r"
         match doc {
@@ -109,7 +110,7 @@ fn a_disambiguated_link_names_its_disambiguator() {
 [`type@u64`] [`item@u64`] [`global@map`]
 ";
     let module =
-        Module::from_docs(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+        Document::read_module(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
     let value = to_value(&module).expect("the module serializes");
     let source = r"
         def frost = fn path, disambiguator -> {kind: 'frost', path, disambiguator}
@@ -146,7 +147,7 @@ plain
 ```
 ";
     let module =
-        Module::from_docs(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+        Document::read_module(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
     let value = to_value(&module).expect("the module serializes");
     let source = r"
         match doc.body {
@@ -205,4 +206,89 @@ fn an_expectation_takes_the_form_of_its_written_map() {
             value.to_debug_string()
         );
     }
+}
+
+#[test]
+fn a_doc_set_takes_its_frost_form() {
+    let more = r"## Links
+
+To [`ext.missing`] and [`double`].
+";
+    let importer = ImporterBuilder::new()
+        .with_extension(geometry::extension(false).with_docs(geometry::docs(more)))
+        .expect("an empty importer accepts any extension")
+        .build();
+    let set = DocSet::from_importer(&importer).expect("the set assembles");
+    let value = to_value(&set).expect("the set serializes");
+    // The extension's document, the index's records and the references about it, and the globals' document first of all.
+    // `double` is linked to under no entry, so from the document itself; `units.half` from the entry `double`.
+    let source = r"
+        def geometry = {kind: 'module', path: 'ext.geometry'}
+        def double = {kind: 'entry', document: geometry, path: 'double'}
+        def half = {kind: 'entry', document: geometry, path: 'units.half'}
+        def about_geometry = fn record -> record.target.document == geometry
+        def parts = [
+            doc.documents,
+            filter(doc.documents, fn document -> document.document == geometry),
+            filter(doc.index, about_geometry),
+            filter(doc.references, about_geometry),
+        ]
+        match parts {
+            [
+                [{document: {kind: 'globals'}, content: {name: 'globals'}}, ..._],
+                [{
+                    content: {
+                        name: 'geometry',
+                        body: [
+                            {
+                                kind: 'entry',
+                                path: 'double',
+                                summary: [
+                                    {kind: 'text'},
+                                    {kind: 'link', target: {kind: 'frost', path: 'units.half', disambiguator: null, target: (half)}},
+                                    {kind: 'text'},
+                                ],
+                            },
+                            _,
+                            _,
+                            _,
+                            {
+                                kind: 'section',
+                                content: [{
+                                    kind: 'paragraph',
+                                    text: [
+                                        _,
+                                        {kind: 'link', target: {kind: 'frost', path: 'ext.missing', target: null}},
+                                        _,
+                                        {kind: 'link', target: {kind: 'frost', path: 'double', target: (double)}},
+                                        _,
+                                    ],
+                                }],
+                            },
+                        ],
+                    },
+                }],
+                [
+                    {target: {kind: 'document', document: (geometry)}, item_kind: null},
+                    {target: {kind: 'entry', path: 'double'}, item_kind: 'function'},
+                    {target: (half), item_kind: 'function'},
+                    {target: {kind: 'entry', path: 'origin'}, item_kind: 'opaque'},
+                    {target: {kind: 'type', name: 'pen'}, item_kind: null},
+                    ..._
+                ],
+                [
+                    {target: (double), referenced_by: [{kind: 'document', document: (geometry)}]},
+                    {target: (half), referenced_by: [(double)]},
+                ],
+            ] => 'matched',
+            _ => parts @ map(fn part -> if is_array(part): take(part, 6) else: part),
+        }
+    ";
+    let result = run_with_doc(source, value);
+    assert_eq!(
+        result,
+        Value::from("matched"),
+        "the set's Frost form is Maps of documents with their identities, the index, and the references, but was {}",
+        result.to_pretty_string()
+    );
 }

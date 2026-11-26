@@ -1,7 +1,7 @@
 //! A small extension, `ext.geometry`, to check documentation against, and its documentation.
 
 use frostlang::{Docs, Extension, FrostOpaque, Value, frost_fn};
-use frostlang_doc::{CheckError, Document, Failure, Location, Problem};
+use frostlang_doc::{CheckError, DocumentId, Failure, Location, Problem};
 
 #[frost_fn]
 fn double(n: i64) -> i64 {
@@ -110,7 +110,7 @@ pub(crate) fn failures<T: std::fmt::Debug>(result: Result<T, CheckError>) -> Vec
 /// The place in the extension's documentation at `item`, or at no item.
 pub(crate) fn at(item: Option<&str>) -> Location {
     Location {
-        document: Document::Module {
+        document: DocumentId::Module {
             path: "ext.geometry".to_string(),
         },
         item: item.map(str::to_string),

@@ -1,17 +1,53 @@
-//! The items of a live module: what its documentation must and may name.
+//! The items of a live module: what its documentation must and may name, and what kind of value each is.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use frostlang::{MapKey, Value};
+use serde::Serialize;
+
+/// What kind of value an item of a module is, as the live module holds it.
+///
+/// Its Frost form is its name in snake case, as `'function'`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemKind {
+    /// A Function.
+    Function,
+    /// An Opaque.
+    Opaque,
+    /// Any other value but a Map, such as an Int or a String.
+    Constant,
+    /// A Map, whose keys are items in turn.
+    Namespace,
+}
+
+impl ItemKind {
+    /// The kind of `value`.
+    fn of(value: &Value) -> Self {
+        match value {
+            Value::NativeFunction(_) | Value::Closure(_) => Self::Function,
+            Value::Opaque(_) => Self::Opaque,
+            Value::Map(_) => Self::Namespace,
+            _ => Self::Constant,
+        }
+    }
+
+    /// Whether an item of this kind must have an entry.
+    fn needs_entry(self) -> bool {
+        matches!(self, Self::Function | Self::Opaque)
+    }
+}
 
 /// The paths within a module that its documentation may name, and those it must.
 #[derive(Default)]
 pub(crate) struct Items {
-    // Every leaf and namespace Map.
-    known: BTreeSet<String>,
-    // The Function and Opaque leaves: the items that must have an entry.
+    // Every leaf and namespace Map, with its kind.
+    // In the union of several configurations, an item whose kind differs among them has the first's.
+    kinds: BTreeMap<String, ItemKind>,
+    // The Function and Opaque leaves: the items that must have an entry, in any configuration.
     required: BTreeSet<String>,
-    // The namespace Maps: a type named like one, such as a closure bundle the module holds, has its members checked against its keys.
+    // The namespace Maps, in any configuration:
+    // a type named like one, such as a closure bundle the module holds, has its members checked against its keys.
     namespaces: BTreeSet<String>,
 }
 
@@ -26,19 +62,30 @@ impl Items {
 
     /// Items named `names`, each a Function.
     pub(crate) fn of_functions<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
-        let known: BTreeSet<String> = names.into_iter().map(str::to_string).collect();
-        Self {
-            required: known.clone(),
-            known,
-            namespaces: BTreeSet::new(),
+        let mut items = Self::default();
+        for name in names {
+            items.insert(name.to_string(), ItemKind::Function);
         }
+        items
     }
 
     /// Adds the items of `other`, for checking against the union of several configurations.
     pub(crate) fn add(&mut self, other: Self) {
-        self.known.extend(other.known);
+        for (path, kind) in other.kinds {
+            self.kinds.entry(path).or_insert(kind);
+        }
         self.required.extend(other.required);
         self.namespaces.extend(other.namespaces);
+    }
+
+    fn insert(&mut self, path: String, kind: ItemKind) {
+        if kind.needs_entry() {
+            self.required.insert(path.clone());
+        }
+        if kind == ItemKind::Namespace {
+            self.namespaces.insert(path.clone());
+        }
+        self.kinds.insert(path, kind);
     }
 
     fn add_content(&mut self, prefix: Option<&str>, value: &Value) {
@@ -54,18 +101,14 @@ impl Items {
                 Some(prefix) => format!("{prefix}.{}", key.as_str()),
                 None => key.as_str().to_string(),
             };
-            match value {
-                Value::Map(_) => {
-                    self.add_content(Some(&path), value);
-                    self.namespaces.insert(path.clone());
-                }
-                Value::NativeFunction(_) | Value::Closure(_) | Value::Opaque(_) => {
-                    self.required.insert(path.clone());
-                }
-                _ => {}
-            }
-            self.known.insert(path);
+            self.add_content(Some(&path), value);
+            self.insert(path, ItemKind::of(value));
         }
+    }
+
+    /// The kind of the item at `path`, if there is one.
+    pub(crate) fn kind(&self, path: &str) -> Option<ItemKind> {
+        self.kinds.get(path).copied()
     }
 
     /// Whether an entry at `path`, a member of the type `member_of` if any, names nothing.
@@ -74,7 +117,7 @@ impl Items {
     pub(crate) fn names_nothing(&self, path: &str, member_of: Option<&str>) -> bool {
         match member_of {
             Some(type_name) if !self.namespaces.contains(type_name) => false,
-            _ => !self.known.contains(path),
+            _ => !self.kinds.contains_key(path),
         }
     }
 

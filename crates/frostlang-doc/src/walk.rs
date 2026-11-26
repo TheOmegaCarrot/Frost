@@ -1,5 +1,6 @@
 //! Walking a document's content, noting where each entry, example, and link sits.
 
+use crate::place::{DocumentId, Target};
 use crate::{Block, Disambiguator, Expectation, Inline, LinkTarget};
 
 /// What a document's content holds, each part with the item it sits under.
@@ -28,10 +29,44 @@ pub(crate) struct FoundExample<'a> {
 }
 
 pub(crate) struct FoundLink<'a> {
-    // The entry or type the link sits under, if any.
-    pub(crate) item: Option<&'a str>,
+    // The innermost entry or type the link sits under, if any.
+    pub(crate) item: Option<FoundItem<'a>>,
     pub(crate) path: &'a str,
     pub(crate) disambiguator: Option<Disambiguator>,
+}
+
+impl FoundLink<'_> {
+    /// What holds the link in `document`, the document holding it: the innermost entry or type, or else the document itself.
+    pub(crate) fn referrer(&self, document: &DocumentId) -> Target {
+        let document = document.clone();
+        match self.item {
+            None => Target::Document { document },
+            Some(FoundItem::Entry(path)) => Target::Entry {
+                document,
+                path: path.to_string(),
+            },
+            Some(FoundItem::Type(name)) => Target::Type {
+                document,
+                name: name.to_string(),
+            },
+        }
+    }
+}
+
+/// An entry, by its path, or a type, by its name, that parts of a document sit under.
+#[derive(Clone, Copy)]
+pub(crate) enum FoundItem<'a> {
+    Entry(&'a str),
+    Type(&'a str),
+}
+
+impl<'a> FoundItem<'a> {
+    /// The entry's path or the type's name.
+    pub(crate) fn name(self) -> &'a str {
+        match self {
+            Self::Entry(name) | Self::Type(name) => name,
+        }
+    }
 }
 
 impl<'a> Contents<'a> {
@@ -56,7 +91,7 @@ impl<'a> Contents<'a> {
 #[derive(Clone, Copy, Default)]
 struct Scope<'a> {
     // The innermost entry or type.
-    item: Option<&'a str>,
+    item: Option<FoundItem<'a>>,
     // The enclosing type.
     type_name: Option<&'a str>,
 }
@@ -79,10 +114,11 @@ impl<'a> Walker<'a> {
         match block {
             Block::Paragraph { text } => self.inlines(text, scope),
             Block::Example { code, expect } => {
-                let seen = self.examples_seen.entry(scope.item).or_default();
+                let item = scope.item.map(FoundItem::name);
+                let seen = self.examples_seen.entry(item).or_default();
                 *seen += 1;
                 self.contents.examples.push(FoundExample {
-                    item: scope.item,
+                    item,
                     ordinal: *seen,
                     code,
                     expect: expect.as_ref(),
@@ -103,7 +139,7 @@ impl<'a> Walker<'a> {
                     member_of: scope.type_name,
                 });
                 let inner = Scope {
-                    item: Some(path),
+                    item: Some(FoundItem::Entry(path)),
                     ..scope
                 };
                 self.inlines(summary, inner);
@@ -116,7 +152,7 @@ impl<'a> Walker<'a> {
             } => {
                 self.contents.types.push(name);
                 let inner = Scope {
-                    item: Some(name),
+                    item: Some(FoundItem::Type(name)),
                     type_name: Some(name),
                 };
                 self.inlines(summary, inner);

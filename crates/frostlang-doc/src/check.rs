@@ -7,10 +7,11 @@ use frostlang::bytecode::GLOBAL_NAMES;
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, Extension, Importer, ImporterBuilder, Stdlib};
 
-use crate::docset::{Completeness, DocSet, ModuleToAssemble, References};
+use crate::assembly::{Assembly, ModuleToAssemble};
+use crate::documents::{Completeness, module_id};
 use crate::failure::{CheckError, Failure, Problem};
 use crate::items::Items;
-use crate::place::{Document, Location};
+use crate::place::DocumentId;
 use crate::run::{self, Fixture};
 use crate::walk::FoundExample;
 
@@ -35,9 +36,9 @@ use crate::walk::FoundExample;
 ///   The VM is fresh, but the configuration's modules are not:
 ///   a module holding state, such as `std.random`'s shared generator, carries it from one example to the next, in document order.
 /// - Every illustrative example is valid Frost syntax.
-/// - Every Frost link resolves (see [`DocSet::resolve`]) among the core's documentation and that of every module in the configurations.
+/// - Every Frost link resolves (see [`DocSet::resolve`](crate::DocSet::resolve)) among the core's documentation and that of every module in the configurations.
 ///   A link into a standard library module or extension with no documentation in the configurations is not checked here,
-///   but by checking the whole documentation, as [`DocSet::complete`] assembles it.
+///   but by checking the whole documentation, as [`DocSet::complete`](crate::DocSet::complete) does.
 ///   A link to a standard library module that does not exist fails.
 ///
 /// The check reads the documentation of every module the configurations provide, failing if any cannot be read.
@@ -55,9 +56,7 @@ pub fn check(
     let [own_docs, ..] = docs else {
         panic!("a module's documentation has at least its own document");
     };
-    let own = Document::Module {
-        path: path.to_string(),
-    };
+    let own = module_id(path);
     // The modules the links may point to: every module the configurations provide,
     // with the documentation being checked in place of any at its path.
     let mut provided: BTreeMap<&str, &[Docs]> = BTreeMap::new();
@@ -76,7 +75,7 @@ pub fn check(
             docs: module_docs,
             items: None,
         });
-    let set = DocSet::assemble(modules, Completeness::Partial)?;
+    let assembly = Assembly::new(modules, Completeness::Partial)?;
 
     let mut failures = Vec::new();
     let mut items = Items::default();
@@ -96,19 +95,17 @@ pub fn check(
                 };
                 fixtures.push((configuration, fixture));
             }
-            None => failures.push(Failure {
-                origin: own_docs.source().clone(),
-                location: Location {
-                    document: own.clone(),
-                    item: None,
-                },
-                problem: Problem::Unregistered { configuration },
-            }),
+            None => failures.push(Failure::at(
+                own_docs.source(),
+                own.clone(),
+                None,
+                Problem::Unregistered { configuration },
+            )),
         }
     }
-    failures.extend(coverage_failures(&set, &own, &items));
-    for document in set.documents_of(&own) {
-        failures.extend(document_failures(&set, &document, &fixtures));
+    failures.extend(coverage_failures(&assembly, &own, &items));
+    for document in assembly.documents_of(&own) {
+        failures.extend(document_failures(&assembly, &document, &fixtures));
     }
     CheckError::unless_any(failures)
 }
@@ -157,7 +154,7 @@ pub fn check_core() -> Result<(), CheckError> {
             docs: module.docs(),
             items: None,
         });
-    let set = DocSet::assemble(std_modules, Completeness::Partial)?;
+    let assembly = Assembly::new(std_modules, Completeness::Partial)?;
     let fixtures = [(
         1,
         Fixture {
@@ -167,13 +164,14 @@ pub fn check_core() -> Result<(), CheckError> {
     )];
 
     let global_items = Items::of_functions(GLOBAL_NAMES.iter().copied());
-    let mut failures = coverage_failures(&set, &Document::Globals, &global_items);
-    let core_documents = set
-        .documents()
+    let mut failures = coverage_failures(&assembly, &DocumentId::Globals, &global_items);
+    let core_documents = assembly
+        .documents
+        .iter()
         .map(|(document, _)| document)
-        .filter(|document| matches!(document, Document::Globals | Document::Page { .. }));
+        .filter(|document| matches!(document, DocumentId::Globals | DocumentId::Page { .. }));
     for document in core_documents {
-        failures.extend(document_failures(&set, &document, &fixtures));
+        failures.extend(document_failures(&assembly, &document, &fixtures));
     }
     for module in importer.modules() {
         if module.docs().is_empty() {
@@ -197,20 +195,15 @@ fn stdlib_importer() -> ImporterBuilder {
 
 /// The failures of `scope`'s documentation, the globals' or a module's, to cover `items`:
 /// items needing an entry without one, entries naming nothing, and namespace documents of namespaces the module lacks.
-fn coverage_failures(set: &DocSet, scope: &Document, items: &Items) -> Vec<Failure> {
-    let failure = |document: &Document, item: Option<&str>, problem| Failure {
-        origin: set.origin(document).clone(),
-        location: Location {
-            document: document.clone(),
-            item: item.map(str::to_string),
-        },
-        problem,
+fn coverage_failures(assembly: &Assembly, scope: &DocumentId, items: &Items) -> Vec<Failure> {
+    let failure = |document: &DocumentId, item: Option<&str>, problem| {
+        Failure::at(assembly.origin(document), document.clone(), item, problem)
     };
-    let documents: Vec<_> = set
+    let documents: Vec<_> = assembly
         .documents_of(scope)
         .into_iter()
         .map(|document| {
-            let contents = set.walk(&document);
+            let contents = assembly.walk(&document);
             (document, contents)
         })
         .collect();
@@ -229,7 +222,7 @@ fn coverage_failures(set: &DocSet, scope: &Document, items: &Items) -> Vec<Failu
         })
         .collect();
     for (document, contents) in &documents {
-        if let Document::Namespace { namespace, .. } = document
+        if let DocumentId::Namespace { namespace, .. } = document
             && !items.has_namespace(namespace)
         {
             failures.push(failure(document, None, Problem::UnknownNamespace));
@@ -245,30 +238,23 @@ fn coverage_failures(set: &DocSet, scope: &Document, items: &Items) -> Vec<Failu
     failures
 }
 
-/// The failures of `document`, one of `set`'s: of its examples, run against each of `fixtures`, and of its links.
+/// The failures of `document`, one of `assembly`'s: of its examples, run against each of `fixtures`, and of its links.
 fn document_failures(
-    set: &DocSet,
-    document: &Document,
+    assembly: &Assembly,
+    document: &DocumentId,
     fixtures: &[(u32, Fixture)],
 ) -> Vec<Failure> {
-    let contents = set.walk(document);
-    let origin = set.origin(document);
+    let contents = assembly.walk(document);
+    let origin = assembly.origin(document);
     let mut failures: Vec<Failure> = contents
         .examples
         .iter()
         .filter_map(|example| {
             let problem = example_problem(example, fixtures)?;
-            Some(Failure {
-                origin: origin.clone(),
-                location: Location {
-                    document: document.clone(),
-                    item: example.item.map(str::to_string),
-                },
-                problem,
-            })
+            Some(Failure::at(origin, document.clone(), example.item, problem))
         })
         .collect();
-    failures.extend(set.link_failures(document, &mut References::default()));
+    failures.extend(assembly.links(document).failures);
     failures
 }
 

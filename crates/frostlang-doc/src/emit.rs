@@ -1,68 +1,47 @@
-//! Writing the IR back to Markdown: canonically, in one spelling per construct, or as a page of a book (see `Spelling`).
+//! Writing the IR as Markdown: canonically, in one spelling per construct, with headings spelled as a backend chooses (see `Headings`).
 
 use frostlang::is_identifier_like_and_not_keyword;
 
 use crate::expect;
 use crate::ingest::{FROST_SCHEME, ILLUSTRATIVE, TESTED, TYPE_CLASS};
-use crate::{Alignment, Block, Disambiguator, Inline, LinkTarget, Module, Page};
+use crate::{Alignment, Block, Disambiguator, Document, Inline, LinkTarget};
 
-impl Module {
-    /// This documentation as Markdown.
+impl Document {
+    /// This document as Markdown.
     ///
-    /// Markdown written from a module that [`Module::from_docs`] read reads back as an equal module,
-    /// and writing that again gives the same text.
-    /// A module built otherwise may break the format's rules, such as an entry inside an entry,
+    /// Markdown written from a document read by [`Document::read_module`] reads back through `read_module` as an equal document,
+    /// and likewise for [`Document::read_page`]; writing that again gives the same text.
+    /// A document built otherwise may break the format's rules, such as an entry inside an entry,
     /// and then its Markdown does not read back.
     pub fn to_markdown(&self) -> String {
-        document(&self.title, &self.summary, &self.body, Spelling::Canonical)
+        document(&self.title, &self.summary, &self.body, &CanonicalHeadings)
     }
 }
 
-impl Page {
-    /// This page as Markdown, as [`Module::to_markdown`] writes a module.
-    pub fn to_markdown(&self) -> String {
-        document(&self.title, &self.summary, &self.body, Spelling::Canonical)
+/// How the heading of an entry or a type is spelled: everything else in a document has one spelling.
+pub(crate) trait Headings {
+    /// The heading text of the entry at `path`.
+    fn entry_heading(&self, path: &str) -> String;
+    /// The heading text of the type named `name`.
+    fn type_heading(&self, name: &str) -> String;
+}
+
+/// Headings as the source spells them, so that the Markdown reads back as the document.
+pub(crate) struct CanonicalHeadings;
+
+impl Headings for CanonicalHeadings {
+    fn entry_heading(&self, path: &str) -> String {
+        heading_code_span(path)
+    }
+
+    fn type_heading(&self, name: &str) -> String {
+        format!("{} {{.{TYPE_CLASS}}}", heading_code_span(name))
     }
 }
 
-/// How a document is spelled.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Spelling {
-    /// As its source: the Markdown reads back as the document.
-    Canonical,
-    /// As a page of a book: an entry's or type's heading carries its anchor (see [`entry_anchor`] and [`type_anchor`]),
-    /// and a type's heading names it as a type.
-    Book,
-}
-
-// Anchors hold a `.`, which no heading id mdbook makes from a heading's text does, so they never collide with those.
-
-/// The anchor of an entry's heading on a page of a book: `item.` and its path, as `item.rng.int`.
-pub(crate) fn entry_anchor(path: &str) -> String {
-    format!("item.{path}")
-}
-
-/// The anchor of a type's heading on a page of a book: `type.` and its name, as `type.rng`.
-pub(crate) fn type_anchor(name: &str) -> String {
-    format!("type.{name}")
-}
-
-/// The heading text of the entry at `path`, as `spelling` writes it.
-fn entry_heading(path: &str, spelling: Spelling) -> String {
-    let code = code_span(path, Cell::No);
-    match spelling {
-        Spelling::Canonical => code,
-        Spelling::Book => format!("{code} {{#{}}}", entry_anchor(path)),
-    }
-}
-
-/// The heading text of the type named `name`, as `spelling` writes it.
-fn type_heading(name: &str, spelling: Spelling) -> String {
-    let code = code_span(name, Cell::No);
-    match spelling {
-        Spelling::Canonical => format!("{code} {{.{TYPE_CLASS}}}"),
-        Spelling::Book => format!("Type {code} {{#{}}}", type_anchor(name)),
-    }
+/// `code` as a code span outside a table, as a heading holds one.
+pub(crate) fn heading_code_span(code: &str) -> String {
+    code_span(code, Cell::No)
 }
 
 /// `text` as the text of a link, escaped where Markdown would read it as syntax.
@@ -73,12 +52,12 @@ pub(crate) fn link_text(text: &str) -> String {
     inlines(&text, InlineContext::LINE.in_link())
 }
 
-/// The document of this title, summary, and body, spelled as `spelling` says.
+/// The document of this title, summary, and body, its entries' and types' headings spelled by `headings`.
 pub(crate) fn document(
     title: &str,
     summary: &[Inline],
     body: &[Block],
-    spelling: Spelling,
+    headings: &dyn Headings,
 ) -> String {
     let title = vec![Inline::Text {
         text: title.to_string(),
@@ -87,37 +66,37 @@ pub(crate) fn document(
         format!("# {}", inlines(&title, InlineContext::LINE)),
         inlines(summary, InlineContext::LINE),
     ];
-    blocks(&mut chunks, body, 1, spelling);
+    blocks(&mut chunks, body, 1, headings);
     let mut markdown = chunks.join("\n\n");
     markdown.push('\n');
     markdown
 }
 
 /// Appends `body`'s blocks, under a heading of `level`, to `chunks`: one chunk per block or heading, to be separated by blank lines.
-fn blocks(chunks: &mut Vec<String>, body: &[Block], level: usize, spelling: Spelling) {
+fn blocks(chunks: &mut Vec<String>, body: &[Block], level: usize, headings: &dyn Headings) {
     let mut previous_marker: Option<ListMarker> = None;
     for block in body {
         let mut marker_written = None;
         match block {
             Block::Section { title, content } => {
                 chunks.push(heading(level + 1, &inlines(title, InlineContext::LINE)));
-                blocks(chunks, content, level + 1, spelling);
+                blocks(chunks, content, level + 1, headings);
             }
             Block::Entry {
                 path,
                 summary,
                 body,
             } => {
-                let title = entry_heading(path, spelling);
-                documented_item(chunks, level + 1, &title, summary, body, spelling);
+                let title = headings.entry_heading(path);
+                documented_item(chunks, level + 1, &title, summary, body, headings);
             }
             Block::Type {
                 name,
                 summary,
                 body,
             } => {
-                let title = type_heading(name, spelling);
-                documented_item(chunks, level + 1, &title, summary, body, spelling);
+                let title = headings.type_heading(name);
+                documented_item(chunks, level + 1, &title, summary, body, headings);
             }
             Block::List { ordered, items } => {
                 let marker = ListMarker::after(*ordered, previous_marker);
@@ -152,11 +131,11 @@ fn documented_item(
     title: &str,
     summary: &[Inline],
     body: &[Block],
-    spelling: Spelling,
+    headings: &dyn Headings,
 ) {
     chunks.push(heading(level, title));
     chunks.push(inlines(summary, InlineContext::LINE));
-    blocks(chunks, body, level, spelling);
+    blocks(chunks, body, level, headings);
 }
 
 fn heading(level: usize, title: &str) -> String {
@@ -222,8 +201,8 @@ fn list(marker: ListMarker, items: &[Vec<Block>]) -> String {
 /// One list item, marked `marker`, its blocks after the first indented under it.
 fn list_item(marker: &str, item: &[Block]) -> String {
     let mut chunks = Vec::new();
-    // A list item holds no heading, so neither the heading level given nor the spelling of headings is ever used.
-    blocks(&mut chunks, item, 0, Spelling::Canonical);
+    // A list item holds no heading, so neither the heading level nor the heading spelling given is ever used.
+    blocks(&mut chunks, item, 0, &CanonicalHeadings);
     let content = chunks.join("\n\n");
     if content.is_empty() {
         return marker.to_string();

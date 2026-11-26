@@ -4,11 +4,11 @@
 //! so no set built through the public API holds one.
 
 use crate::Disambiguator;
-use crate::docset::admits;
-use crate::place::{Document, Target};
+use crate::place::{DocumentId, Target};
+use crate::resolve::admits;
 
-fn module() -> Document {
-    Document::Module {
+fn module() -> DocumentId {
+    DocumentId::Module {
         path: "ext.geometry".to_string(),
     }
 }
@@ -17,11 +17,11 @@ fn module() -> Document {
 fn global_admits_whatever_the_globals_document_documents() {
     let admitted = [
         Target::Entry {
-            document: Document::Globals,
+            document: DocumentId::Globals,
             path: "map".to_string(),
         },
         Target::Type {
-            document: Document::Globals,
+            document: DocumentId::Globals,
             name: "T".to_string(),
         },
     ];
@@ -40,8 +40,10 @@ fn global_admits_whatever_the_globals_document_documents() {
             document: module(),
             name: "T".to_string(),
         },
-        Target::Document(Document::Globals),
-        Target::Document(module()),
+        Target::Document {
+            document: DocumentId::Globals,
+        },
+        Target::Document { document: module() },
     ];
     for target in &refused {
         assert!(

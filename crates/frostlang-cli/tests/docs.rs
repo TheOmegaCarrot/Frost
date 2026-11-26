@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::process::Command;
 
-use frostlang_doc::{DocSet, mdbook};
+use frostlang_doc::DocSet;
 
 /// Each first-party extension's name and documentation.
 fn extensions() -> [(&'static str, Vec<frostlang::Docs>); 6] {
@@ -20,14 +20,14 @@ fn extensions() -> [(&'static str, Vec<frostlang::Docs>); 6] {
 #[test]
 fn every_link_across_the_first_party_documentation_resolves() {
     // Each extension's own check leaves links into modules its configurations lack to this one.
+    // A complete set is made only when every link in it resolves.
     let docs: Vec<Vec<frostlang::Docs>> = extensions().into_iter().map(|(_, docs)| docs).collect();
     let set = match DocSet::complete(&docs) {
         Ok(set) => set,
-        Err(error) => panic!("the first-party documentation assembles: {error}"),
+        Err(error) => {
+            panic!("the first-party documentation assembles, every link resolving: {error}")
+        }
     };
-    if let Err(error) = mdbook::render(&set, "Frost") {
-        panic!("every link resolves: {error}");
-    }
     let documented: Vec<&str> = set.modules().map(|(path, _)| path).collect();
     for (name, _) in extensions() {
         let path = format!("ext.{name}");

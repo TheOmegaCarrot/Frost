@@ -10,7 +10,7 @@ use pulldown_cmark::{
 };
 
 use crate::expect;
-use crate::{Alignment, Block, Disambiguator, IngestError, Inline, LinkTarget, Module, Page};
+use crate::{Alignment, Block, Disambiguator, Document, IngestError, Inline, LinkTarget};
 
 /// The scheme of a link to something documented in Frost's documentation.
 pub(crate) const FROST_SCHEME: &str = "frost:";
@@ -24,23 +24,20 @@ pub(crate) const ILLUSTRATIVE: &str = "frost illustrative";
 /// The heading class marking a type.
 pub(crate) const TYPE_CLASS: &str = "type";
 
-impl Module {
-    /// Reads the documentation of a module from the Markdown of `docs`.
-    pub fn from_docs(docs: &Docs) -> Result<Self, IngestError> {
-        let (title, summary, body) = read_document(docs, Context::Module)?;
-        Ok(Self {
-            name: docs.name().to_string(),
-            title,
-            summary,
-            body,
-        })
+impl Document {
+    /// Reads a document of a module's documentation (its own, or a namespace's) from the Markdown of `docs`.
+    pub fn read_module(docs: &Docs) -> Result<Self, IngestError> {
+        Self::read(docs, Context::Module)
     }
-}
 
-impl Page {
-    /// Reads a page about the language from the Markdown of `docs`.
-    pub fn from_docs(docs: &Docs) -> Result<Self, IngestError> {
-        let (title, summary, body) = read_document(docs, Context::Page)?;
+    /// Reads a page about the language from the Markdown of `docs`,
+    /// as [`read_module`](Self::read_module) reads a module's document, except that a page documents no entries or types.
+    pub fn read_page(docs: &Docs) -> Result<Self, IngestError> {
+        Self::read(docs, Context::Page)
+    }
+
+    fn read(docs: &Docs, context: Context) -> Result<Self, IngestError> {
+        let (title, summary, body) = read_document(docs, context)?;
         Ok(Self {
             name: docs.name().to_string(),
             title,
@@ -64,9 +61,9 @@ enum Context {
 }
 
 /// A document's title, summary, and body.
-type Document = (String, Vec<Inline>, Vec<Block>);
+type DocumentParts = (String, Vec<Inline>, Vec<Block>);
 
-fn read_document(docs: &Docs, context: Context) -> Result<Document, IngestError> {
+fn read_document(docs: &Docs, context: Context) -> Result<DocumentParts, IngestError> {
     let Some(markdown) = docs.markdown() else {
         return Err(IngestError::NotIncluded {
             origin: docs.source().clone(),
@@ -187,7 +184,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn document(mut self, context: Context) -> IngestResult<Document> {
+    fn document(mut self, context: Context) -> IngestResult<DocumentParts> {
         const TITLE_FIRST: &str = "a document begins with its title, a `#` heading";
         let offset = self.offset();
         let Ok((

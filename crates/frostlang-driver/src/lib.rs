@@ -497,15 +497,14 @@ impl Session<'_> {
     /// Writes the documentation of the importer, as a book titled `title`, into `output`.
     #[cfg(feature = "docs")]
     fn write_docs(mut self, title: &str, output: &Path) -> Exit {
-        let book = frostlang_doc::DocSet::from_importer(self.importer)
-            .and_then(|set| frostlang_doc::mdbook::render(&set, title));
-        let book = match book {
-            Ok(book) => book,
+        let set = match frostlang_doc::DocSet::from_importer(self.importer) {
+            Ok(set) => set,
             Err(error) => {
                 write_out(self.stderr, &format!("error: {error}\n"));
                 return Exit::Failed;
             }
         };
+        let book = frostlang_doc::mdbook::render(&set, title);
         match book.write_to(output) {
             Ok(()) => Exit::Success,
             Err(error) => self.usage_error(&format!("cannot write {}: {error}", output.display())),

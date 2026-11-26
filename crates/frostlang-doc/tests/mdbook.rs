@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use frostlang::{Docs, Extension, HostComponent, Importer, ImporterBuilder, frost_fn};
 use frostlang_doc::mdbook::{Book, render};
-use frostlang_doc::{DocSet, Problem, check, check_extension};
+use frostlang_doc::{DocSet, check, check_extension};
 
 use crate::geometry;
 
@@ -92,9 +92,9 @@ fn configuration() -> Arc<Importer> {
 
 /// The fixture's book.
 fn fixture_book() -> Book {
-    let set =
-        DocSet::from_importer(&configuration()).expect("the fixture's documentation assembles");
-    render(&set, "Fixture").expect("the fixture's links resolve")
+    let set = DocSet::from_importer(&configuration())
+        .expect("the fixture's documentation assembles, its links resolving");
+    render(&set, "Fixture")
 }
 
 /// The book's file at `path`.
@@ -245,39 +245,13 @@ To [the page](frost:lang.{page}).
 "
     );
     let set = DocSet::complete(&[vec![Docs::new("linking", "a test", markdown)]])
-        .expect("the set assembles");
-    let book = render(&set, "Linking").expect("the link resolves");
+        .expect("the set assembles, the link resolving");
+    let book = render(&set, "Linking");
     let expected = format!("[the page](../lang/{}.md)", page.replace('.', "/"));
     let linking = file(&book, "src/ext/linking.md");
     assert!(
         linking.contains(&expected),
         "the link leads up from `ext/` to the page: {linking}"
-    );
-}
-
-#[test]
-fn rendering_fails_on_a_broken_link() {
-    let docs = Docs::new(
-        "geometry",
-        "the broken docs",
-        r"# Geometry
-
-To [`nowhere`].
-",
-    );
-    let set = DocSet::complete(&[vec![docs]]).expect("the set assembles");
-    let error = render(&set, "Broken").expect_err("a broken link fails the rendering");
-    let problems: Vec<&Problem> = error
-        .failures()
-        .iter()
-        .map(|failure| &failure.problem)
-        .collect();
-    assert_eq!(
-        problems,
-        [&Problem::BrokenLink {
-            path: "nowhere".to_string(),
-            disambiguator: None,
-        }]
     );
 }
 
@@ -290,7 +264,7 @@ fn the_book_s_title_reads_back_from_its_configuration() {
         "Tab\t, newline\n, and delete\u{7f}",
         "Non-ASCII: \u{e9}t\u{e9}",
     ] {
-        let book = render(&set, title).expect("the core's links resolve");
+        let book = render(&set, title);
         let toml: toml::Table = file(&book, "book.toml")
             .parse()
             .unwrap_or_else(|error| panic!("the configuration for {title:?} is TOML: {error}"));

@@ -13,4 +13,5 @@ mod ingestion;
 mod mdbook;
 mod namespaces;
 mod rejections;
+mod resolved_set;
 mod round_trip;

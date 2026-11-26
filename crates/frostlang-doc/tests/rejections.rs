@@ -4,7 +4,7 @@
 //! Such a case's expected line counts from the body's first line, as line 1.
 
 use frostlang::Docs;
-use frostlang_doc::{IngestError, Module, Page};
+use frostlang_doc::{Document, IngestError};
 
 /// The lines before each case's body, giving it a title and a summary.
 const PREAMBLE: &str = r"# Title
@@ -92,11 +92,11 @@ fn check(cases: &[Rejection], read: impl Fn(&Docs) -> Result<(), IngestError>) {
 }
 
 fn read_module(docs: &Docs) -> Result<(), IngestError> {
-    Module::from_docs(docs).map(drop)
+    Document::read_module(docs).map(drop)
 }
 
 fn read_page(docs: &Docs) -> Result<(), IngestError> {
-    Page::from_docs(docs).map(drop)
+    Document::read_page(docs).map(drop)
 }
 
 #[test]
@@ -879,7 +879,7 @@ fn an_error_position_counts_characters_not_bytes() {
 #[test]
 fn an_error_names_its_source_line_and_column() {
     let docs = Docs::new("fixture", "a test", format!("{PREAMBLE}> quoted\n"));
-    let error = Module::from_docs(&docs).expect_err("a block quote is rejected");
+    let error = Document::read_module(&docs).expect_err("a block quote is rejected");
     assert_eq!(
         error.to_string(),
         "a test, line 5, column 1: documentation has no place for a block quote"

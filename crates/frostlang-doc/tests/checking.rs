@@ -6,7 +6,7 @@ use frostlang::docs::DocsSource;
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, HostComponent, Importer, ImporterBuilder, Stdlib, Value, frost_fn};
 use frostlang_doc::{
-    Candidate, Disambiguator, DocSet, Document, Failure, IngestError, Location, Problem,
+    Candidate, Disambiguator, DocSet, DocumentId, Failure, IngestError, Location, Problem,
     Resolution, Target, check, check_extension,
 };
 
@@ -741,11 +741,13 @@ To [`lang.overview`].
         "ext.geometry",
         &[with_component("lang")],
     ));
-    let page = Target::Document(Document::Page {
-        path: "lang.overview".to_string(),
-    });
+    let page = Target::Document {
+        document: DocumentId::Page {
+            path: "lang.overview".to_string(),
+        },
+    };
     let component_function = Target::Entry {
-        document: Document::Module {
+        document: DocumentId::Module {
             path: "lang".to_string(),
         },
         path: "overview".to_string(),
@@ -778,7 +780,7 @@ fn a_relative_link_shadows_an_absolute_one() {
     // The component `double` is linked to absolutely as `double`, which the module's own entry shadows.
     let configuration = with_component("double");
     let set = DocSet::from_importer(&configuration).expect("the set assembles");
-    let from = Document::Module {
+    let from = DocumentId::Module {
         path: "ext.geometry".to_string(),
     };
     let own_entry = Target::Entry {
@@ -910,7 +912,7 @@ fn unreadable_documentation_of_another_module_in_the_configuration_fails() {
     );
     assert_eq!(
         failure.location.document,
-        Document::Module {
+        DocumentId::Module {
             path: "ext.compass".to_string()
         },
         "the failure is the other module's"
@@ -1022,14 +1024,14 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
                     candidates: vec![
                         Candidate {
                             target: Target::Entry {
-                                document: Document::Globals,
+                                document: DocumentId::Globals,
                                 path: "x".to_string(),
                             },
                             disambiguators: vec![Disambiguator::Item, Disambiguator::Global],
                         },
                         Candidate {
                             target: Target::Type {
-                                document: Document::Module {
+                                document: DocumentId::Module {
                                     path: "ext.geometry".to_string(),
                                 },
                                 name: "x".to_string(),
@@ -1037,9 +1039,11 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
                             disambiguators: vec![Disambiguator::Type],
                         },
                         Candidate {
-                            target: Target::Document(Document::Page {
-                                path: "lang.x".to_string(),
-                            }),
+                            target: Target::Document {
+                                document: DocumentId::Page {
+                                    path: "lang.x".to_string(),
+                                },
+                            },
                             disambiguators: Vec::new(),
                         },
                     ],
@@ -1070,7 +1074,7 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
 
 #[test]
 fn a_failure_in_a_namespace_document_reads_as_the_namespace_s_path() {
-    let units = Document::Namespace {
+    let units = DocumentId::Namespace {
         module: "ext.geometry".to_string(),
         namespace: "units".to_string(),
     };
@@ -1092,7 +1096,7 @@ fn a_failure_in_a_namespace_document_reads_as_the_namespace_s_path() {
                     disambiguators: Vec::new(),
                 },
                 Candidate {
-                    target: Target::Document(units),
+                    target: Target::Document { document: units },
                     disambiguators: Vec::new(),
                 },
             ],

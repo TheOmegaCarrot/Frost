@@ -1,7 +1,7 @@
 //! FrostDoc: documentation for Frost's script authors, read from the Markdown that modules carry.
 //!
 //! A module's documentation arrives as one or more [`Docs`](frostlang::Docs) (see [`frostlang::docs`]).
-//! [`Module::from_docs`] reads each into a [`Module`], and [`Page::from_docs`] reads a page about the language into a [`Page`].
+//! [`Document::read_module`] reads each into a [`Document`], and [`Document::read_page`] reads a page about the language into one.
 //! Reading is total: every construct in the Markdown is kept, or reading fails with an [`IngestError`] locating it.
 //!
 //! The types serialize, through [`frostlang::to_value`], to the Frost form of the documentation:
@@ -12,7 +12,7 @@
 //!
 //! ```
 //! use frostlang::Docs;
-//! use frostlang_doc::{Block, Module};
+//! use frostlang_doc::{Block, Document};
 //!
 //! // Lines of Markdown, as a module's documentation file would hold them.
 //! // An array of lines, since a doctest drops a leading `# ` from its lines, which a heading has.
@@ -32,8 +32,8 @@
 //! ]
 //! .join("\n");
 //! let docs = Docs::new("geometry", "an example", markdown);
-//! let module = Module::from_docs(&docs)?;
-//! assert!(matches!(&module.body[..], [Block::Entry { path, .. }] if path == "full_turn"));
+//! let document = Document::read_module(&docs)?;
+//! assert!(matches!(&document.body[..], [Block::Entry { path, .. }] if path == "full_turn"));
 //! # Ok::<(), frostlang_doc::IngestError>(())
 //! ```
 //!
@@ -76,15 +76,18 @@
 //! with [`check`], or [`check_extension`] for an extension: entries against items, examples against their expectations, and links.
 //! [`check_core`] checks the core's own documentation.
 //!
-//! A [`DocSet`] holds the documentation of a whole build, for rendering it and for checking its links together.
+//! A [`DocSet`] holds the documentation of a whole build, checked together, and exists only once its checks pass.
 //!
 //! # Rendering
 //!
-//! [`mdbook::render`] renders a [`DocSet`] as the source of a book for an unmodified mdbook.
-//! Another backend can read the set's documents through [`DocSet::documents`], resolving their links with [`DocSet::resolve`].
+//! A backend renders a [`DocSet`] as it is, its links already resolved:
+//! it reads the set's documents through [`DocSet::documents`], each a [`Document`] whose links are [`ResolvedLink`]s.
+//! [`mdbook::render`] renders one as the source of a book for an unmodified mdbook.
 
+mod assembly;
 mod check;
 mod docset;
+mod documents;
 mod emit;
 mod error;
 mod expect;
@@ -94,14 +97,19 @@ mod ir;
 mod items;
 pub mod mdbook;
 mod place;
+mod resolve;
 mod run;
 mod walk;
 
 pub use check::{check, check_core, check_extension};
-pub use docset::{DocSet, DocumentContent, DocumentedModule, References, Resolution};
+pub use docset::{DocSet, IndexRecord, References};
+pub use documents::DocumentedModule;
 pub use error::IngestError;
 pub use failure::{Candidate, CheckError, Failure, Problem};
 pub use ir::{
-    Alignment, Block, Disambiguator, Expectation, Inline, LinkTarget, Module, Outcome, Page,
+    Alignment, Block, Disambiguator, Document, Expectation, Inline, LinkTarget, Outcome,
+    ResolvedLink,
 };
-pub use place::{Document, Location, Target};
+pub use items::ItemKind;
+pub use place::{DocumentId, Location, Target};
+pub use resolve::Resolution;

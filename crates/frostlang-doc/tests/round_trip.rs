@@ -5,7 +5,7 @@
 //! Each fixture's canonical form is checked in beside it, pinning the spelling a whole document is written in.
 
 use frostlang::Docs;
-use frostlang_doc::{Module, Page};
+use frostlang_doc::Document;
 
 const MODULE: &str = include_str!("fixtures/module.md");
 const MODULE_CANONICAL: &str = include_str!("fixtures/module.canonical.md");
@@ -16,19 +16,20 @@ fn docs(markdown: impl Into<String>) -> Docs {
     Docs::new("fixture", "a test fixture", markdown.into())
 }
 
-fn read_module(markdown: impl Into<String>) -> Module {
-    Module::from_docs(&docs(markdown)).unwrap_or_else(|error| panic!("the module reads: {error}"))
+fn read_module(markdown: impl Into<String>) -> Document {
+    Document::read_module(&docs(markdown))
+        .unwrap_or_else(|error| panic!("the module reads: {error}"))
 }
 
-fn read_page(markdown: impl Into<String>) -> Page {
-    Page::from_docs(&docs(markdown)).unwrap_or_else(|error| panic!("the page reads: {error}"))
+fn read_page(markdown: impl Into<String>) -> Document {
+    Document::read_page(&docs(markdown)).unwrap_or_else(|error| panic!("the page reads: {error}"))
 }
 
 /// Checks the round trip of a module read from `markdown`, naming `case` in failures.
 fn check_module_round_trip(case: &str, markdown: &str) {
     let first = read_module(markdown);
     let written = first.to_markdown();
-    let second = Module::from_docs(&docs(written.clone())).unwrap_or_else(|error| {
+    let second = Document::read_module(&docs(written.clone())).unwrap_or_else(|error| {
         panic!("case `{case}`: the written Markdown reads: {error}\n{written}")
     });
     assert_eq!(
@@ -206,11 +207,11 @@ fn every_small_inline_input_survives_the_round_trip() {
             .collect();
         for input in &inputs {
             let markdown = format!("# Title\n\nSummary.\n\n{input}\n");
-            let Ok(first) = Module::from_docs(&docs(markdown)) else {
+            let Ok(first) = Document::read_module(&docs(markdown)) else {
                 continue;
             };
             let written = first.to_markdown();
-            let second = Module::from_docs(&docs(written.clone())).unwrap_or_else(|error| {
+            let second = Document::read_module(&docs(written.clone())).unwrap_or_else(|error| {
                 panic!(
                     "{input:?} reads, but is written as Markdown that does not: {error}\n{written}"
                 )

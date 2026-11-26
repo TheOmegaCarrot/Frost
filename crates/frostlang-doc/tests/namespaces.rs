@@ -2,7 +2,7 @@
 
 use frostlang::{Docs, Extension, ImporterBuilder, frost_fn};
 use frostlang_doc::{
-    DocSet, Document, Location, Problem, Resolution, Target, check, check_extension,
+    DocSet, DocumentId, Location, Problem, Resolution, Target, check, check_extension,
 };
 
 use crate::geometry::{self, ORIGIN, failures};
@@ -62,22 +62,22 @@ fn split(own_more: &str, units_more: &str) -> Vec<Docs> {
 }
 
 /// The document of `units`.
-fn units_document() -> Document {
-    Document::Namespace {
+fn units_document() -> DocumentId {
+    DocumentId::Namespace {
         module: "ext.geometry".to_string(),
         namespace: "units".to_string(),
     }
 }
 
 /// The extension's own document.
-fn own_document() -> Document {
-    Document::Module {
+fn own_document() -> DocumentId {
+    DocumentId::Module {
         path: "ext.geometry".to_string(),
     }
 }
 
 /// The place in `document` at `item`, or at no item.
-fn at(document: Document, item: Option<&str>) -> Location {
+fn at(document: DocumentId, item: Option<&str>) -> Location {
     Location {
         document,
         item: item.map(str::to_string),
@@ -111,7 +111,9 @@ fn links_name_what_any_of_a_module_s_documents_documents() {
         document: units_document(),
         path: "units.half".to_string(),
     };
-    let units_page = Target::Document(units_document());
+    let units_page = Target::Document {
+        document: units_document(),
+    };
     let double = Target::Entry {
         document: own_document(),
         path: "double".to_string(),
@@ -206,7 +208,7 @@ Nothing.
 ",
     ));
     let failures = failures(check_extension(&docs, [geometry::extension(false)]));
-    let nowhere = Document::Namespace {
+    let nowhere = DocumentId::Namespace {
         module: "ext.geometry".to_string(),
         namespace: "nowhere".to_string(),
     };
@@ -511,8 +513,8 @@ Finds a map.
 }
 
 /// The document of the namespace `namespace` of `ext.atlas`.
-fn atlas_namespace(namespace: &str) -> Document {
-    Document::Namespace {
+fn atlas_namespace(namespace: &str) -> DocumentId {
+    DocumentId::Namespace {
         module: "ext.atlas".to_string(),
         namespace: namespace.to_string(),
     }
@@ -530,7 +532,8 @@ fn a_set_from_a_configuration_drops_the_document_of_a_namespace_it_lacks() {
         .with_extension(atlas(false).with_docs(atlas_docs()))
         .expect("an empty importer accepts any extension")
         .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
+    let set = DocSet::from_importer(&importer)
+        .expect("the set assembles: links to what the configuration lacks are not failures");
     let modules: Vec<_> = set.modules().collect();
     let [("ext.atlas", module)] = modules.as_slice() else {
         panic!("one module, not {modules:?}");
@@ -544,7 +547,7 @@ fn a_set_from_a_configuration_drops_the_document_of_a_namespace_it_lacks() {
         ["pins"],
         "the document of `maps` is dropped, and that of `pins` kept"
     );
-    let from = Document::Module {
+    let from = DocumentId::Module {
         path: "ext.atlas".to_string(),
     };
     let lacked = [
@@ -567,8 +570,6 @@ fn a_set_from_a_configuration_drops_the_document_of_a_namespace_it_lacks() {
         Resolution::Unavailable,
         "a link from a kept namespace document into a dropped one is unavailable"
     );
-    set.check_links()
-        .expect("links to what the configuration lacks are not failures");
 }
 
 #[test]

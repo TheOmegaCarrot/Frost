@@ -2,7 +2,7 @@
 
 use frostlang::{Docs, Extension, HostComponent, ImporterBuilder, Value};
 use frostlang_doc::{
-    Candidate, Disambiguator, DocSet, Document, Location, Problem, Resolution, Target, check,
+    Candidate, Disambiguator, DocSet, DocumentId, Location, Problem, Resolution, Target, check,
     check_extension,
 };
 
@@ -14,14 +14,14 @@ const DOUBLE_TYPE: &str = r"## `double` {.type}
 What doubling gives.
 ";
 
-fn own_document() -> Document {
-    Document::Module {
+fn own_document() -> DocumentId {
+    DocumentId::Module {
         path: "ext.geometry".to_string(),
     }
 }
 
-fn units_document() -> Document {
-    Document::Namespace {
+fn units_document() -> DocumentId {
+    DocumentId::Namespace {
         module: "ext.geometry".to_string(),
         namespace: "units".to_string(),
     }
@@ -42,8 +42,8 @@ fn of_type(name: &str) -> Target {
 }
 
 /// A page about the language, from which links resolve only absolutely.
-fn a_page() -> Document {
-    Document::Page {
+fn a_page() -> DocumentId {
+    DocumentId::Page {
         path: "lang.overview".to_string(),
     }
 }
@@ -188,7 +188,9 @@ fn a_disambiguator_chooses_a_type_or_an_item() {
 fn a_disambiguator_chooses_a_namespace_s_document_or_a_type_of_its_name() {
     // As `ext.formats` has a namespace `u64`, with a document of its own, and a type `u64`.
     let set = set_of(units_namespace_and_type(""));
-    let namespace = Target::Document(units_document());
+    let namespace = Target::Document {
+        document: units_document(),
+    };
     let both = [namespace.clone(), of_type("units")];
     for from in [own_document(), units_document()] {
         assert_ambiguous(set.resolve(&from, "units"), &both, &format!("from {from}"));
@@ -223,7 +225,9 @@ fn a_disambiguator_may_prefix_any_path_it_admits() {
         ("type@pen", Resolution::Found(of_type("pen"))),
         (
             "item@ext.geometry",
-            Resolution::Found(Target::Document(own_document())),
+            Resolution::Found(Target::Document {
+                document: own_document(),
+            }),
         ),
         ("type@units.half", Resolution::Broken),
         ("item@pen", Resolution::Broken),
@@ -265,11 +269,11 @@ A constant.
         .expect("an empty importer accepts any component")
         .build();
     let set = DocSet::from_importer(&importer).expect("the set assembles");
-    let tools = Document::Module {
+    let tools = DocumentId::Module {
         path: "tools".to_string(),
     };
     let global_print = Target::Entry {
-        document: Document::Globals,
+        document: DocumentId::Globals,
         path: "print".to_string(),
     };
     assert_eq!(
@@ -349,7 +353,9 @@ To [`units`].
         None,
         &[
             Candidate {
-                target: Target::Document(units_document()),
+                target: Target::Document {
+                    document: units_document(),
+                },
                 disambiguators: vec![Disambiguator::Item],
             },
             Candidate {
@@ -425,7 +431,7 @@ To [`item@lang.overview`].
         &[
             Candidate {
                 target: Target::Entry {
-                    document: Document::Module {
+                    document: DocumentId::Module {
                         path: "lang".to_string(),
                     },
                     path: "overview".to_string(),
@@ -433,7 +439,7 @@ To [`item@lang.overview`].
                 disambiguators: Vec::new(),
             },
             Candidate {
-                target: Target::Document(a_page()),
+                target: Target::Document { document: a_page() },
                 disambiguators: Vec::new(),
             },
         ],
@@ -538,7 +544,7 @@ Ink.
     );
     let failures = failures(check_extension(&[own, ink], [extension]));
     let member = Location {
-        document: Document::Module {
+        document: DocumentId::Module {
             path: "ext.probe".to_string(),
         },
         item: Some("pen.ink".to_string()),
@@ -600,7 +606,7 @@ The pen's ink, again.
     docs.push(pen);
     let failures = failures(check_extension(&docs, [geometry::extension(false)]));
     let pen_document = Location {
-        document: Document::Namespace {
+        document: DocumentId::Namespace {
             module: "ext.geometry".to_string(),
             namespace: "pen".to_string(),
         },
@@ -659,8 +665,7 @@ fn the_book_links_a_disambiguated_link_to_its_target_showing_the_bare_path() {
 To [`type@double`] and [`item@double`].
 "
     );
-    let book =
-        frostlang_doc::mdbook::render(&set_with(&more), "Geometry").expect("every link resolves");
+    let book = frostlang_doc::mdbook::render(&set_with(&more), "Geometry");
     let page = page(&book, "src/ext/geometry.md");
     assert!(
         page.contains("To [`double`](#type.double) and [`double`](#item.double)."),
@@ -676,8 +681,7 @@ fn the_book_links_item_to_a_namespace_s_own_page() {
 To [`item@units`] and [`type@units`].
 ",
     );
-    let book =
-        frostlang_doc::mdbook::render(&set_of(docs), "Geometry").expect("every link resolves");
+    let book = frostlang_doc::mdbook::render(&set_of(docs), "Geometry");
     let page = page(&book, "src/ext/geometry.md");
     assert!(
         page.contains("To [`units`](geometry/units.md) and [`units`](#type.units)."),

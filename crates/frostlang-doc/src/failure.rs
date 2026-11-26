@@ -4,7 +4,7 @@ use std::fmt;
 
 use frostlang::docs::DocsSource;
 
-use crate::place::{Location, Target};
+use crate::place::{DocumentId, Location, Target};
 use crate::{Disambiguator, IngestError};
 
 /// Why documentation failed a check: all of its [`Failure`]s.
@@ -50,6 +50,25 @@ pub struct Failure {
     pub location: Location,
     /// What is wrong there.
     pub problem: Problem,
+}
+
+impl Failure {
+    /// `problem` at `item`, if any, in `document`, whose Markdown came from `origin`.
+    pub(crate) fn at(
+        origin: &DocsSource,
+        document: DocumentId,
+        item: Option<&str>,
+        problem: Problem,
+    ) -> Self {
+        Self {
+            origin: origin.clone(),
+            location: Location {
+                document,
+                item: item.map(str::to_string),
+            },
+            problem,
+        }
+    }
 }
 
 impl fmt::Display for Failure {
