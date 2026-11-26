@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-/// One document of the documentation: one page of it.
+/// One document of the documentation.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Document {
     /// The globals: the functions every script may call without importing anything.
@@ -12,7 +12,7 @@ pub enum Document {
         /// The import path.
         path: String,
     },
-    /// The document of one namespace of a module, on a page of its own, as `json` of `ext.formats`.
+    /// The document of one namespace of a module, as `json` of `ext.formats`.
     Namespace {
         /// The module's import path.
         module: String,

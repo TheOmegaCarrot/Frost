@@ -254,38 +254,70 @@ The origin, in the document of a namespace it is not in.
     );
 }
 
-#[test]
-fn an_entry_belongs_in_the_innermost_namespace_document_holding_it() {
-    let docs = [
-        Docs::new("geometry", ORIGIN, OWN),
-        units(""),
-        Docs::new(
-            "geometry.units.metric",
-            "the metric docs",
+/// An entry for `units.metric.meter`.
+const METER: &str = r"## `units.metric.meter`
+
+A meter.
+";
+
+/// The extension's documentation with documents for `units` and `units.metric`,
+/// each followed by `units_more` and `metric_more`, and its own by `own_more`.
+fn nested(own_more: &str, units_more: &str, metric_more: &str) -> Vec<Docs> {
+    let mut docs = split(own_more, units_more);
+    docs.push(Docs::new(
+        "geometry.units.metric",
+        "the metric docs",
+        format!(
             r"# Metric
 
 Metric units.
 
-## `units.half`
-
-Misplaced: `units` documents it, but `units.metric` is no prefix of it.
-",
+{metric_more}"
         ),
-    ];
-    let failures = failures(DocSet::complete(&[docs.to_vec()]));
-    let metric = Document::Namespace {
-        module: "ext.geometry".to_string(),
-        namespace: "units.metric".to_string(),
-    };
+    ));
+    docs
+}
+
+#[test]
+fn an_entry_belongs_in_the_innermost_namespace_document_holding_it() {
+    let failures = failures(DocSet::complete(&[nested("", METER, "")]));
     assert_eq!(
         problems(&failures),
         [(
-            at(metric, Some("units.half")),
+            at(units_document(), Some("units.metric.meter")),
             Problem::MisplacedEntry {
-                belongs_in: Some("units".to_string())
+                belongs_in: Some("units.metric".to_string())
             }
-        )]
+        )],
+        "`units` holds the entry, but `units.metric` holds it more closely"
     );
+    DocSet::complete(&[nested("", "", METER)])
+        .expect("the entry is in the document of the innermost namespace holding it");
+}
+
+#[test]
+fn a_namespace_holds_only_paths_beneath_it() {
+    // `unitsx` begins with `units`, but is no path within it.
+    let unitsx = r"## `unitsx`
+
+Not in `units`.
+";
+    DocSet::complete(&[split(unitsx, "")]).expect("`unitsx` belongs in the module's own document");
+}
+
+#[test]
+fn a_type_with_members_may_be_documented_in_a_namespace_document() {
+    // A kind of value the namespace's functions make: its members go with it, not by their own paths.
+    let meter = r"## `meter` {.type}
+
+A length.
+
+### `meter.length`
+
+Its length.
+";
+    DocSet::complete(&[split("", meter)])
+        .expect("the type and its members are in the document of `units`");
 }
 
 #[test]
@@ -351,6 +383,58 @@ fn two_documents_of_one_namespace_fail() {
     );
 }
 
+#[test]
+fn failures_in_the_first_of_two_documents_of_a_namespace_name_its_origin() {
+    let misplaced_origin = r"## `origin`
+
+The origin, in the wrong document.
+";
+    let duplicate = Docs::new(
+        "geometry.units",
+        "the duplicate docs",
+        r"# Units
+
+Again.
+",
+    );
+    let docs = vec![
+        Docs::new("geometry", ORIGIN, OWN),
+        units(misplaced_origin),
+        duplicate,
+    ];
+    let failures = failures(DocSet::complete(&[docs]));
+    let origins: Vec<(String, Problem)> = failures
+        .iter()
+        .map(|failure| (failure.origin.to_string(), failure.problem.clone()))
+        .collect();
+    assert_eq!(
+        origins,
+        [
+            ("the duplicate docs".to_string(), Problem::DuplicateDocument),
+            (
+                UNITS_ORIGIN.to_string(),
+                Problem::MisplacedEntry { belongs_in: None }
+            ),
+        ],
+        "the misplaced entry is in the first document, the one read"
+    );
+}
+
+#[test]
+fn documents_beginning_with_a_namespace_s_fail() {
+    let docs = vec![units(""), Docs::new("geometry", ORIGIN, OWN)];
+    let failures = failures(DocSet::complete(&[docs]));
+    let [failure] = failures.as_slice() else {
+        panic!("one failure, not {failures:?}");
+    };
+    assert_eq!(failure.problem, Problem::OwnDocumentNotFirst);
+    assert_eq!(
+        failure.origin.to_string(),
+        UNITS_ORIGIN,
+        "the failure names the document out of place"
+    );
+}
+
 // -- A configuration lacking a namespace --
 
 #[frost_fn]
@@ -358,17 +442,41 @@ fn find() -> i64 {
     0
 }
 
-/// `ext.atlas`, whose namespace `maps` is there only `with_maps`.
+#[frost_fn]
+fn rare() -> i64 {
+    0
+}
+
+/// `ext.atlas`, with the namespaces `maps` and `pins`.
+/// `maps`, and the function `pins.rare`, are there only `with_maps`.
 fn atlas(with_maps: bool) -> Extension {
     Extension::builder("atlas")
         .function(find_frost())
         .with_if(with_maps, |atlas| {
             atlas.module("maps", |maps| maps.function(find_frost()))
         })
+        .module("pins", |pins| {
+            pins.function(find_frost())
+                .with_if(with_maps, |pins| pins.function(rare_frost()))
+        })
         .build()
 }
 
-/// The documentation of `ext.atlas`, with a document for `maps`.
+/// The document of `pins`, linking to `maps.find` and documenting `pins.rare`.
+const PINS: &str = r"# Pins
+
+Pins, placed with [`maps.find`].
+
+## `pins.find`
+
+Finds a pin.
+
+## `pins.rare`
+
+Present only with `maps`.
+";
+
+/// The documentation of `ext.atlas`, with documents for `maps` and `pins`.
 fn atlas_docs() -> Vec<Docs> {
     vec![
         Docs::new(
@@ -395,7 +503,16 @@ Maps.
 Finds a map.
 ",
         ),
+        Docs::new("atlas.pins", "the pins docs", PINS),
     ]
+}
+
+/// The document of the namespace `namespace` of `ext.atlas`.
+fn atlas_namespace(namespace: &str) -> Document {
+    Document::Namespace {
+        module: "ext.atlas".to_string(),
+        namespace: namespace.to_string(),
+    }
 }
 
 #[test]
@@ -415,23 +532,63 @@ fn a_set_from_a_configuration_drops_the_document_of_a_namespace_it_lacks() {
     let [("ext.atlas", module)] = modules.as_slice() else {
         panic!("one module, not {modules:?}");
     };
+    let namespaces: Vec<&str> = module
+        .namespaces()
+        .map(|(namespace, _)| namespace)
+        .collect();
     assert_eq!(
-        module.namespaces().count(),
-        0,
-        "the document of `maps` is dropped"
+        namespaces,
+        ["pins"],
+        "the document of `maps` is dropped, and that of `pins` kept"
     );
     let from = Document::Module {
         path: "ext.atlas".to_string(),
     };
-    for path in ["maps", "maps.find", "ext.atlas.maps", "ext.atlas.maps.find"] {
+    let lacked = [
+        "maps",
+        "maps.find",
+        "pins.rare",
+        "ext.atlas.maps",
+        "ext.atlas.maps.find",
+        "ext.atlas.pins.rare",
+    ];
+    for path in lacked {
         assert_eq!(
             set.resolve(&from, path),
             Resolution::Unavailable,
             "`{path}` names what the configuration lacks"
         );
     }
+    assert_eq!(
+        set.resolve(&atlas_namespace("pins"), "maps.find"),
+        Resolution::Unavailable,
+        "a link from a kept namespace document into a dropped one is unavailable"
+    );
     set.check_links()
         .expect("links to what the configuration lacks are not failures");
+}
+
+#[test]
+fn a_set_from_a_configuration_drops_absent_entries_from_a_kept_namespace_document() {
+    let importer = ImporterBuilder::new()
+        .with_extension(atlas(false).with_docs(atlas_docs()))
+        .expect("an empty importer accepts any extension")
+        .build();
+    let set = DocSet::from_importer(&importer).expect("the set assembles");
+    let (_, module) = set.modules().next().expect("one module");
+    let (_, pins) = module
+        .namespaces()
+        .find(|(namespace, _)| *namespace == "pins")
+        .expect("the document of `pins` is kept");
+    let entries: Vec<&str> = pins
+        .body
+        .iter()
+        .filter_map(|block| match block {
+            frostlang_doc::Block::Entry { path, .. } => Some(path.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(entries, ["pins.find"], "`pins.rare` is dropped");
 }
 
 #[test]
@@ -446,7 +603,7 @@ fn a_set_from_a_configuration_keeps_the_document_of_a_namespace_it_has() {
         .namespaces()
         .map(|(namespace, _)| namespace)
         .collect();
-    assert_eq!(namespaces, ["maps"]);
+    assert_eq!(namespaces, ["maps", "pins"]);
 }
 
 #[test]

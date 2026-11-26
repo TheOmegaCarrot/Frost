@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use frostlang::{
     Docs, Extension, FrostError, HostComponent, ImportCtx, ImportResolver, ImporterBuilder,
-    RegisteredModule, Stdlib, Value, docs, frost_docs, stdlib,
+    RegisteredModule, Stdlib, Value, docs, frost_docs, is_identifier_like_and_not_keyword, stdlib,
 };
 
 use frostlang::docs::DocsSource;
@@ -447,7 +447,7 @@ fn the_globals_are_documented() {
     );
 }
 
-/// Checks that `pages`, the pages of `what`, are compiled in exactly with the feature and are uniquely named.
+/// Checks that `pages`, the pages of `what`, are compiled in exactly with the feature, and are uniquely named by paths.
 fn assert_uniquely_named_pages(what: &str, pages: &[Docs]) {
     assert!(!pages.is_empty(), "the {what} has at least one page");
     for page in pages {
@@ -466,6 +466,22 @@ fn assert_uniquely_named_pages(what: &str, pages: &[Docs]) {
         pages.len(),
         "the {what}'s page names are unique"
     );
+    // A page's name is a path: names without a `.`, joined by them, and a page under another comes after it.
+    for (index, page) in pages.iter().enumerate() {
+        let name = page.name();
+        assert!(
+            name.split('.').all(is_identifier_like_and_not_keyword),
+            "{what} page `{name}` is named by a path of names"
+        );
+        if let Some((parent, _)) = name.rsplit_once('.') {
+            assert!(
+                pages[..index]
+                    .iter()
+                    .any(|earlier| earlier.name() == parent),
+                "{what} page `{name}` comes after its parent page, `{parent}`"
+            );
+        }
+    }
 }
 
 #[test]

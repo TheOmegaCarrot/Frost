@@ -1,7 +1,7 @@
 //! Documentation for script authors, carried by the modules it documents.
 //!
 //! A module's documentation is one or more [`Docs`]: the module's own, named for the module,
-//! and perhaps one for each namespace of the module documented on a page of its own, named for the module and the namespace, as `geometry.units`.
+//! and perhaps one for each namespace of the module documented in a document of its own, named for the module and the namespace, as `geometry.units`.
 //! An extension crate defines its documentation with [`frost_docs!`](crate::frost_docs), in a function beside the one making its [`Extension`](crate::Extension),
 //! and attaches it with [`Extension::with_docs`](crate::Extension::with_docs):
 //!
@@ -50,8 +50,8 @@
 
 use std::borrow::Cow;
 
-/// The documentation of one module, or of one page about the language, for script authors:
-/// Markdown, named for what it documents.
+/// One document for script authors: the documentation of a module, of one of its namespaces (see the [module](self) docs),
+/// or of one page about the language; Markdown, named for what it documents.
 ///
 /// Make one with [`frost_docs!`](crate::frost_docs), or, for documentation made at runtime, with [`new`](Self::new).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,7 +136,8 @@ impl Docs {
         }
     }
 
-    /// The name of what is documented: a module's own name, as `uuid` for the extension imported as `ext.uuid`, or a page's.
+    /// The name of what is documented: a module's own name, as `uuid` for the extension imported as `ext.uuid`;
+    /// the module's and a namespace's, as `formats.json`; or a page's.
     ///
     /// A module's name here is the one it is known by in documentation,
     /// even where a host has registered the module under another.

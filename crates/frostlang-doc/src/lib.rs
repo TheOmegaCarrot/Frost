@@ -1,7 +1,7 @@
 //! FrostDoc: documentation for Frost's script authors, read from the Markdown that modules carry.
 //!
-//! A module's documentation arrives as a [`Docs`](frostlang::Docs) (see [`frostlang::docs`]).
-//! [`Module::from_docs`] reads it into a [`Module`], and [`Page::from_docs`] reads a page about the language into a [`Page`].
+//! A module's documentation arrives as one or more [`Docs`](frostlang::Docs) (see [`frostlang::docs`]).
+//! [`Module::from_docs`] reads each into a [`Module`], and [`Page::from_docs`] reads a page about the language into a [`Page`].
 //! Reading is total: every construct in the Markdown is kept, or reading fails with an [`IngestError`] locating it.
 //!
 //! The types serialize, through [`frostlang::to_value`], to the Frost form of the documentation:
@@ -62,7 +62,7 @@
 //! - Paragraphs, bullet and numbered lists, tables, code spans, emphasis, and strong emphasis are as CommonMark has them.
 //!   A table row has no more cells than its header; a `|` in a cell is escaped, as `\|`.
 //!
-//! A page documents no entries or types.
+//! A page about the language documents no entries or types.
 //! Raw HTML, images, block quotes, horizontal rules, indented code, hard line breaks, footnotes, link titles, and link reference definitions are errors.
 //!
 //! # Checking

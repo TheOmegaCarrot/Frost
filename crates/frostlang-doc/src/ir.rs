@@ -13,12 +13,14 @@ fn as_nullable<T: Serialize, S: Serializer>(
     Nullable(value.as_ref()).serialize(serializer)
 }
 
-/// The documentation of one module: the globals, a `std.*` module, an extension, or a host component.
+/// One document of a module's documentation (the globals, a `std.*` module, an extension, or a host component):
+/// the module's own document, or that of one of its namespaces (see [`frostlang::docs`]).
 ///
 /// Read one from its Markdown with [`Module::from_docs`], and write it back with [`Module::to_markdown`].
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Module {
-    /// The module's own name, as its [`Docs`](frostlang::Docs) gives it.
+    /// The document's name, as its [`Docs`](frostlang::Docs) gives it: the module's own name, as `geometry`,
+    /// or the module's and a namespace's, as `geometry.units`.
     pub name: String,
     /// The title, from the document's single top-level heading.
     pub title: String,

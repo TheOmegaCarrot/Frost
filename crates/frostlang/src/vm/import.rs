@@ -323,7 +323,7 @@ impl Extension {
     }
 
     /// Returns this extension documented by `docs`, replacing any documentation it had:
-    /// its own document, and perhaps one for each namespace documented on a page of its own.
+    /// its own document, and perhaps one for each namespace documented in a document of its own.
     /// See the [`docs`](crate::docs) module.
     #[must_use]
     pub fn with_docs(mut self, docs: impl IntoIterator<Item = Docs>) -> Self {

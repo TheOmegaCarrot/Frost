@@ -7,7 +7,7 @@ use frostlang::bytecode::GLOBAL_NAMES;
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, Extension, Importer, ImporterBuilder, Stdlib};
 
-use crate::docset::{Completeness, DocSet, ModuleSource, References};
+use crate::docset::{Completeness, DocSet, ModuleToAssemble, References};
 use crate::failure::{CheckError, Failure, Problem};
 use crate::items::Items;
 use crate::place::{Document, Location};
@@ -16,14 +16,14 @@ use crate::walk::FoundExample;
 
 /// Checks `docs`, the documentation of the module a script imports by `path`, against that module in each of `configurations`.
 ///
-/// `docs` is the module's own document, then one for each namespace documented on a page of its own,
+/// `docs` is the module's own document, then one for each namespace documented in a document of its own,
 /// as [`Extension::with_docs`] takes them.
 /// Each configuration is an [`Importer`] providing the module, the standard library, and anything else its examples need.
 /// The checks:
 ///
 /// - Each namespace document is named for the module and a namespace the module has in some configuration, as `formats.json` beside `formats`.
 ///   Each entry is in the document of the innermost namespace holding it that has one, and otherwise in the module's own.
-///   Each type is documented once among them.
+///   Each type is documented once among them, in any of them, with its members.
 /// - Every Function and Opaque of the module, in any configuration, has an entry.
 ///   A namespace Map or a constant may have one.
 /// - Every entry names something in the module, in some configuration.
@@ -70,7 +70,7 @@ pub fn check(
     provided.insert(path, docs);
     let modules = provided
         .into_iter()
-        .map(|(module_path, module_docs)| ModuleSource {
+        .map(|(module_path, module_docs)| ModuleToAssemble {
             path: module_path.to_string(),
             docs: module_docs,
             items: None,
@@ -125,9 +125,8 @@ pub fn check_extension(
     docs: &[Docs],
     configurations: impl IntoIterator<Item = Extension>,
 ) -> Result<(), CheckError> {
-    let [own_docs, ..] = docs else {
-        panic!("a module's documentation has at least its own document");
-    };
+    // With no documentation, `check` panics, whatever the path.
+    let name = docs.first().map_or("", Docs::name);
     let importers: Vec<Arc<Importer>> = configurations
         .into_iter()
         .map(|extension| {
@@ -137,7 +136,7 @@ pub fn check_extension(
                 .build()
         })
         .collect();
-    check(docs, &format!("ext.{}", own_docs.name()), &importers)
+    check(docs, &format!("ext.{name}"), &importers)
 }
 
 /// Checks the core's own documentation: the globals, the pages about the language, and each standard library module.
@@ -152,7 +151,7 @@ pub fn check_core() -> Result<(), CheckError> {
         .modules()
         .iter()
         .filter(|module| !module.docs().is_empty())
-        .map(|module| ModuleSource {
+        .map(|module| ModuleToAssemble {
             path: module.path().to_string(),
             docs: module.docs(),
             items: None,
@@ -171,7 +170,7 @@ pub fn check_core() -> Result<(), CheckError> {
     let core_documents = set
         .documents()
         .filter(|document| matches!(document, Document::Globals | Document::Page { .. }));
-    for document in core_documents.collect::<Vec<_>>() {
+    for document in core_documents {
         failures.extend(document_failures(&set, &document, &fixtures));
     }
     for module in importer.modules() {

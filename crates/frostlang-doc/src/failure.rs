@@ -88,8 +88,11 @@ pub enum Problem {
     },
     /// Two of a module's documents document the same namespace.
     DuplicateDocument,
+    /// A module's documents do not begin with its own: the first is named for a namespace.
+    OwnDocumentNotFirst,
     /// The entry at the failure's location is in the wrong one of its module's documents:
     /// an entry belongs in the document of the innermost namespace holding it that has one, and otherwise in the module's own.
+    /// A type's members are exempt: they go wherever the type is.
     MisplacedEntry {
         /// The namespace whose document it belongs in, or `None` for the module's own.
         belongs_in: Option<String>,
@@ -142,6 +145,9 @@ impl fmt::Display for Problem {
             Self::DuplicateDocument => {
                 f.write_str("another of the module's documents documents this namespace")
             }
+            Self::OwnDocumentNotFirst => f.write_str(
+                "a module's own document, named for the module, comes first among its documents",
+            ),
             Self::MisplacedEntry {
                 belongs_in: Some(namespace),
             } => write!(f, "the entry belongs in the document of `{namespace}`"),

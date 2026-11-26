@@ -6,7 +6,8 @@ use frostlang::docs::DocsSource;
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, HostComponent, Importer, ImporterBuilder, Stdlib, Value, frost_fn};
 use frostlang_doc::{
-    DocSet, Document, Failure, IngestError, Problem, Resolution, Target, check, check_extension,
+    DocSet, Document, Failure, IngestError, Location, Problem, Resolution, Target, check,
+    check_extension,
 };
 
 use crate::geometry::{self, ORIGIN, at, failures, problems};
@@ -913,6 +914,10 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
             "the docs: `ext.geometry`: another of the module's documents documents this namespace",
         ),
         (
+            failure(None, Problem::OwnDocumentNotFirst),
+            "the docs: `ext.geometry`: a module's own document, named for the module, comes first among its documents",
+        ),
+        (
             failure(
                 Some("units.half"),
                 Problem::MisplacedEntry {
@@ -998,6 +1003,35 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
     for (failure, expected) in cases {
         assert_eq!(failure.to_string(), expected, "{failure:?}");
     }
+}
+
+#[test]
+fn a_failure_in_a_namespace_document_reads_as_the_namespace_s_path() {
+    let units = Document::Namespace {
+        module: "ext.geometry".to_string(),
+        namespace: "units".to_string(),
+    };
+    let failure = Failure {
+        origin: DocsSource::Label("the units docs".into()),
+        location: Location {
+            document: units.clone(),
+            item: Some("origin".to_string()),
+        },
+        problem: Problem::AmbiguousLink {
+            path: "half".to_string(),
+            targets: vec![
+                Target::Item {
+                    document: units.clone(),
+                    path: "units.half".to_string(),
+                },
+                Target::Document(units),
+            ],
+        },
+    };
+    assert_eq!(
+        failure.to_string(),
+        "the units docs: `ext.geometry.units`, at `origin`: the link to `half` may point to any of `ext.geometry.units.half`, `ext.geometry.units`"
+    );
 }
 
 /// An entry for `triple`, which names nothing in the extension.
