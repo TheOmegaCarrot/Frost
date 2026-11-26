@@ -44,8 +44,11 @@
 //!
 //! - A heading that is only a code span documents an item of the module: an entry, named by its path, as in `` ## `seed` `` or `` ## `ulid.new` ``.
 //!   A summary paragraph follows it. An entry holds no other entry, and each path is documented once.
-//! - A heading that is only a code span, marked `{.type}`, documents a type, as in `` ## `rng` {.type} ``.
-//!   A summary paragraph follows it, and its members are entries under it, each path beginning with the type's name and a `.`.
+//! - A heading that is only a code span, marked `{.type}`, documents a type, as in `` ## `rng` {.type} ``:
+//!   a kind of value, such as the Rust value an Opaque wraps, or a closure bundle.
+//!   A type never documents an item of the module, even one of its name; only an entry does.
+//!   A summary paragraph follows it, and its members, if values of the type have any, are entries under it,
+//!   each path beginning with the type's name and a `.`. An Opaque has none.
 //!   Each type is documented once.
 //! - Any other heading begins a section. A heading is at most one level deeper than the one before it, as `###` under `##`.
 //!   A heading has no attributes but `{.type}`; a literal `{` or `}` at its end is escaped, as `\{`.

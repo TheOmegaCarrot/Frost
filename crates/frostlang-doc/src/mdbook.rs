@@ -70,6 +70,8 @@ pub fn render(set: &DocSet, title: &str) -> Result<Book, CheckError> {
 }
 
 /// The book's configuration, naming its title.
+// TODO: mdbook's `smart-punctuation`, on by default, rewrites quotes, `...`, and `--` in prose;
+// whether to set `[output.html] smart-punctuation = false` waits for real content (FROST-6.6).
 fn book_toml(title: &str) -> String {
     format!("[book]\ntitle = {}\n", toml_string(title))
 }

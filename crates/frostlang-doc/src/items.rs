@@ -70,7 +70,7 @@ impl Items {
 
     /// Whether an entry at `path`, a member of the type `member_of` if any, names nothing.
     /// A member of a type not named like a namespace Map is never checked here:
-    /// such a type is a kind of value the module's functions deal in, such as an Opaque, checked through examples and links.
+    /// such a type is a kind of value the module's functions deal in, such as a closure bundle one returns, checked through examples and links.
     pub(crate) fn names_nothing(&self, path: &str, member_of: Option<&str>) -> bool {
         match member_of {
             Some(type_name) if !self.namespaces.contains(type_name) => false,

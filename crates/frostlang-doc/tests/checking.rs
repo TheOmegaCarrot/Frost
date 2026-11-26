@@ -36,7 +36,7 @@ The degrees in a turn.
 }
 
 #[test]
-fn the_members_of_a_type_outside_the_module_are_not_checked_for_coverage() {
+fn the_members_of_a_type_not_named_like_a_namespace_are_not_checked_for_coverage() {
     // `shape` is a kind of value, not an item of the module: its members name nothing in the module, and pass.
     let more = r"## `shape` {.type}
 
@@ -91,7 +91,73 @@ The pen's ink.
 }
 
 #[test]
-fn an_undocumented_member_of_a_type_in_the_module_fails() {
+fn a_type_does_not_document_a_function_or_opaque_of_its_name() {
+    // A type documents a kind of value, not the Function or Opaque sharing its name, which still needs an entry.
+    let docs = Docs::new(
+        "geometry",
+        ORIGIN,
+        r"# Geometry
+
+Shapes and their measures.
+
+## `double` {.type}
+
+What doubling gives.
+
+## `origin` {.type}
+
+A point.
+
+## `units.half`
+
+Half a number.
+
+## `pen` {.type}
+
+A pen.
+
+### `pen.ink`
+
+The pen's ink.
+",
+    );
+    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
+    let undocumented = |item: &str| {
+        (
+            at(None),
+            Problem::Undocumented {
+                item: item.to_string(),
+            },
+        )
+    };
+    assert_eq!(
+        problems(&failures),
+        [undocumented("double"), undocumented("origin")],
+        "a Function and an Opaque each need an entry, even beside a type of their name"
+    );
+}
+
+#[test]
+fn an_entry_and_a_type_may_share_a_name() {
+    // Beside the entries for the Function `double` and the Opaque `origin`.
+    let more = r"## `double` {.type}
+
+What doubling gives.
+
+## `origin` {.type}
+
+A point.
+";
+    let checked = check_extension(&geometry::docs(more), [geometry::extension(false)]);
+    assert_eq!(
+        checked,
+        Ok(()),
+        "the entries document the Function and the Opaque; the types document kinds of value"
+    );
+}
+
+#[test]
+fn an_undocumented_member_of_a_type_named_like_a_namespace_fails() {
     let docs = Docs::new(
         "geometry",
         ORIGIN,
@@ -150,7 +216,7 @@ A third of a number.
 }
 
 #[test]
-fn a_member_naming_nothing_in_a_type_in_the_module_fails() {
+fn a_member_naming_nothing_in_a_type_named_like_a_namespace_fails() {
     let docs = Docs::new(
         "geometry",
         ORIGIN,
@@ -797,45 +863,6 @@ The pen's ink.
         panic!("only the example in the list fails, so every entry is found: {problems:?}");
     };
     assert_eq!(*location, at(Some("double")));
-}
-
-#[test]
-fn an_opaque_documented_as_a_type_covers_it_without_checking_its_members() {
-    // A type named like an Opaque, rather than a namespace Map, is a kind of value: its members are not module keys.
-    let docs = Docs::new(
-        "geometry",
-        ORIGIN,
-        r"# Geometry
-
-Shapes and their measures.
-
-## `double`
-
-Twice a number.
-
-## `units.half`
-
-Half a number.
-
-## `origin` {.type}
-
-A point.
-
-### `origin.x`
-
-Its x coordinate.
-
-## `pen` {.type}
-
-A pen.
-
-### `pen.ink`
-
-The pen's ink.
-",
-    );
-    let checked = check_extension(&[docs], [geometry::extension(false)]);
-    assert_eq!(checked, Ok(()));
 }
 
 #[test]

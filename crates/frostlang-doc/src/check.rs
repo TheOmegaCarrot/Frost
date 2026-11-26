@@ -27,7 +27,8 @@ use crate::walk::FoundExample;
 /// - Every Function and Opaque of the module, in any configuration, has an entry.
 ///   A namespace Map or a constant may have one.
 /// - Every entry names something in the module, in some configuration.
-///   The members of a type that is not in the module are checked only by the checks below.
+///   A type's members are checked against the module only when the type is named like one of its namespace Maps,
+///   as a closure bundle the module holds; any other type's members only by the checks below.
 /// - Every tested example matches its expectation in some configuration,
 ///   run in a fresh VM importing from that configuration, with the module bound to the name of its own document.
 ///   It runs under a budget of calls, so that one that never ends fails.
@@ -205,7 +206,19 @@ fn coverage_failures(set: &DocSet, scope: &Document, items: &Items) -> Vec<Failu
         },
         problem,
     };
-    let documented: BTreeSet<&str> = set.names_in(scope).collect();
+    let documents: Vec<_> = set
+        .documents_of(scope)
+        .into_iter()
+        .map(|document| {
+            let contents = set.walk(&document);
+            (document, contents)
+        })
+        .collect();
+    // Only an entry documents an item; a type documents a kind of value, even one named like an item.
+    let documented: BTreeSet<&str> = documents
+        .iter()
+        .flat_map(|(_, contents)| contents.entries.iter().map(|entry| entry.path))
+        .collect();
     let mut failures: Vec<Failure> = items
         .undocumented(&documented)
         .map(|item| {
@@ -215,19 +228,18 @@ fn coverage_failures(set: &DocSet, scope: &Document, items: &Items) -> Vec<Failu
             failure(scope, None, problem)
         })
         .collect();
-    for document in set.documents_of(scope) {
-        if let Document::Namespace { namespace, .. } = &document
+    for (document, contents) in &documents {
+        if let Document::Namespace { namespace, .. } = document
             && !items.has_namespace(namespace)
         {
-            failures.push(failure(&document, None, Problem::UnknownNamespace));
+            failures.push(failure(document, None, Problem::UnknownNamespace));
         }
-        let contents = set.walk(&document);
         failures.extend(
             contents
                 .entries
                 .iter()
                 .filter(|entry| items.names_nothing(entry.path, entry.member_of))
-                .map(|entry| failure(&document, Some(entry.path), Problem::NamesNothing)),
+                .map(|entry| failure(document, Some(entry.path), Problem::NamesNothing)),
         );
     }
     failures

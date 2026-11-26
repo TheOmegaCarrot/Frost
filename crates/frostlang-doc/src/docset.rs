@@ -348,14 +348,6 @@ impl DocSet {
         }
     }
 
-    /// What a link may name relative to `scope`, the globals' document or a module's own.
-    pub(crate) fn names_in(&self, scope: &Document) -> impl Iterator<Item = &str> {
-        self.names
-            .get(scope)
-            .into_iter()
-            .flat_map(|names| names.keys().map(String::as_str))
-    }
-
     /// The entries, types, examples, and links of `document`, one of the set's, each with where it sits.
     pub(crate) fn walk(&self, document: &Document) -> Contents<'_> {
         let content = self
@@ -529,6 +521,7 @@ fn link_names(
             };
             (name.to_string(), target)
         });
+        // TODO: an entry and a type of one name collide here, and the type silently wins (FROST-6.17).
         entries.chain(types).collect::<Vec<_>>()
     };
     let globals = (
