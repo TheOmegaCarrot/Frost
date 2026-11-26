@@ -48,6 +48,8 @@ flate2 = "1.1"
 zstd = "0.14"
 # The tests compile Frost source.
 frostlang.workspace = true
+# To check the extension's FrostDoc; it compiles the Markdown into the tests.
+frostlang-doc.workspace = true
 # An HTTP/2 test server, over TLS, on a runtime of its own.
 h2 = "0.4"
 http = "1.3"

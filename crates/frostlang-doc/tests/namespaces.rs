@@ -136,9 +136,12 @@ fn links_name_what_any_of_a_module_s_documents_documents() {
 #[test]
 fn a_set_holds_each_namespace_document_with_its_module() {
     let set = DocSet::complete(&[split("", "")]).expect("the set assembles");
-    let modules: Vec<_> = set.modules().collect();
-    let [("ext.geometry", module)] = modules.as_slice() else {
-        panic!("one module, not {modules:?}");
+    let extensions: Vec<_> = set
+        .modules()
+        .filter(|(path, _)| path.starts_with("ext."))
+        .collect();
+    let [("ext.geometry", module)] = extensions.as_slice() else {
+        panic!("one extension, not {extensions:?}");
     };
     assert_eq!(module.own().title, "Geometry");
     let namespaces: Vec<(&str, &str)> = module

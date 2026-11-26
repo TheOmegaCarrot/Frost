@@ -43,6 +43,7 @@ pub fn os() -> StdlibModule {
         .value("platform", platform())
         .value("arch", Value::from(std::env::consts::ARCH))
         .build()
+        .with_docs([crate::frost_docs!("os", file = "os.md")])
 }
 
 /// The operating system's name,

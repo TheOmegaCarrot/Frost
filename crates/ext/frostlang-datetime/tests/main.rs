@@ -8,6 +8,7 @@ mod common;
 
 mod calendar;
 mod components;
+mod docs;
 mod dst;
 mod durations;
 mod extension;

@@ -62,6 +62,13 @@ pub fn extension() -> Extension {
                 .function(ulids::timestamp_frost())
         })
         .build()
+        .with_docs(docs())
+}
+
+/// The script-author documentation of `ext.uuid`, which [`extension`] attaches;
+/// see [`frostlang::docs`].
+pub fn docs() -> Vec<frostlang::Docs> {
+    vec![frostlang::frost_docs!("uuid", file = "../docs/uuid.md")]
 }
 
 /// The ID that `id` holds: text read with `parse`, or exactly 16 Bytes read with

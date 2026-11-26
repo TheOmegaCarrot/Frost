@@ -3,6 +3,7 @@
 // Shared harness.
 mod common;
 
+mod docs;
 mod extension;
 mod ulids;
 mod uuids;

@@ -5,6 +5,7 @@ mod common;
 
 mod clap_rules;
 mod commands;
+mod docs;
 mod extension;
 mod generated_specs;
 mod hidden_and_epilog;

@@ -270,8 +270,12 @@ fn a_set_lists_its_documents_in_reading_order_with_their_content() {
 #[test]
 fn a_set_from_documentation_mounts_extensions_under_ext() {
     let set = DocSet::complete(&[geometry::docs("")]).expect("the set assembles");
-    let paths: Vec<&str> = set.modules().map(|(path, _)| path).collect();
-    assert_eq!(paths, ["ext.geometry"]);
+    let extensions: Vec<&str> = set
+        .modules()
+        .map(|(path, _)| path)
+        .filter(|path| !path.starts_with("std."))
+        .collect();
+    assert_eq!(extensions, ["ext.geometry"]);
 }
 
 #[test]
@@ -290,6 +294,26 @@ fn a_set_with_unreadable_documentation_fails() {
         Document::Module {
             path: "ext.broken".to_string()
         }
+    );
+}
+
+#[test]
+fn a_set_from_an_importer_leaves_out_its_undocumented_modules() {
+    let bare = HostComponent::builder("bare")
+        .value("answer", Value::Int(42))
+        .build();
+    let importer = ImporterBuilder::new()
+        .with_extension(geometry::extension(false).with_docs(geometry::docs("")))
+        .expect("an empty importer accepts any extension")
+        .with_component(bare)
+        .expect("the component's name is free")
+        .build();
+    let set = DocSet::from_importer(&importer).expect("the set assembles");
+    let modules: Vec<&str> = set.modules().map(|(path, _)| path).collect();
+    assert_eq!(
+        modules,
+        ["ext.geometry"],
+        "only the documented module is in the set"
     );
 }
 
@@ -506,35 +530,33 @@ Not here. See [`extra`] and [`ext.missing`].
 // -- The core --
 
 #[test]
-fn the_core_documentation_fails_only_for_its_undocumented_globals() {
-    // TODO: once every global has an entry (FROST-6.5), the core's documentation passes.
-    let failures = failures(check_core());
+fn the_core_documentation_passes_its_check() {
+    if let Err(error) = check_core() {
+        panic!("{error}");
+    }
+}
+
+#[test]
+fn every_standard_library_module_is_documented() {
     let stdlib = Stdlib::complete(StdlibConfig::default());
-    assert!(
-        stdlib
-            .modules()
-            .iter()
-            .all(|module| module.docs().is_empty()),
-        "no standard library module is documented yet"
-    );
-    assert!(
-        failures
-            .iter()
-            .all(|failure| failure.location.document == Document::Globals
-                && matches!(failure.problem, Problem::Undocumented { .. })),
-        "only the globals' coverage fails: {failures:?}"
-    );
-    let undocumented: Vec<String> = failures
-        .iter()
-        .filter_map(|failure| match &failure.problem {
-            Problem::Undocumented { item } => Some(item.clone()),
-            _ => None,
-        })
-        .collect();
-    assert!(
-        ["map", "print", "import"]
-            .iter()
-            .all(|global| undocumented.iter().any(|item| item == global)),
-        "the globals are checked against every global: {undocumented:?}"
+    for module in stdlib.modules() {
+        assert_eq!(
+            module.docs().first().map(Docs::name),
+            Some(module.name()),
+            "std.{} carries its own document first",
+            module.name()
+        );
+    }
+}
+
+#[test]
+fn a_complete_set_holds_every_standard_library_module() {
+    // Its links are not checked here: the standard library's may lead into extensions, which the first-party book's check covers.
+    let set = DocSet::complete(&[])
+        .expect("the core's and the standard library's documentation assemble");
+    assert_eq!(
+        set.modules().count(),
+        Stdlib::complete(StdlibConfig::default()).modules().len(),
+        "every standard library module is in the set"
     );
 }

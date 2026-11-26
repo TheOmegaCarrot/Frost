@@ -573,13 +573,18 @@ fn with_compass(compass_docs: &'static str) -> Arc<Importer> {
 
 #[test]
 fn links_into_modules_the_check_lacks_are_left_for_the_whole() {
-    // An extension not in the configuration, and a standard library module without documentation in it:
+    // An extension and a standard library module, neither in the configuration:
     // a check of the whole documentation resolves these.
     let more = r"## Links
 
-To [`ext.absent.thing`] and [`std.math.thing`].
+To [`ext.absent.thing`] and [`std.fs.thing`].
 ";
-    let checked = check_extension(&geometry::docs(more), [geometry::extension(false)]);
+    let without_fs = ImporterBuilder::new()
+        .with_stdlib(Stdlib::contained(StdlibConfig::default()))
+        .with_extension(geometry::extension(false))
+        .expect("an empty importer accepts any extension")
+        .build();
+    let checked = check(&geometry::docs(more), "ext.geometry", &[without_fs]);
     assert_eq!(checked, Ok(()));
 }
 

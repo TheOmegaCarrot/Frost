@@ -120,6 +120,17 @@ enum Command {
     },
     /// Show the syntax tree a script parses to
     Ast { script: String },
+    /// Write the documentation of the language and of what scripts may import, as a book
+    ///
+    /// The book is the source mdbook builds: build it with
+    /// `mdbook build DIRECTORY`. A module without documentation is left out.
+    /// The book's files replace any of the same names in DIRECTORY.
+    #[cfg(feature = "docs")]
+    Docs {
+        /// Write the book's source into this directory
+        #[arg(short, long, value_name = "DIRECTORY")]
+        output: PathBuf,
+    },
 }
 
 /// The names a host supplies in a script's enclosing scope.
@@ -217,6 +228,10 @@ pub(crate) enum Action {
         scope: Vec<String>,
     },
     Ast(Script),
+    #[cfg(feature = "docs")]
+    Docs {
+        output: PathBuf,
+    },
     /// No arguments at all: a session at a terminal, or else the script on
     /// standard input.
     Nothing,
@@ -251,6 +266,8 @@ impl Cli {
                     scope: scope.names,
                 },
                 Command::Ast { script } => Action::Ast(script.into()),
+                #[cfg(feature = "docs")]
+                Command::Docs { output } => Action::Docs { output },
             }),
             (None, Some(code)) => Ok(Action::Eval {
                 code,

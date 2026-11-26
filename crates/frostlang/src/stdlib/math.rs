@@ -58,6 +58,7 @@ pub fn math() -> StdlibModule {
         .function(special_float_frost())
         .value("nums", nums())
         .build()
+        .with_docs([crate::frost_docs!("math", file = "math.md")])
 }
 
 /// `result`, which `function` computed from `args`, as a Float, if it is finite.

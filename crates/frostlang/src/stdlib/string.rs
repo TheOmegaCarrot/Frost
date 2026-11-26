@@ -56,6 +56,7 @@ pub fn string() -> StdlibModule {
         .function(reader_frost())
         .function(writer_frost())
         .build()
+        .with_docs([crate::frost_docs!("string", file = "string.md")])
 }
 
 /// `reader(content)`: a reader over a String or Bytes.

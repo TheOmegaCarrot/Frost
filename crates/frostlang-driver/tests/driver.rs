@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex};
 use frostlang::compile::{
     CompilerOptions, Optimization, OptimizationOptions, ParseLimits, compile_in_scope,
 };
-use frostlang::{Extension, ImporterBuilder, Value, VmRuntimeConfiguration, image};
+use frostlang::stdlib::StdlibConfig;
+use frostlang::{Docs, Extension, ImporterBuilder, Stdlib, Value, VmRuntimeConfiguration, image};
 use frostlang_driver::{Driver, Exit, ReplSettings};
 use frostlang_repl::{
     Frontend, InvalidName, MetacommandSpec, ReplError, ScriptedFrontend, Transcript,
@@ -166,7 +167,7 @@ fn a_runtime_error_fails_the_script_with_its_message_and_backtrace() {
         print("after")
     "#;
     let ran = run(&["-e", source]);
-    assert_eq!(ran.exit, Exit::ScriptFailed);
+    assert_eq!(ran.exit, Exit::Failed);
     assert_eq!(ran.printed(), ["before"], "output before the error stands");
     assert!(
         ran.stderr.starts_with("Error: Division by zero"),
@@ -189,7 +190,7 @@ fn a_compile_error_fails_the_script_with_its_diagnostics() {
         vec!["--color", "never", "-e", unbound],
     ] {
         let ran = run(&args);
-        assert_eq!(ran.exit, Exit::ScriptFailed, "{args:?}");
+        assert_eq!(ran.exit, Exit::Failed, "{args:?}");
         assert!(ran.printed().is_empty(), "nothing runs: {ran:?}");
         assert!(!ran.stderr.is_empty(), "{args:?}");
     }
@@ -232,7 +233,7 @@ fn diagnostics_draw_in_unicode_unless_ascii_is_asked_colored_or_not() {
                 args.insert(0, "--ascii");
             }
             let ran = run(&args);
-            assert_eq!(ran.exit, Exit::ScriptFailed, "{args:?}: {ran:?}");
+            assert_eq!(ran.exit, Exit::Failed, "{args:?}: {ran:?}");
             assert!(ran.stderr.contains("nope"), "{args:?}: {}", ran.stderr);
             assert_eq!(
                 ran.stderr.contains(escape),
@@ -255,7 +256,7 @@ fn ascii_draws_a_parse_error_from_ast_in_ascii() {
     let path = script("ast-ascii-broken.frst", "def");
     for color in ["always", "never"] {
         let ran = run(&["--ascii", "--color", color, "ast", &path]);
-        assert_eq!(ran.exit, Exit::ScriptFailed, "{color}: {ran:?}");
+        assert_eq!(ran.exit, Exit::Failed, "{color}: {ran:?}");
         assert!(!ran.stderr.is_empty(), "{color}: {ran:?}");
         assert!(
             ran.stderr.is_ascii(),
@@ -310,7 +311,7 @@ fn check_compiles_without_running() {
 fn check_reports_diagnostics() {
     let path = script("check-broken.frst", "nope");
     let ran = run(&["check", "--color", "never", &path]);
-    assert_eq!(ran.exit, Exit::ScriptFailed);
+    assert_eq!(ran.exit, Exit::Failed);
     assert!(
         ran.stderr.contains("`nope` is not defined"),
         "{}",
@@ -365,7 +366,7 @@ fn an_image_runs_as_compiled_whatever_the_optimizations_asked_for() {
     let folded = image("image-folded", FOLDABLE, &["-O", "all"]);
     assert_eq!(
         run_under_small_budget(&["run", "-O", "all", &unfolded]),
-        Exit::ScriptFailed
+        Exit::Failed
     );
     assert_eq!(
         run_under_small_budget(&["run", "-O", "none", &folded]),
@@ -377,7 +378,7 @@ fn an_image_runs_as_compiled_whatever_the_optimizations_asked_for() {
 fn a_runtime_error_in_an_image_fails_it() {
     let image = image("image-raises", "1 / 0", &[]);
     let ran = run(&[&image]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(ran.stderr.contains("Division by zero"), "{}", ran.stderr);
 }
 
@@ -386,7 +387,7 @@ fn compile_reports_diagnostics_and_writes_nothing() {
     let script = script("image-broken.frst", "nope");
     let output = scratch_path("image-broken");
     let ran = run(&["compile", "--color", "never", &script, "-o", &output]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(
         ran.stderr.contains("`nope` is not defined"),
         "{}",
@@ -1250,7 +1251,7 @@ fn captures(listing: &str) -> Vec<&str> {
 fn list_without_scope_cannot_compile_a_script_with_free_names() {
     let path = script("list-free.frst", CLOSES_OVER);
     let ran = run(&["list", &path]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(ran.stderr.contains("`outer` is not defined"), "{ran:?}");
     assert_eq!(ran.stdout, "", "nothing is listed");
 }
@@ -1292,7 +1293,7 @@ fn list_with_scope_still_has_args_in_scope_unless_no_args() {
     let ran = run(&["list", "--no-args", "--scope", "outer", &path]);
     assert_eq!(
         ran.exit,
-        Exit::ScriptFailed,
+        Exit::Failed,
         "`--no-args` leaves `args` free despite `--scope`: {ran:?}"
     );
     assert!(ran.stderr.contains("`args` is not defined"), "{ran:?}");
@@ -1349,13 +1350,13 @@ fn a_scope_name_source_cannot_refer_to_is_refused() {
 fn check_with_scope_accepts_a_script_using_the_names() {
     let path = script("check-scope.frst", CLOSES_OVER);
     let ran = run(&["check", &path]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "without `--scope`: {ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "without `--scope`: {ran:?}");
     assert!(ran.stderr.contains("`outer` is not defined"), "{ran:?}");
     let ran = run(&["check", "--scope", "outer,inner", &path]);
     assert_eq!(ran.exit, Exit::Success, "{ran:?}");
     assert_eq!(ran.stderr, "", "nothing to report");
     let ran = run(&["check", "--scope", "outer", &path]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(
         ran.stderr.contains("`inner` is not defined"),
         "a name `--scope` leaves out is still unbound: {ran:?}"
@@ -1473,7 +1474,7 @@ fn list_colors_on_request() {
 fn list_reports_a_script_that_does_not_compile() {
     let path = script("list-broken.frst", "nope");
     let ran = run(&["list", "--color", "never", &path]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(
         ran.stderr.contains("`nope` is not defined"),
         "{}",
@@ -1509,7 +1510,7 @@ fn folds(args: &[&str]) -> bool {
     );
     match ran.exit {
         Exit::Success => true,
-        Exit::ScriptFailed => false,
+        Exit::Failed => false,
         Exit::UsageError | Exit::Fatal(_) => panic!("{args:?}: {ran:?}"),
     }
 }
@@ -1547,7 +1548,7 @@ fn optimizations_apply_to_a_subcommand_and_before_it() {
             |configuration| configuration.fuel = NonZeroU64::new(5),
             &args,
         );
-        assert_eq!(ran.exit, Exit::ScriptFailed, "{args:?}: {ran:?}");
+        assert_eq!(ran.exit, Exit::Failed, "{args:?}: {ran:?}");
     }
 }
 
@@ -1575,7 +1576,7 @@ fn the_drivers_default_optimizations_apply_without_a_preset() {
         |configuration| configuration.fuel = NonZeroU64::new(5),
         &["-e", FOLDABLE],
     );
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
 }
 
 #[test]
@@ -1590,7 +1591,7 @@ fn the_drivers_parse_limits_apply_to_scripts_trees_and_sessions() {
         let ran = run_fed(driver(), |_| {}, within, &args);
         assert_eq!(ran.exit, Exit::Success, "{args:?}: {ran:?}");
         let ran = run_fed(driver(), |_| {}, past, &args);
-        assert_eq!(ran.exit, Exit::ScriptFailed, "{args:?}: {ran:?}");
+        assert_eq!(ran.exit, Exit::Failed, "{args:?}: {ran:?}");
         assert!(ran.stderr.contains(MESSAGE), "{args:?}: {}", ran.stderr);
     }
 
@@ -1706,7 +1707,7 @@ fn usage_names_the_driver() {
 fn global_options_may_come_before_a_subcommand() {
     let path = script("before-subcommand.frst", "nope");
     let ran = run(&["--color", "never", "check", &path]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(
         ran.stderr.contains("`nope` is not defined"),
         "{}",
@@ -1748,7 +1749,7 @@ fn a_bad_command_line_is_a_usage_error() {
 #[test]
 fn exit_statuses_are_conventional() {
     assert_eq!(Exit::Success.code(), 0);
-    assert_eq!(Exit::ScriptFailed.code(), 1);
+    assert_eq!(Exit::Failed.code(), 1);
     assert_eq!(Exit::UsageError.code(), 2);
     // A fatal's status follows its value, as `frost`'s tests check in full.
     assert_eq!(Exit::Fatal(Value::from("x")).code(), 1);
@@ -1813,7 +1814,7 @@ fn a_fatal_image_ends_with_its_value() {
 #[test]
 fn an_uncaught_error_is_a_script_failure_not_a_fatal() {
     let ran = run(&["-e", "error('plain')"]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(
         ran.stderr.contains("plain"),
         "reported with its trace: {ran:?}"
@@ -1924,7 +1925,7 @@ fn an_image_gets_its_path_then_its_arguments_as_args() {
 #[test]
 fn no_args_leaves_the_name_unbound() {
     let ran = run(&["--no-args", "--color", "never", "-e", "print(args)"]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(
         ran.stderr.contains("`args` is not defined"),
         "{}",
@@ -1969,7 +1970,7 @@ fn a_script_of_dash_is_read_from_standard_input() {
 #[test]
 fn every_subcommand_reads_a_script_of_dash_from_standard_input() {
     let ran = run_with_stdin("nope", &["check", "--color", "never", "-"]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(
         ran.stderr.contains("<stdin>"),
         "named `<stdin>`: {}",
@@ -2118,7 +2119,7 @@ fn ast_does_not_compile_the_script() {
 fn ast_reports_a_script_that_does_not_parse() {
     let path = script("ast-broken.frst", "def");
     let ran = run(&["ast", "--color", "never", &path]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(ran.stderr.contains("ast-broken.frst"), "{}", ran.stderr);
     assert_eq!(ran.stdout, "");
 }
@@ -2168,7 +2169,7 @@ fn scripts_import_from_the_drivers_importer() {
     assert_eq!(ran.printed(), ["42"]);
     // The default driver can import nothing.
     let ran = run(&["-e", "import('ext.answer')"]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
 }
 
 /// A driver whose importer, chosen per command line, offers `ext.answer` and
@@ -2424,7 +2425,7 @@ fn a_lint_and_a_compile_error_report_only_the_error() {
         vec!["list", "--color", "never", path.as_str()],
     ] {
         let ran = run(&args);
-        assert_eq!(ran.exit, Exit::ScriptFailed, "{args:?}: {ran:?}");
+        assert_eq!(ran.exit, Exit::Failed, "{args:?}: {ran:?}");
         assert!(
             ran.stderr.contains("`nope` is not defined"),
             "{args:?}: {}",
@@ -2434,11 +2435,11 @@ fn a_lint_and_a_compile_error_report_only_the_error() {
         assert!(ran.printed().is_empty(), "{args:?}: {ran:?}");
     }
     let ran = run(&["--color", "never", "-e", LINTED_AND_BROKEN]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(!ran.stderr.contains(LINT), "-e: {}", ran.stderr);
     let output = scratch_path("lint-broken-image");
     let ran = run(&["compile", "--color", "never", &path, "-o", &output]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(!ran.stderr.contains(LINT), "compile: {}", ran.stderr);
 }
 
@@ -2446,7 +2447,7 @@ fn a_lint_and_a_compile_error_report_only_the_error() {
 fn lints_come_before_a_runtime_error_on_stderr() {
     let path = script("lint-raises.frst", LINTED_THEN_RAISES);
     let ran = run(&["--color", "never", &path]);
-    assert_eq!(ran.exit, Exit::ScriptFailed, "{ran:?}");
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert_eq!(ran.printed(), ["a", "before"], "{ran:?}");
     assert_linted(&ran, "lint-raises.frst", 1, "runtime error");
     let lint = ran.stderr.find(LINT).unwrap();
@@ -2502,4 +2503,123 @@ fn a_repl_session_shows_no_lint() {
     );
     assert_eq!(session.ran.stderr, "", "no lint: {session:?}");
     assert_eq!(session.ran.stdout, "", "{session:?}");
+}
+
+// --- Documentation ---
+
+/// A driver whose importer holds the contained standard library, `ext.greet`, documented by `greet_docs`,
+/// and `ext.bare`, undocumented.
+fn documented_driver(greet_docs: &str) -> Driver {
+    let greet = Extension::builder("greet")
+        .value("greeting", Value::from("hello"))
+        .build()
+        .with_docs([Docs::new("greet", "the greet docs", greet_docs.to_string())]);
+    let bare = Extension::builder("bare")
+        .value("answer", Value::Int(42))
+        .build();
+    let importer = ImporterBuilder::new()
+        .with_stdlib(Stdlib::contained(StdlibConfig::default()))
+        .with_extension(greet)
+        .expect("an empty importer accepts any extension")
+        .with_extension(bare)
+        .expect("each extension has its own name")
+        .build();
+    Driver::new().with_name("greeter").with_importer(importer)
+}
+
+/// A directory named `name` in the tests' scratch directory, not yet existing.
+fn scratch_directory(name: &str) -> String {
+    let path = scratch_path(name);
+    let _ = fs::remove_dir_all(&path);
+    path
+}
+
+const GREET_DOCS: &str = r"# Greet
+
+Greetings, with [`greeting`].
+
+## `greeting`
+
+A greeting.
+";
+
+#[test]
+fn docs_writes_the_book_of_the_importer() {
+    let output = scratch_directory("docs-book");
+    let ran = run_configured(
+        documented_driver(GREET_DOCS),
+        |_| {},
+        &["docs", "-o", &output],
+    );
+    assert_eq!(ran.exit, Exit::Success, "{ran:?}");
+    assert_eq!(ran.stderr, "", "{ran:?}");
+    assert_eq!(ran.stdout, "", "{ran:?}");
+    let output = Path::new(&output);
+    let summary =
+        fs::read_to_string(output.join("src/SUMMARY.md")).expect("the book has a summary");
+    for page in ["ext/greet.md", "std/math.md", "globals.md"] {
+        assert!(
+            summary.contains(page),
+            "the summary lists {page}: {summary}"
+        );
+        assert!(output.join("src").join(page).is_file(), "{page} is written");
+    }
+    assert!(
+        !summary.contains("std/fs.md"),
+        "a module the importer lacks is left out: {summary}"
+    );
+    assert!(
+        !summary.contains("ext/bare.md"),
+        "a module without documentation is left out: {summary}"
+    );
+    let configuration =
+        fs::read_to_string(output.join("book.toml")).expect("the book has a configuration");
+    assert!(
+        configuration.contains("greeter"),
+        "the book is titled for the driver: {configuration}"
+    );
+}
+
+#[test]
+fn docs_failing_their_check_fail_and_write_nothing() {
+    let output = scratch_directory("docs-broken");
+    let broken = r"# Greet
+
+Greetings, with [`farewell`].
+";
+    let ran = run_configured(documented_driver(broken), |_| {}, &["docs", "-o", &output]);
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
+    assert!(
+        ran.stderr.starts_with("error: ") && ran.stderr.contains("farewell"),
+        "the failure names the broken link: {ran:?}"
+    );
+    assert!(!Path::new(&output).exists(), "nothing is written");
+}
+
+#[test]
+fn docs_needs_an_output() {
+    let ran = run_configured(documented_driver(GREET_DOCS), |_| {}, &["docs"]);
+    assert_eq!(ran.exit, Exit::UsageError, "{ran:?}");
+    assert!(ran.stderr.contains("--output"), "{ran:?}");
+}
+
+#[test]
+fn docs_into_an_unwritable_directory_is_a_usage_error() {
+    // A directory cannot be made beneath a file.
+    let file = script("docs-in-the-way", "");
+    let output = format!("{file}/book");
+    let ran = run_configured(
+        documented_driver(GREET_DOCS),
+        |_| {},
+        &["docs", "-o", &output],
+    );
+    assert_eq!(ran.exit, Exit::UsageError, "{ran:?}");
+    assert!(ran.stderr.starts_with("error: cannot write "), "{ran:?}");
+}
+
+#[test]
+fn help_lists_docs() {
+    let ran = run(&["--help"]);
+    assert_eq!(ran.exit, Exit::Success, "{ran:?}");
+    assert!(ran.stdout.contains("docs"), "{}", ran.stdout);
 }

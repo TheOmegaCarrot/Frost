@@ -15,6 +15,8 @@ uuid = { version = "1.28", features = ["v4", "v7"] }
 [dev-dependencies]
 # The tests compile Frost source.
 frostlang.workspace = true
+# To check the extension's FrostDoc; it compiles the Markdown into the tests.
+frostlang-doc.workspace = true
 
 # One binary for every integration test, rather than one per file, to save the
 # build time and disk of linking each separately. Each file in `tests/` is a

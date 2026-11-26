@@ -7,6 +7,7 @@ mod authorizer;
 mod bindings;
 mod cancellation;
 mod close;
+mod docs;
 mod exec;
 mod extension;
 mod factory;

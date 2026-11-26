@@ -21,6 +21,8 @@ rusqlite = { workspace = true, features = ["hooks"] }
 [dev-dependencies]
 # The tests compile Frost source.
 frostlang.workspace = true
+# To check the extension's FrostDoc; it compiles the Markdown into the tests.
+frostlang-doc.workspace = true
 # The tests always link the bundled SQLite, so they need no SQLite installed.
 # `linkage/` exercises the other modes.
 frostlang-sqlite = { path = ".", features = ["bundled"] }

@@ -40,6 +40,7 @@ pub fn time() -> StdlibModule {
         .value("as_days", unit_inverse("std.time.as_days", DAY))
         .value("as_weeks", unit_inverse("std.time.as_weeks", WEEK))
         .build()
+        .with_docs([crate::frost_docs!("time", file = "time.md")])
 }
 
 /// The function taking a count of a unit `unit` microseconds long to Int

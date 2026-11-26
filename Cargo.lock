@@ -1131,6 +1131,7 @@ dependencies = [
  "clap",
  "fastrand",
  "frostlang",
+ "frostlang-doc",
  "serde",
 ]
 
@@ -1165,6 +1166,7 @@ dependencies = [
  "frostlang",
  "frostlang-argparse",
  "frostlang-datetime",
+ "frostlang-doc",
  "frostlang-driver",
  "frostlang-formats",
  "frostlang-fs-resolver",
@@ -1193,6 +1195,7 @@ name = "frostlang-datetime"
 version = "0.0.1"
 dependencies = [
  "frostlang",
+ "frostlang-doc",
  "jiff",
  "serde",
 ]
@@ -1219,6 +1222,7 @@ version = "0.0.1"
 dependencies = [
  "clap",
  "frostlang",
+ "frostlang-doc",
  "frostlang-driver",
  "frostlang-parse",
  "frostlang-repl",
@@ -1229,6 +1233,7 @@ name = "frostlang-formats"
 version = "0.0.1"
 dependencies = [
  "frostlang",
+ "frostlang-doc",
  "frostlang-formats",
  "minicbor-serde",
  "rmp-serde",
@@ -1265,6 +1270,7 @@ dependencies = [
  "brotli",
  "flate2",
  "frostlang",
+ "frostlang-doc",
  "frostlang-tokio",
  "futures-util",
  "h2",
@@ -1327,6 +1333,7 @@ version = "0.0.1"
 dependencies = [
  "enumset",
  "frostlang",
+ "frostlang-doc",
  "frostlang-sqlite",
  "parking_lot",
  "rusqlite",
@@ -1356,6 +1363,7 @@ name = "frostlang-uuid"
 version = "0.0.1"
 dependencies = [
  "frostlang",
+ "frostlang-doc",
  "ulid",
  "uuid",
 ]

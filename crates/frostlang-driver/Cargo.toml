@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 
 [features]
+default = ["docs"]
+# The `docs` subcommand, writing the documentation of what scripts may import
+# as a book. It compiles that documentation into the build (`frostlang/docs`).
+docs = ["dep:frostlang-doc"]
 # Draw compile errors as source snippets with their labels, in color at a
 # terminal, rather than narrating them as plain text.
 graphical-diagnostics = [
@@ -15,6 +19,7 @@ graphical-diagnostics = [
 [dependencies]
 clap = { version = "4.6", features = ["derive", "string"] }
 frostlang = { workspace = true, features = ["image"] }
+frostlang-doc = { workspace = true, optional = true }
 frostlang-parse.workspace = true
 frostlang-repl.workspace = true
 

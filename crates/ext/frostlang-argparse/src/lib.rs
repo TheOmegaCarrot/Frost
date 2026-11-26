@@ -218,6 +218,16 @@ pub fn extension() -> Extension {
     Extension::builder("argparse")
         .function(parse_frost())
         .build()
+        .with_docs(docs())
+}
+
+/// The script-author documentation of `ext.argparse`, which [`extension`] attaches;
+/// see [`frostlang::docs`].
+pub fn docs() -> Vec<frostlang::Docs> {
+    vec![frostlang::frost_docs!(
+        "argparse",
+        file = "../docs/argparse.md"
+    )]
 }
 
 /// `parse(args, spec)`: how the command line `args` parses as `spec` says.

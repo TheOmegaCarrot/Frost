@@ -41,6 +41,8 @@ fn main() -> Exit {
 /// first-party extension, and Frost files under the directory of `script`, if
 /// there is one, the working directory, and each directory in
 /// `FROST_MODULE_PATH`, searched in that order.
+// The closures chaining `ImporterBuilder::with_extension` return its rejection, large by design (see there).
+#[allow(clippy::result_large_err)]
 fn importer(script: Option<&Path>) -> Arc<Importer> {
     let script_dir = script.map(|script| match script.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),

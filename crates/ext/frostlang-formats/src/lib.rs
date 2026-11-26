@@ -99,6 +99,21 @@ pub fn extension(formats: Formats) -> Extension {
             extension.module("u64", uint64::module)
         })
         .build()
+        .with_docs(docs())
+}
+
+/// The script-author documentation of `ext.formats`, which [`extension`] attaches;
+/// see [`frostlang::docs`]. It documents every format, compiled in or not.
+pub fn docs() -> Vec<frostlang::Docs> {
+    vec![
+        frostlang::frost_docs!("formats", file = "../docs/formats.md"),
+        frostlang::frost_docs!("formats.cbor", file = "../docs/formats.cbor.md"),
+        frostlang::frost_docs!("formats.json", file = "../docs/formats.json.md"),
+        frostlang::frost_docs!("formats.msgpack", file = "../docs/formats.msgpack.md"),
+        frostlang::frost_docs!("formats.toml", file = "../docs/formats.toml.md"),
+        frostlang::frost_docs!("formats.u64", file = "../docs/formats.u64.md"),
+        frostlang::frost_docs!("formats.yaml", file = "../docs/formats.yaml.md"),
+    ]
 }
 
 /// A data format the extension can provide, as a module of `ext.formats`;

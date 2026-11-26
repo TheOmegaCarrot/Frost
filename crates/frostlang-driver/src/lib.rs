@@ -24,6 +24,10 @@
 //!
 //! # Features
 //!
+//! - `docs` (on by default): the `docs` subcommand, which writes the
+//!   documentation of the language and of each module the [`Importer`]
+//!   provides as a book. It compiles that documentation into the build; see
+//!   [`frostlang::docs`].
 //! - `graphical-diagnostics` (off by default): draw compile errors as source
 //!   snippets with their labels, in color at a terminal, rather than narrating
 //!   them as plain text. A command-line interface for people almost certainly
@@ -106,7 +110,8 @@ impl Driver {
         self
     }
 
-    /// Set the name shown in help and usage messages.
+    /// Set the name shown in help and usage messages, and the title of the
+    /// book the `docs` subcommand writes.
     pub fn with_name(mut self, name: impl Into<String>) -> Self {
         self.name = name.into();
         self
@@ -310,6 +315,8 @@ impl Driver {
             Action::Repl { basic, no_config } => session.run_repl(&self.repl, basic, !no_config),
             Action::List { script, scope } => session.list_file(&script, &scope, &mut stdout),
             Action::Ast(script) => session.show_ast(&script, &mut stdout),
+            #[cfg(feature = "docs")]
+            Action::Docs { output } => session.write_docs(&self.name, &output),
             Action::Nothing if terminals.stdin => session.run_repl(&self.repl, false, true),
             Action::Nothing => session.run_file(&Script::Stdin, Vec::new()),
         }
@@ -342,8 +349,10 @@ impl<W: Write> Write for Shared<W> {
 pub enum Exit {
     /// Everything asked for was done. Exit status 0.
     Success,
-    /// The script did not compile, or raised an error. Exit status 1.
-    ScriptFailed,
+    /// What was asked for failed: the script did not compile, or raised an
+    /// error; or the documentation the `docs` subcommand writes failed its
+    /// check. Exit status 1.
+    Failed,
     /// The command line was invalid; a file or standard input could not be
     /// read, a file could not be written or loaded as an image; or an
     /// interactive session's frontend failed. Exit status 2.
@@ -360,7 +369,7 @@ impl Exit {
     pub fn code(&self) -> u8 {
         match self {
             Exit::Success => 0,
-            Exit::ScriptFailed => 1,
+            Exit::Failed => 1,
             Exit::UsageError => 2,
             Exit::Fatal(value) => fatal::code(value).get(),
         }
@@ -480,6 +489,24 @@ impl Session<'_> {
             Err(exit) => return exit,
         };
         match fs::write(output, image::encode(&program)) {
+            Ok(()) => Exit::Success,
+            Err(error) => self.usage_error(&format!("cannot write {}: {error}", output.display())),
+        }
+    }
+
+    /// Writes the documentation of the importer, as a book titled `title`, into `output`.
+    #[cfg(feature = "docs")]
+    fn write_docs(mut self, title: &str, output: &Path) -> Exit {
+        let book = frostlang_doc::DocSet::from_importer(self.importer)
+            .and_then(|set| frostlang_doc::mdbook::render(&set, title));
+        let book = match book {
+            Ok(book) => book,
+            Err(error) => {
+                write_out(self.stderr, &format!("error: {error}\n"));
+                return Exit::Failed;
+            }
+        };
+        match book.write_to(output) {
             Ok(()) => Exit::Success,
             Err(error) => self.usage_error(&format!("cannot write {}: {error}", output.display())),
         }
@@ -717,7 +744,7 @@ impl Session<'_> {
     fn report_diagnostics(&mut self, errors: &Diagnostics) -> Exit {
         let rendered = self.render_diagnostics(errors);
         write_out(self.stderr, &rendered);
-        Exit::ScriptFailed
+        Exit::Failed
     }
 
     /// `diagnostics` as they are written to standard error.
@@ -735,7 +762,7 @@ impl Session<'_> {
 
     fn report_error(&mut self, error: &FrostError) -> Exit {
         write_out(self.stderr, &format!("Error: {}\n", error.with_backtrace()));
-        Exit::ScriptFailed
+        Exit::Failed
     }
 }
 

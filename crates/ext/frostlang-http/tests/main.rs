@@ -5,6 +5,7 @@ mod common;
 
 mod cancellation;
 mod compression;
+mod docs;
 mod extension;
 mod failures;
 mod fields;

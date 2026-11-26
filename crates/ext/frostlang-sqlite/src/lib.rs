@@ -116,4 +116,11 @@ pub fn extension() -> Extension {
         .function(open::open_memory_frost())
         .value("version", Value::from(rusqlite::version()))
         .build()
+        .with_docs(docs())
+}
+
+/// The script-author documentation of `ext.sqlite`, which [`extension`] attaches;
+/// see [`frostlang::docs`].
+pub fn docs() -> Vec<frostlang::Docs> {
+    vec![frostlang::frost_docs!("sqlite", file = "../docs/sqlite.md")]
 }

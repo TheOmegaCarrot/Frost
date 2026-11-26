@@ -1,5 +1,6 @@
 //! The integration tests, built as one binary: each file here is a module.
 
+mod docs;
 mod extensions;
 mod fatal;
 // Where its module doc says.

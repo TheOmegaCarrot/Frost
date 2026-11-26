@@ -18,6 +18,8 @@ name = "integration"
 path = "tests/main.rs"
 
 [dev-dependencies]
+# To check every link across the first-party documentation.
+frostlang-doc.workspace = true
 # A certificate authority and server certificate, for an HTTPS test server.
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
 # The HTTPS test server, with the crypto provider `ext.http` uses.

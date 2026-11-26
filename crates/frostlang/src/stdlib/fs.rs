@@ -100,6 +100,7 @@ pub fn fs() -> StdlibModule {
             path_part("std.fs.parent", |path| path.parent().map(Path::as_os_str)),
         )
         .build()
+        .with_docs([crate::frost_docs!("fs", file = "fs.md")])
 }
 
 /// The path in a String argument.

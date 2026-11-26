@@ -223,9 +223,16 @@ impl StdlibModule {
         &self.0.content
     }
 
-    /// The module's documentation for script authors, empty if it has none
-    /// (see [`Extension::with_docs`]).
-    // TODO: nothing attaches documentation to a standard library module yet, so this is always empty.
+    /// Returns this module documented by `docs`, replacing any documentation it had,
+    /// as [`Extension::with_docs`] does.
+    #[must_use]
+    pub(crate) fn with_docs(mut self, docs: impl IntoIterator<Item = Docs>) -> Self {
+        self.0.docs = docs.into_iter().collect();
+        self
+    }
+
+    /// The module's documentation for script authors: its own document, and perhaps one for each namespace
+    /// documented in a document of its own (see the [`docs`](crate::docs) module).
     pub fn docs(&self) -> &[Docs] {
         &self.0.docs
     }

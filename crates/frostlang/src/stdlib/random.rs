@@ -39,6 +39,7 @@ pub fn random(config: RandomConfig) -> StdlibModule {
         .value("rng", engine(rng_seed))
         .function(seed_frost())
         .build()
+        .with_docs([crate::frost_docs!("random", file = "random.md")])
 }
 
 /// A seed from the operating system's randomness: std documents that a new

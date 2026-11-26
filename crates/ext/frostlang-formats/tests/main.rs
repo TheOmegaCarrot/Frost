@@ -9,6 +9,7 @@ mod common;
 
 mod cbor;
 mod cbor_api;
+mod docs;
 mod extension;
 mod json;
 mod json_api;

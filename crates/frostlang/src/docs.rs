@@ -47,6 +47,7 @@
 //! a library enabling it would force documentation on every build using it.
 //!
 //! This crate documents the globals ([`globals`]) and the language itself: an [`introduction`] and a reference ([`language`]).
+//! Each standard library module carries its own documentation (see [`StdlibModule::docs`](crate::StdlibModule::docs)).
 
 use std::borrow::Cow;
 
@@ -255,9 +256,16 @@ pub fn introduction() -> &'static [Docs] {
 
 /// The pages of the language's reference, in reading order, named as the [`introduction`]'s pages are.
 pub fn language() -> &'static [Docs] {
-    static PAGES: [Docs; 1] = [crate::frost_docs!(
-        "overview",
-        file = "docs/language/overview.md"
-    )];
+    static PAGES: [Docs; 9] = [
+        crate::frost_docs!("overview", file = "docs/language/overview.md"),
+        crate::frost_docs!("lexical", file = "docs/language/lexical.md"),
+        crate::frost_docs!("types", file = "docs/language/types.md"),
+        crate::frost_docs!("expressions", file = "docs/language/expressions.md"),
+        crate::frost_docs!("operators", file = "docs/language/operators.md"),
+        crate::frost_docs!("bindings", file = "docs/language/bindings.md"),
+        crate::frost_docs!("functions", file = "docs/language/functions.md"),
+        crate::frost_docs!("patterns", file = "docs/language/patterns.md"),
+        crate::frost_docs!("modules", file = "docs/language/modules.md"),
+    ];
     &PAGES
 }
