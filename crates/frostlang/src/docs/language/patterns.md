@@ -1,16 +1,16 @@
 # Patterns
 
-A pattern describes the shape a value must have and names the parts of it to bind.
-`match` arms and `def` statements share one pattern grammar, described here.
+A pattern describes the shape a value must have, and names the parts of it to bind.
+`match` arms and `def` statements use the same patterns, described here.
 
 ## Where patterns appear
 
-A pattern appears in two places:
+Patterns appear in two places:
 
-- each arm of a `match` expression, before its `=>` (see [`lang.expressions`]);
-- a `def` statement, before its `=` (see [`lang.bindings`]), including `export def` (see [`lang.modules`]).
+- in each arm of a `match` expression, before the `=>` (see [`lang.expressions`]);
+- in a `def` statement, before the `=` (see [`lang.bindings`]), including `export def` (see [`lang.modules`]).
 
-The same pattern matches the same values and binds the same names in both:
+A pattern matches the same values and binds the same names in both places:
 
 ```frost
 def point = {x: 3, y: 4}
@@ -23,17 +23,17 @@ from_def == from_match
 #= {result: true}
 ```
 
-The two differ when the value does not match.
+The difference is what happens when the value does not match.
 In a `match`, the next arm is tried.
-A `def` raises an error ([`lang.errors`]):
+A `def` raises an error (see [`lang.errors`]):
 
 ```frost
 def [a, b] = [1, 2, 3]
 a + b
-#= {raises: 'Pattern does not match'}
+#= {raises: 'does not match'}
 ```
 
-A lambda's parameters are names, not patterns (see [`lang.functions`]).
+A lambda's parameters are plain names, not patterns (see [`lang.functions`]).
 
 ## Pattern forms
 
@@ -41,22 +41,18 @@ A lambda's parameters are names, not patterns (see [`lang.functions`]).
 |---|---|---|---|
 | Name | `x` | any value | the value to `x` |
 | Discard | `_` | any value | nothing |
-| Type constraint | `n is Int`, `_ is Numeric` | a value of that type or type category | the value to `n`, or nothing |
+| Type constraint | `n is Int`, `_ is Numeric` | a value of that type, or of a type in that [type category](frost:lang.types) | the value to `n`, or nothing |
 | Literal | `42`, `-1.5`, `'hi'`, `x'00ff'`, `true`, `null` | a value equal to the literal | nothing |
 | Format String | `$'id-${n}'` | a String equal to the formatted String | nothing |
 | Value pattern | `(limit)`, `(a + 1)` | a value equal to the expression's value | nothing |
 | Array pattern | `[a, b]`, `[]` | an Array of exactly that many elements, each matching | the names its elements bind |
-| Rest binding | `[a, ...rest]` | an Array of at least that many elements | the remaining elements, as an Array |
+| Rest binding | `[a, ...rest]` | an Array with at least as many elements as come before the rest binding | the remaining elements, as an Array |
 | Map pattern | `{name, age: a}`, `{[k]: v}` | a Map holding every key named, each value matching | the names its entries bind |
 | Optional Map key | `{nick?}`, `{port?: p}` | a Map, with or without that key | the value, or `null` when the key is absent |
 | Whole-value binding | `[a, b] as pair`, `{name} as person` | what the Array or Map pattern matches | the whole value too |
 | Alternative | `1 \| 2 \| 3`, `[x] \| {x}` | a value any branch matches | the matching branch's names |
 
-Nothing else is a pattern.
-An expression such as `a + 1`, `not x`, or a lambda is a compile error in a pattern.
-Inside parentheses, it is a value pattern.
-
-Array and Map patterns hold patterns, so every form nests inside them at any depth:
+Array and Map patterns contain patterns, so every form can be nested inside them, to any depth:
 
 ```frost
 def data = {
@@ -72,6 +68,10 @@ match data {
 #= {result: 'alice is admin'}
 ```
 
+Nothing else is a pattern.
+An expression such as `a + 1`, `not x`, or a lambda is rejected as a pattern.
+To compare the value with an expression's value, put the expression in parentheses: that makes it a value pattern.
+
 ## Names and the discard
 
 A name matches any value and binds it:
@@ -83,8 +83,10 @@ match [1, 2] {
 #= {result: [1, 2]}
 ```
 
+No keyword comes before the name: write `pair`, not `let pair` or `def pair`.
+
 The discard, `_`, matches any value and binds nothing.
-It may appear any number of times in a pattern:
+It may appear any number of times in one pattern:
 
 ```frost
 def [_, second, _] = ['a', 'b', 'c']
@@ -92,10 +94,11 @@ second
 #= {result: 'b'}
 ```
 
-`_` is not a name (see [`lang.lexical`]).
+`_` is not a name, so it cannot be read afterward (see [`lang.lexical`]).
 
-A bare name in a pattern always binds; it never compares the value with an existing binding of that name.
-To compare the value with an existing binding, write a value pattern, `(name)`:
+A bare name in a pattern always binds a new name.
+It never compares the value with an existing binding of the same name.
+To compare with an existing binding, write a value pattern, `(name)`:
 
 ```frost
 def expected = 'admin'
@@ -106,12 +109,15 @@ def expected = 'admin'
 #= {result: [['bound', 'guest'], 'not equal']}
 ```
 
-Where a new binding may reuse a name already bound is a rule of scope (see [`lang.bindings`]).
+Whether a pattern may shadow a name that is already bound is covered in [`lang.bindings`].
 
-A type name written alone in a pattern, such as `String`, is a name too (see [`lang.lexical`]): it binds the value and tests nothing.
+A type name alone in a pattern, such as `String`, is also a name (see [`lang.lexical`]).
+It binds the value and tests nothing.
+To test the type, write a type constraint, such as `v is String`.
 
-A pattern may bind each name only once, counting every nested part, the rest binding, and the `as` name.
-Binding one twice is a compile error ("`a` is already bound"):
+A pattern binds each name at most once, counting nested parts, the rest binding, and the `as` name.
+Repeating a name is rejected.
+It does not test that the two parts are equal:
 
 ```rejected-frost
 match [1, [2]] {
@@ -119,12 +125,23 @@ match [1, [2]] {
 }
 ```
 
-Abbreviated lambda placeholders (`$`, `$1` to `$9`, `$$`) are never names in a pattern (see [`lang.functions`]).
+To require two parts to be equal, write the second one as a value pattern, `(a)`:
+
+```frost
+map([[1, [1]], [1, [2]]], fn v -> match v {
+    [a, [(a)]] => 'same',
+    _ => 'different',
+})
+#= {result: ['same', 'different']}
+```
+
+The abbreviated lambda placeholders (`$`, `$1` to `$9`, `$$`) cannot be bound in a pattern (see [`lang.functions`]).
 
 ## Type constraints
 
-A type constraint is a name or the discard followed by `is` and a type name or type category name.
-It matches when the value's type is that type, or belongs to that type category, and binds the value unchanged:
+A type constraint is a name or `_`, then `is`, then a type name or type category name.
+It matches a value of that type, or of a type in that category.
+It binds the value unchanged:
 
 ```frost
 defn describe(v) -> match v {
@@ -137,33 +154,22 @@ defn describe(v) -> match v {
 #= {result: ['Int 7', 'some String', 'something else', 'nothing']}
 ```
 
-In a `def`, a value of another type does not match, and the `def` raises an error:
+In a `def`, a value of another type does not match, so the `def` raises an error:
 
 ```frost
 def s is String = 5
 s
-#= {raises: 'expected a String'}
+#= {raises: 'a String'}
 ```
 
-The constraints are the type names and the type category names (see [`lang.types`]).
-A type name matches a value of that type:
+Each type name, `Null`, `Bool`, `Int`, `Float`, `String`, `Bytes`, `Array`, `Map`, `Function`, or `Opaque`, matches a value of that type (see [`lang.types`]).
+So `Null` matches only `null`, and `Function` matches any function.
 
-| Constraint | Matches |
-|---|---|
-| `Null` | `null` |
-| `Bool` | `true` and `false` |
-| `Int` | an Int |
-| `Float` | a Float |
-| `String` | a String |
-| `Bytes` | a Bytes |
-| `Array` | an Array |
-| `Map` | a Map |
-| `Function` | a function |
-| `Opaque` | an Opaque |
+Each type category name, `Primitive`, `Numeric`, `Structured`, `Flat`, or `Nonnull`, matches a value of any type in that category.
+[`lang.types`] lists the types in each category.
 
-A type category name, `Primitive`, `Numeric`, `Structured`, `Flat`, or `Nonnull`, matches a value of any type in that category ([`lang.types`] lists each category's types).
-
-`Bool` and `Nonnull` both match `false`: a type constraint tests the type, not [truthiness](frost:lang.expressions).
+A type constraint tests the type, not [truthiness](frost:lang.expressions).
+So `Nonnull` matches `false`, even though `false` is falsy:
 
 ```frost
 map([null, false, 0, 1.5, 'a'], fn v -> match v {
@@ -173,7 +179,7 @@ map([null, false, 0, 1.5, 'a'], fn v -> match v {
 #= {result: ['null', 'nonnull', 'nonnull', 'nonnull', 'nonnull']}
 ```
 
-A constraint goes after a name or `_` wherever one appears: at the top of a pattern, as an element, as an entry's value, and in Map shorthand, `{n is Int}` (see Map patterns, below):
+A type constraint can follow a name or `_` anywhere in a pattern: as the whole pattern, as an element, as an entry's value, or in a Map shorthand such as `{n is Int}` (see Map patterns, below):
 
 ```frost
 match {id: 7, tags: ['a']} {
@@ -182,12 +188,12 @@ match {id: 7, tags: ['a']} {
 #= {result: [7, 'a']}
 ```
 
-A constraint cannot follow anything else: an Array or Map pattern, a literal, a value pattern, a rest binding, or an `as` name.
-Each is a compile error.
-A Map or Array pattern already tests the type; to also bind the whole value, use `as`.
+A type constraint cannot follow anything else: an Array or Map pattern, a literal, a value pattern, a rest binding, or an `as` name.
+An Array or Map pattern already tests the type, so a type constraint after it would add nothing.
+To name the whole value as well as its parts, write `as` instead: `[a, b] as pair` (see Binding the whole value with `as`, below).
 
-A pattern takes one constraint; a second, as in `n is Int is Float`, is a compile error.
-To match several types, write an alternative in which every branch carries its own constraint:
+A pattern takes only one type constraint, so `n is Int is Float` is rejected.
+To match several types, write an alternative with a type constraint on each branch:
 
 ```frost
 match 2.5 {
@@ -197,12 +203,12 @@ match 2.5 {
 #= {result: 5.0}
 ```
 
-`n is Int | Float` is a compile error: its second branch, `Float`, is a name that binds, and the branches bind different names.
-`n is Int or Float` is a compile error whose help reads "pattern alternatives are separated by `|`, each with its own test".
+`n is Int | Float` does not work.
+Its second branch, `Float`, is a name, so the two branches bind different names, and the pattern is rejected.
+`n is Int or Float` is rejected too.
 
-There is no negated constraint.
-`n is not Int` and `not n is Int` are compile errors.
-To exclude a type, test a predicate in a guard:
+There is no negated type constraint: `n is not Int` and `not n is Int` are rejected.
+To exclude a type, call a predicate in a guard (see Guards, below):
 
 ```frost
 match 'text' {
@@ -212,18 +218,19 @@ match 'text' {
 #= {result: 'not an Int'}
 ```
 
-A type name is written as the table spells it.
-An unknown or lowercase name is a compile error, whose help suggests the right spelling (`int` gives "did you mean `Int`?") or lists the type names.
-A colon annotation, `n: Int`, is a compile error whose help reads "test a type with `is`".
+Type names and type category names are written exactly as above, with a capital letter.
+A lowercase or unknown name, such as `int`, is rejected.
+A type is never written after a colon: write `n is Int`, not `n: Int`.
 
-`is` works only in a pattern.
-Elsewhere, `x is Int` and `not x is Int` are compile errors whose help names the predicate to call instead, such as [`global@is_int`]; each type and type category has one (see [`lang.types`]).
-An identity test from other languages, `a is b` or `a is not b`, is a compile error whose help reads "to compare values, use `==` or `!=`".
+`is` works only in patterns.
+In other expressions, `x is Int` is rejected; call the matching predicate instead, such as [`global@is_int`].
+Each type and type category has one (see [`lang.types`]).
+`is` is not an identity test either: to compare two values, use `==` or `!=` (see [`lang.operators`]).
 
 ## Literal patterns
 
 A literal pattern matches a value equal to it by `==` (see [`lang.operators`]).
-Every literal form is a pattern:
+Every kind of literal can be a pattern:
 
 - Int literals, in any base and with digit separators: `42`, `-7`, `0xff`, `1_000_000`
 - Float literals: `1.5`, `-0.0`
@@ -242,7 +249,10 @@ map([0, -1, 255, 1000000], fn n -> match n {
 ```
 
 Because the comparison is `==`, a literal matches only a value of its own type.
-`1` does not match `1.0`, `'hi'` does not match the Bytes of the same text, `-0.0` does not match `0.0`, and `false` does not match `null`:
+`1` does not match `1.0`.
+`'hi'` does not match Bytes with the same text.
+`-0.0` does not match `0.0`.
+`false` does not match `null`:
 
 ```frost
 [
@@ -254,40 +264,11 @@ Because the comparison is `==`, a literal matches only a value of its own type.
 #= {result: ['Float', 'Bytes', 'negative zero', 'null']}
 ```
 
-A literal never matches an Array or a Map:
+For the same reason, a literal never matches an Array or a Map.
 
-```frost
-match [1] {
-    1 => 'one',
-    _ => 'not one',
-}
-#= {result: 'not one'}
-```
-
-A minus sign in a pattern goes only before a number literal.
-`-x` and `-(1)` are compile errors ("expected a number after `-`").
-A line break may follow the minus sign (see Layout, below).
-
-An Int literal outside the Int range, and a String literal with an invalid escape, are compile errors, as anywhere (see [`lang.types.numbers`] and [`lang.types.text`]).
-The least Int, `-9223372036854775808`, is a valid pattern:
-
-```frost
-match -9223372036854775808 {
-    -9223372036854775808 => 'least',
-    _ => 'other',
-}
-#= {result: 'least'}
-```
-
-A literal pattern is a literal alone.
-An operator, call, index, or `@` after it is a compile error.
-To match the value of an expression, wrap it in parentheses as a value pattern:
-
-```rejected-frost
-match 'ab' {
-    'a' + 'b' => 'joined',
-}
-```
+A literal pattern is the literal alone.
+Anything after it, such as an operator, a call, field access, or `@`, is rejected: `'a' + 'b'` is not a pattern.
+To match the value of an expression, put the expression in parentheses, as a value pattern:
 
 ```frost
 match 'ab' {
@@ -296,8 +277,11 @@ match 'ab' {
 #= {result: 'joined'}
 ```
 
-A range is not a pattern.
-`1..3` is a compile error whose help reads "a pattern cannot be a range; use a guard":
+In a pattern, a minus sign can only come before a number literal.
+`-x` and `-(1)` are rejected; write a value pattern such as `(-x)` instead.
+
+A range such as `1..3` is not a pattern.
+Use a guard instead (see Guards, below):
 
 ```frost
 match 2 {
@@ -307,10 +291,14 @@ match 2 {
 #= {result: 'low'}
 ```
 
+An Int literal outside the Int range, or a String literal with an invalid escape, is rejected here as anywhere else (see [`lang.types.numbers`] and [`lang.types.text`]).
+The least Int, `-9223372036854775808`, is a valid pattern, even though its digits alone are out of range: the minus sign and the digits are read as one negative literal (see [`lang.types.numbers`]).
+
 ### Format String patterns
 
-A format String pattern (see [`lang.types.text`]) is evaluated when matching reaches it, and matches a value equal to the String it produces.
-Its interpolations may read names bound by earlier parts of the same pattern (see Names inside a pattern, below):
+A format String pattern (see [`lang.types.text`]) matches a String equal to the String it produces.
+It is evaluated when matching reaches it.
+Its interpolations can read names bound by earlier parts of the same pattern (see Names inside a pattern, below):
 
 ```frost
 match ['bob', 'hi bob'] {
@@ -320,24 +308,18 @@ match ['bob', 'hi bob'] {
 #= {result: 'bob'}
 ```
 
+A format String pattern does not extract parts of the String.
+`$'id-${n}'` reads an `n` that is already bound; it does not bind `n`.
+
 ## Value patterns
 
 A value pattern is an expression in parentheses, `(expr)`.
-It evaluates the expression and matches a value equal to it by `==` (see [`lang.operators`]).
-It compares with an existing binding, which a bare name would shadow instead:
+It evaluates the expression, and matches a value equal to the result by `==` (see [`lang.operators`]).
+Its most common use is to compare the value with an existing binding, where a bare name would bind a new name instead (see Names and the discard, above).
 
-```frost
-def expected = 'admin'
-map(['admin', 'guest'], fn role -> match role {
-    (expected) => 'match',
-    _ => 'no match',
-})
-#= {result: ['match', 'no match']}
-```
-
-Any expression fits: a call, arithmetic, a structure, or a function.
-Arrays and Maps compare deeply, so a Map value pattern matches only a Map with exactly its entries.
-Functions compare by identity: a value pattern holding a function matches only that same function.
+The expression can be anything: a call, arithmetic, an Array or Map, or a function.
+Arrays and Maps compare deeply, so a Map value pattern matches only a Map with exactly the same entries.
+Functions compare by identity, so a value pattern holding a function matches only that same function:
 
 ```frost
 def f = fn x -> x
@@ -351,7 +333,7 @@ def g = fn x -> x
 ```
 
 A value pattern is evaluated only when matching reaches it.
-One in an arm not tried, or after a part that did not match, never runs:
+If its arm is not tried, or an earlier part did not match, it never runs:
 
 ```frost
 defn note(n) -> {
@@ -365,27 +347,25 @@ match [1, 2] {
 #= {result: 'second', printed: ['9', '1', '2']}
 ```
 
-A value pattern may read names bound by earlier parts of the same pattern, but not by later ones (see Names inside a pattern, below):
+The first arm stops at `note(9)`, which does not match `1`, so its `note(2)` is never called.
 
-```frost
-map([[2, 2], [2, 3]], fn pair -> match pair {
-    [a, (a)] => 'same',
-    _ => 'different',
-})
-#= {result: ['same', 'different']}
-```
+A value pattern can read names bound by earlier parts of the same pattern, but not by later ones.
+For example, in `[a, [(a)]]` (see Names and the discard, above), `(a)` reads the `a` bound by the first element.
+Names inside a pattern, below, gives the full rule.
 
-An error raised while evaluating a value pattern is not a mismatch (see [`lang.errors`]).
+If evaluating a value pattern raises an error, matching stops: no other branch or arm is tried, and the error is raised from the `match` or `def` (see [`lang.errors`]).
 
-Empty parentheses, `()`, are a compile error.
-Parentheses never group patterns: they hold an expression, so an alternative cannot go inside them.
-Write `1 | 2`, not `(1 | 2)`; `([a] | [b])` is a compile error too.
+Empty parentheses, `()`, are rejected.
+Parentheses never group patterns, because they always hold an expression.
+So an alternative cannot go inside them: write `1 | 2`, not `(1 | 2)`.
+`([a] | [b])` is rejected too.
 
 ## Array patterns
 
-An Array pattern, `[p1, p2, ...]`, matches an Array with exactly as many elements as the pattern, each element matching its pattern in order.
+An Array pattern, `[p1, p2, ...]`, matches an Array with exactly as many elements as the pattern.
+Each element must match the pattern in the same position.
 `[]` matches the empty Array.
-A value that is not an Array, a String or Bytes included, does not match.
+A value that is not an Array does not match, even a String or Bytes.
 
 ```frost
 map([[], [1], [1, 2], [1, 2, 3]], fn xs -> match xs {
@@ -397,7 +377,7 @@ map([[], [1], [1, 2], [1, 2, 3]], fn xs -> match xs {
 #= {result: ['empty', 1, 3, 'longer']}
 ```
 
-A trailing comma is permitted: `[a, b,]` has two elements ([`lang.lexical`]).
+A trailing comma is allowed: `[a, b,]` has two elements (see [`lang.lexical`]).
 
 To match several values at once, match an Array of them:
 
@@ -411,15 +391,12 @@ defn classify(a, b) -> match [a, b] {
 #= {result: ['origin', 'on an axis', 'elsewhere']}
 ```
 
-A discarded element, `_`, matches any value, however shaped.
-
 ### Rest bindings
 
-A rest binding, `...name`, ends an Array pattern.
-It goes only inside one: as an arm's whole pattern or as a branch of an alternative, it is a compile error whose help reads "only Array patterns take a rest binding: `[a, ...rest]`".
+A rest binding, `...name`, at the end of an Array pattern matches all the remaining elements.
 The pattern then matches an Array with at least as many elements as come before the rest binding.
 The rest binding binds the remaining elements, in order, as a new Array.
-It may bind the empty Array:
+That Array may be empty:
 
 ```frost
 [
@@ -435,25 +412,18 @@ It may bind the empty Array:
 
 A rest binding:
 
-- comes last, with no trailing comma after it, and at most once per Array pattern;
-- follows a comma (`[a, ...rest]`, not `[a ...rest]`);
-- is `...` followed by a name or `_` on the same line: `...` alone, `...[a, b]`, and `rest...` are compile errors;
+- comes last in its Array pattern, with no comma after it;
+- appears at most once in an Array pattern;
+- follows a comma: `[a, ...rest]`, not `[a ...rest]`;
+- is `...` followed by a name or `_`, on the same line;
 - takes no type constraint.
 
-Each mistake is a compile error.
-Most carry help giving the right form, such as "a `...rest` binding comes last, with nothing after it".
-
-When a `def` Array pattern does not match, the error says what it expected:
-
-```frost
-def [first, ...rest] = []
-[first, rest]
-#= {raises: 'expected an Array of at least 1 element'}
-```
+Other spellings, such as `*rest`, `..rest`, `rest...`, `...` alone, or `...[a, b]`, are rejected.
+A rest binding is allowed only inside an Array pattern: it cannot be a whole pattern, or a branch of an alternative.
 
 ## Map patterns
 
-A Map pattern, `{key: p, ...}`, matches a Map that holds every key the pattern names, each key's value matching its pattern.
+A Map pattern, `{key: p, ...}`, matches a Map that holds every key the pattern names, where each key's value matches its pattern.
 A value that is not a Map does not match.
 
 ```frost
@@ -463,10 +433,10 @@ match {name: 'Ada', age: 36} {
 #= {result: ['Ada', 36]}
 ```
 
-A key written as a name is a String: `{name: p}` is the same as `{['name']: p}`.
-In an explicit entry, the key is only a key: `{name: n}` binds `n`, not `name`.
-The shorthand `{name}` is `{name: name}`: it binds the `'name'` entry's value to the name `name`.
-The shorthand takes a type constraint: `{age is Int}` is `{age: age is Int}`.
+A key written as a name is a String: `{name: p}` means `{['name']: p}`.
+In an entry such as `{name: n}`, the key is only a key: it binds `n`, not `name`.
+The shorthand `{name}` means `{name: name}`: it binds the value at key `'name'` to the name `name`.
+The shorthand can take a type constraint: `{age is Int}` means `{age: age is Int}`.
 
 ```frost
 def {name, age is Int} = {name: 'Ada', age: 36}
@@ -474,8 +444,9 @@ def {name, age is Int} = {name: 'Ada', age: 36}
 #= {result: ['Ada', 36]}
 ```
 
-A computed key, `[expr]`, is any expression, evaluated when matching reaches it.
-Its value is the key to look up:
+In a computed key, `[expr]`, the expression can be anything.
+Its value is the key to look up.
+It is evaluated when matching reaches it:
 
 ```frost
 def field = 'id'
@@ -484,15 +455,16 @@ def {[field]: value, [1]: one} = {id: 7, [1]: 'first'}
 #= {result: [7, 'first']}
 ```
 
-A computed key may read names bound by earlier parts of the pattern, but not the name its own entry binds, nor a later part's (see Names inside a pattern, below).
+A computed key can read names bound by earlier parts of the pattern.
+It cannot read the name its own entry binds, or names bound by later parts (see Names inside a pattern, below).
 
-A key that is a keyword, a String that is not a name, or a number needs a computed key: `{['if']: x}`, `{['my-key']: x}`, `{[1]: x}`.
-A keyword or number written bare as a key is a compile error whose help shows the computed key to write.
-So is a quoted key, `{'a': x}` or `{'my-key': x}`; its help shows the name or the computed key to write.
-A computed key whose value is not a valid Map key type raises an error ("Type Array is not a valid Map key"; see [`lang.types.collections`] for the key types).
+Use a computed key for a key that is a keyword, a String that is not a name, or a number: `{['if']: x}`, `{['my-key']: x}`, `{[1]: x}`.
+Writing such a key bare is rejected.
+So is a quoted key, such as `{'a': x}` or `{'my-key': x}`: write `{a: x}` or `{['my-key']: x}` instead.
+If a computed key's value is of a type that cannot be a Map key, such as an Array, matching raises an error (see [`lang.types.collections`] for the key types).
 
-A key finds only an entry of its own key type, by the same equality as `==`.
-`[1.0]`, `[true]`, and `['1']` do not find the key `1`:
+Keys are compared with `==`, so a key finds only an entry whose key has the same type and value.
+So `[1.0]`, `[true]`, and `['1']` do not find the key `1`:
 
 ```frost
 def m = {[1]: 'Int key'}
@@ -507,7 +479,8 @@ def m = {[1]: 'Int key'}
 
 ### Which Maps match
 
-Every key the pattern names must be present: a missing key does not match.
+Every key the pattern names must be present.
+A missing key does not match.
 Keys the pattern does not name are ignored, so `{}` matches any Map.
 
 ```frost
@@ -518,7 +491,7 @@ map([{name: 'Ada', role: 'admin'}, {role: 'guest'}], fn m -> match m {
 #= {result: ['Ada', 'anonymous']}
 ```
 
-A key holding `null` is present:
+A key whose value is `null` is present:
 
 ```frost
 match {nick: null} {
@@ -529,27 +502,28 @@ match {nick: null} {
 ```
 
 A discarded entry, `{key: _}`, still requires its key.
-The shorthand `{_}` names the key `'_'`; it is not a discard.
+The shorthand `{_}` is not a discard: it names the key `'_'`.
 
-A pattern may name the same key more than once; each entry matches the same value.
-
-When a `def` Map pattern is missing a key, the error names the key ([`lang.errors`] describes the near-key suggestion):
+A pattern may name the same key more than once.
+Each entry then matches against the same value.
+This lets one entry take the value apart while another binds it whole:
 
 ```frost
-def {colour} = {color: 'red'}
-colour
-#= {raises: ['no value at key "colour"', 'did you mean "color"?']}
+match {pos: [3, 4]} {
+    {pos: [x, _], pos: p} => [x, p],
+}
+#= {result: [3, [3, 4]]}
 ```
 
-A Map pattern has no rest binding; it already ignores the keys it does not name.
-It has no default values, `{a = 1}`; an optional key binds `null` instead (see Optional Map keys, below).
-`def {a = 1} = m` is a compile error whose help reads "Frost patterns have no default values".
-An entry is renamed with `key: name`, as in `{a: b}`, never `{a as b}`.
+A Map pattern has no rest binding, because it already ignores the keys it does not name: write `{a}`, not `{a, ...rest}`.
+Patterns have no default values, such as `{a = 1}` or `[a = 1]`.
+Use an optional key instead, which binds `null` when the key is absent (see Optional Map keys, below).
+To bind an entry's value to a different name, write `{a: b}`, not `{a as b}`.
 
 ### Optional Map keys
 
-A `?` right after a key makes the entry optional: `{key?}`, `{key? is Type}`, `{key?: p}`, `{[expr]?: p}`.
-When the key is absent, the entry matches, and every name its pattern would bind is bound to `null`:
+A `?` after a key makes the entry optional: `{key?}`, `{key? is Type}`, `{key?: p}`, `{[expr]?: p}`.
+When the key is absent, the entry still matches, and every name its pattern would bind is bound to `null`:
 
 ```frost
 defn greet(user) -> match user {
@@ -559,15 +533,16 @@ defn greet(user) -> match user {
 #= {result: [['Ada', null], ['Ada', 'A']]}
 ```
 
-This holds at any depth, rest bindings and `as` names included:
+That includes names nested at any depth, rest bindings, and `as` names:
 
 ```frost
-def {pos?: [x, y]} = {}
-[x, y]
-#= {result: [null, null]}
+def {pos?: [x, ...more] as p} = {}
+[x, more, p]
+#= {result: [null, null, null]}
 ```
 
-When the key is present, its value must match the entry's pattern, as for any entry, even when the value is `null`:
+When the key is present, its value must match the entry's pattern, as for any entry.
+This is true even when the value is `null`:
 
 ```frost
 map([{}, {n: 1}, {n: 'one'}, {n: null}], fn m -> match m {
@@ -577,7 +552,7 @@ map([{}, {n: 1}, {n: 'one'}, {n: null}], fn m -> match m {
 #= {result: [null, 1, 'not an Int', 'not an Int']}
 ```
 
-Combined with `or`, an optional key gives a default (see [`lang.operators`]):
+Together with `or`, an optional key gives a default value (see [`lang.operators`]):
 
 ```frost
 defn port(config) -> match config {
@@ -587,23 +562,25 @@ defn port(config) -> match config {
 #= {result: [8080, 9000]}
 ```
 
-An entry binding no name tests the key only when it is present: `{k?: 5}` matches a Map without `k`, or with `k` holding `5`.
-(A `def` must bind a name; see [`lang.bindings`].)
+An entry that binds no name tests the key only when it is present.
+For example, `{k?: 5}` matches a Map without `k`, or a Map where `k` holds `5`.
+On its own, `{k?: 5}` binds no name, so it cannot be the pattern of a `def` (see [`lang.bindings`]).
 
-When the key is absent, the entry's pattern is not tested, so the value patterns, format Strings, and computed keys inside it are not evaluated.
+When the key is absent, the entry's pattern is not tested.
+The value patterns, format Strings, and computed keys inside it are not evaluated.
 The optional entry's own computed key is still evaluated, to find out whether the key is present.
 
-An optional entry still requires a Map: a value that is not a Map does not match.
+An optional entry still needs a Map: a value that is not a Map does not match.
 
-Space before the `?` is permitted.
-The `?` goes only right after the key: `{?a}`, `{a: b?}`, and `{a??}` are compile errors whose help reads "an optional key takes `?` right after it".
-A computed optional key has no shorthand: `{[k]?}` is a compile error, and `{[k]?: v}` is the form.
+The `?` goes after the key and nowhere else: `{?a}`, `{a: b?}`, and `{a??}` are rejected.
+A computed optional key has no shorthand: write `{[k]?: v}`, not `{[k]?}`.
 
-Names bound under an optional key are never warned of as unused (see [`lang.errors`]).
+Frost's warning about unused names (see [`lang.errors`]) skips names bound under an optional key.
 
 ## Binding the whole value with `as`
 
-A whole-value binding, `as name` after an Array or Map pattern, binds the whole value, as well as the names the pattern's parts bind:
+A whole-value binding, `as name` after an Array or Map pattern, binds the whole value to that name.
+The names that the pattern's parts bind are bound too:
 
 ```frost
 def {name} as person = {name: 'Ada', age: 36}
@@ -611,11 +588,11 @@ def {name} as person = {name: 'Ada', age: 36}
 #= {result: ['Ada', {name: 'Ada', age: 36}]}
 ```
 
-The `as` name gets the value itself, every element or entry included, not only the parts the pattern names.
+The `as` name gets the whole value, with all its elements or entries, not only the parts the pattern names.
 It is bound only when the Array or Map pattern matches.
 `as _` binds nothing.
 
-The Array or Map pattern before `as` may be nested inside another:
+The Array or Map pattern before `as` may be nested inside another pattern:
 
 ```frost
 match [[1, 2], 3] {
@@ -624,11 +601,7 @@ match [[1, 2], 3] {
 #= {result: [[1, 2], 3]}
 ```
 
-After a name, `_`, a literal, or any other pattern, `as` is a compile error, whose help reads "`as` binds a whole Array or Map pattern"; a name already binds the whole value.
-
-`as` takes one name: not a pattern, not a type constraint, and not a second `as`.
-
-The `as` name is bound after its pattern's parts, so those parts cannot read it.
+The `as` name is bound after the parts of its own pattern, so those parts cannot read it.
 A later part of an enclosing pattern can:
 
 ```frost
@@ -639,13 +612,20 @@ match [{a: 1}, {a: 1}] {
 #= {result: ['twins', 1]}
 ```
 
-`as` binds tighter than `|`: in `[a] as xs | [a, _] as xs`, each branch has its own `as`.
-To bind the whole value whichever branch matches, write `as` on each branch, as there; parentheses cannot group the alternative (see Value patterns, above).
+`as` binds more tightly than `|`.
+In `[a] as xs | [a, _] as xs`, each branch has its own `as`.
+To bind the whole value whichever branch matches, write `as` on each branch, as in that example.
+Parentheses cannot group an alternative (see Value patterns, above).
+
+`as` can only follow an Array or Map pattern.
+After a name, `_`, a literal, or any other pattern, it is rejected; a name already binds the whole value.
+`as` takes a single name: not a pattern, not a type constraint, and not a second `as`.
 
 ## Alternatives
 
 An alternative, `p1 | p2 | ...`, matches a value that any of its branches matches.
-The branches are tried left to right, and the first that matches is the one that binds.
+The branches are tried from left to right.
+The first branch that matches is the one that binds:
 
 ```frost
 map([200, 204, 302, 404], fn code -> match code {
@@ -656,7 +636,7 @@ map([200, 204, 302, 404], fn code -> match code {
 #= {result: ['success', 'success', 'redirect', 'other']}
 ```
 
-Alternatives work at any nesting level, as an element or an entry's value:
+Alternatives can appear at any depth, for example as an element or as an entry's value:
 
 ```frost
 match ['HEAD', 304] {
@@ -666,8 +646,9 @@ match ['HEAD', 304] {
 #= {result: 'cacheable'}
 ```
 
-Every branch must bind the same names, including `as` names and rest bindings, so that the arm can use them whichever branch matched.
-The branches may bind them in different positions:
+Every branch must bind the same names, including `as` names and rest bindings.
+That way, the arm can use them whichever branch matched.
+The branches may bind the names in different positions:
 
 ```frost
 map([[1, 2], {first: 3}, 'neither'], fn v -> match v {
@@ -677,14 +658,14 @@ map([[1, 2], {first: 3}, 'neither'], fn v -> match v {
 #= {result: [1, 3, null]}
 ```
 
-Branches binding different names are a compile error ("every alternative must bind the same names").
-A name under an optional key counts as bound, so `{a?} | {b?}` is a compile error too.
+Branches that bind different names are rejected.
+A name under an optional key counts as bound, so `{a?} | {b?}` is rejected too.
 
-### The first matching branch commits
+### The first matching branch wins
 
-Once a branch matches, matching moves on with its bindings.
-The alternative's later branches are never tried, even if a later part of the pattern then does not match.
-That mismatch passes outward: to the next branch of an enclosing alternative, or else to the next arm.
+Once a branch matches, matching continues with that branch's bindings.
+The later branches are never tried, even if a later part of the pattern then does not match.
+That mismatch passes outward: to the next branch of an enclosing alternative, if there is one, or else to the next arm.
 
 ```frost
 map([[[1, 2], 2], [[1, 2], 1]], fn v -> match v {
@@ -694,10 +675,12 @@ map([[[1, 2], 2], [[1, 2], 1]], fn v -> match v {
 #= {result: ['none', 1]}
 ```
 
-In the first value, `[x, _]` matches and binds `x` to `1`; then `(x)` does not match `2`, and `[_, x]` is not retried.
+In the first value, `[x, _]` matches and binds `x` to `1`.
+Then `(x)` does not match `2`, and `[_, x]` is not tried.
 
 A branch that does not match binds nothing.
-The next branch binds its names afresh, and a later part of the pattern reads whichever branch matched:
+The next branch binds its names fresh.
+Later parts of the pattern read the names from whichever branch matched:
 
 ```frost
 match [3, 5] {
@@ -706,29 +689,32 @@ match [3, 5] {
 #= {result: 5}
 ```
 
-A branch cannot read a name an earlier branch binds: that branch did not match.
+For the names a branch can read, see Names inside a pattern, below.
 
-An error raised while matching a branch is not a mismatch (see [`lang.errors`]).
+If matching a branch raises an error, matching stops: no other branch or arm is tried (see [`lang.errors`]).
 
-A falsy guard does not retry an alternative's other branches either (see Guards, below).
+A falsy guard does not retry the other branches either (see Guards, below).
 
 ### Unreachable branches
 
-A branch after one that matches every value, such as a name or `_`, can never be tried, and is a compile error ("this alternative branch is never reached").
+A branch that comes after one that matches every value, such as a name or `_`, can never be tried.
+Such a branch is rejected.
 Put the narrower branch first: `[x] | x`, not `x | [x]`.
 
 ### Where `|` may go
 
 `|` is valid only between patterns.
-In an expression, including the parentheses of a value pattern, it is a compile error (see [`lang.operators`]).
-A trailing `|` with no branch after it is a compile error.
-`||` and `or` between patterns are compile errors whose help reads "pattern alternatives are separated by `|`".
+In an expression, including inside the parentheses of a value pattern, it is rejected (see [`lang.operators`]).
+A trailing `|` is rejected.
+Separate branches with `|`, not `||` or `or`.
 
 ## Guards
 
-A guard is a condition on a `match` arm, written `if:` and the condition after the arm's whole pattern.
-After the pattern matches, the guard is evaluated, and the arm is taken only when the guard is truthy (see [`lang.expressions`] for truthiness).
-When it is falsy, the next arm is tried.
+A guard is a condition on a `match` arm.
+It is written after the arm's whole pattern, as `if:` followed by the condition.
+After the pattern matches, the guard is evaluated.
+The arm is taken only if the guard is truthy (see [`lang.expressions`] for truthiness).
+If the guard is falsy, the next arm is tried.
 
 ```frost
 map([5, 500, -5], fn n -> match n {
@@ -739,10 +725,10 @@ map([5, 500, -5], fn n -> match n {
 #= {result: ['small positive', 'large', 'non-positive']}
 ```
 
-The guard reads the names the pattern binds, its `as` name included, and the names in scope around the `match`.
-A guard of an arm whose pattern does not match never runs.
+The guard can read the names the pattern binds, including its `as` name, and the names in scope around the `match`.
+If the pattern does not match, the guard never runs.
 
-A guard follows whichever branch of an alternative matched.
+A guard applies to whichever branch of an alternative matched.
 A falsy guard does not retry the alternative's other branches:
 
 ```frost
@@ -755,20 +741,23 @@ match [1, 2] {
 
 An arm has at most one guard.
 To test several conditions, combine them with `and`.
-The guard follows the whole pattern, so it cannot go inside a nested pattern or on one branch of an alternative.
-A `def` takes no guard ([`lang.bindings`]).
+The guard follows the whole pattern, so it cannot go inside a nested pattern or on a single branch of an alternative.
+A `def` takes no guard (see [`lang.bindings`]).
 
-The colon is required, on the same line as `if`.
-`if` without a colon, `when`, and `&&` are compile errors whose help reads "a guard is written `if:` before its condition".
+The colon is required, and it must be on the same line as `if`.
+The condition may start on the next line.
+A guard always starts with `if:`.
+`if` without the colon is rejected, and so are `when` and `&&` in place of `if:`.
 
-An error raised by a guard does not count as falsy (see [`lang.errors`]).
+If a guard raises an error, matching stops: the next arm is not tried (see [`lang.errors`]).
 
 ## Matching order
 
 Matching runs in source order, depth first.
-An Array or Map pattern first checks that the value is an Array or a Map, and an Array's length, before matching any part.
-Then it matches its parts left to right, finishing each nested part before the next.
-A Map pattern looks up its keys in the order it lists them.
+An Array or Map pattern first checks the value's type, and an Array's length, before it matches any part.
+Then it matches its parts from left to right.
+Each nested part finishes before the next part starts.
+A Map pattern looks up its keys in the order the pattern lists them.
 
 ```frost
 defn note(n) -> {
@@ -782,7 +771,7 @@ match [1, [2, 3], 4] {
 ```
 
 Matching stops at the first part that does not match.
-Later parts, with their value patterns, format Strings, and computed keys, are not evaluated:
+Later parts are not evaluated, including their value patterns, format Strings, and computed keys:
 
 ```frost
 defn key(k) -> {
@@ -796,14 +785,18 @@ match [1] {
 #= {result: 'not a Map', printed: []}
 ```
 
-In a `def`, the error says what the first part that does not match expected.
+`[1]` is not a Map, so the pattern does not match, and its computed key is never evaluated.
 
 ### Names inside a pattern
 
-A pattern's expressions (value patterns, computed keys, and format String interpolations) read the names in scope around the pattern, and the names bound by parts of the pattern already matched.
-A name is bound once its part has matched; an `as` name, once its whole Array or Map pattern has matched.
-So an expression cannot read a name bound by a later part, by its own entry, or by the `as` that encloses it.
-Where the scope around the pattern holds a binding of that name, the expression reads that binding:
+A pattern's expressions are its value patterns, computed keys, and format String interpolations.
+They can read the names in scope around the pattern.
+They can also read names bound by parts of the pattern that have already matched.
+A name is bound once its part has matched.
+An `as` name is bound once its whole Array or Map pattern has matched.
+So an expression cannot read a name bound by a later part, by its own entry, or by the `as` around it.
+If the scope around the pattern has a binding with that name, the expression reads that binding.
+In this example, a [`do` block](frost:lang.expressions) gives the inner `def` its own scope:
 
 ```frost
 def label = 'k'
@@ -815,18 +808,20 @@ def result = do {
 #= {result: [1, 'k']}
 ```
 
-Otherwise the name is not defined, which is a compile error:
+The computed key `[label]` reads the outer `label`, `'k'`.
+The entry then binds a new `label` to `1`, inside the block.
 
-```rejected-frost
-def [(xs)] as xs = [1]
-```
+Otherwise the name is not defined, and the script is rejected.
+For example, in `def [(xs)] as xs = [1]`, the value pattern `(xs)` cannot read `xs`.
 
-Within an alternative, a branch reads the names bound before the alternative and those its own earlier parts bind, never those of an earlier branch.
+Within an alternative, a branch reads the names bound before the alternative, and the names its own earlier parts bind.
+It never reads names from an earlier branch.
 
 ## Layout
 
-Inside the brackets of an Array or Map pattern, and inside a `match`'s braces, line breaks are insignificant.
-A pattern may break around `|`, `is`, and `as`, after a negative literal's `-`, and between elements and entries:
+Inside the brackets of an Array or Map pattern, and inside a `match`'s braces, a pattern may span lines freely.
+Line breaks may appear between elements and entries, around `|`, `is`, and `as`, and after a negative literal's `-`.
+For example:
 
 ```frost
 match {kind: 'b', size: 2} {
@@ -842,26 +837,7 @@ match {kind: 'b', size: 2} {
 #= {result: 'b'}
 ```
 
-Outside brackets, a `def` pattern ends at a line break, as a statement does (see [`lang.lexical`]).
+A few line breaks are not allowed, even inside brackets: before a `:` (see [`lang.lexical`]), before an optional key's `?`, and between `...` and the rest binding's name.
+Spaces, though, may appear on either side of an optional key's `?`.
 
-A few line breaks are errors even inside brackets ([`lang.lexical`]).
-
-## Forms from other languages
-
-Each of these forms is a compile error.
-Most carry help naming the Frost form:
-
-| Written | Frost form |
-|---|---|
-| `let y => ...`, `def y = 1 => ...` | a bare name: `y => ...` |
-| `n is Int or Float`, `n is Int \| Float` | `n is Int \| n is Float` |
-| `n is not Int` | a guard: `n if: not is_int(n)` |
-| `n: Int` | `n is Int` |
-| `1 \|\| 2`, `1 or 2` | `1 \| 2` |
-| `1..3`, `1..=3`, `'a'..'z'` | a guard: `n if: n >= 1 and n <= 3` |
-| `[a, *rest]`, `[a, ..rest]`, `[a, rest...]` | `[a, ...rest]` |
-| `{a, ...rest}` | `{a}`: a Map pattern ignores keys it does not name |
-| `{a = 1}`, `[a = 1]` | no default values; `{a?}`, then `a or 1` |
-| `{a as b}` | `{a: b}` |
-| `{'a': v}`, `{1: v}`, `{if: v}` | `{a: v}`, `{[1]: v}`, `{['if']: v}` |
-| `n when n > 0`, `n if n > 0`, `n && n > 0` | `n if: n > 0` |
+Outside brackets, a `def` pattern ends at the end of the line, as any statement does (see [`lang.lexical`]).

@@ -1,15 +1,16 @@
 # Arrays and Maps
 
 Single values only go so far.
-Frost has two structured types for holding several values at once:
-an Array is an ordered sequence of elements, and a Map is a collection of entries, each a key with its value.
-This page shows how to write them, how to read them, how to make changed copies of them, and how to pull them apart with `def`.
+Frost has two types for holding several values at once.
+An Array is an ordered list of elements.
+A Map is a collection of entries, and each entry is a key with its value.
+This page shows how to write them, read them, make updated copies of them, and take them apart with `def`.
 By the end, the shop's orders are an Array of Maps, ready for the functions of the next pages.
 
 ## Arrays
 
-An Array is written as its elements in square brackets, separated by commas.
-The elements may be any values, in any mix, and Arrays nest.
+To write an Array, put its elements in square brackets, separated by commas.
+The elements may be any values, in any mix, and an Array may hold other Arrays.
 [`global@len`] counts an Array's elements, as it counts a String's characters:
 
 ```frost
@@ -21,7 +22,7 @@ def mixed = ['apple', 3, 2.5, null, [1, 2]]
 
 Indexing reads one element: `xs[0]` is the first.
 A negative index counts from the end, so `xs[-1]` is the last.
-An index out of range gives `null` rather than an error:
+An index out of range gives `null`, not an error:
 
 ```frost
 def fruits = ['apple', 'pear', 'plum']
@@ -29,12 +30,22 @@ def fruits = ['apple', 'pear', 'plum']
 #= {result: ['apple', 'plum', 'plum', null]}
 ```
 
-A long Array may span lines, one element per line, as the shop's orders do at the end of this page.
-Elements on separate lines still need their commas, and a comma after the last element is permitted.
+Inside the brackets, line breaks may appear freely, such as between elements.
+The commas are still needed.
+A comma after the last element is allowed, which helps when each element has its own line:
+
+```frost
+def primes = [
+    2, 3, 5,
+    7, 11,
+]
+len(primes)
+#= {result: 5}
+```
 
 ## Maps
 
-A Map is written as its entries in braces.
+To write a Map, put its entries in braces, separated by commas.
 Each entry is a key, a colon, and a value.
 Indexing reads an entry by its key, as it reads an Array's element by its index.
 Here is one order from the shop, and its total:
@@ -46,39 +57,58 @@ order['qty'] * order['price']
 ```
 
 A key written as a name, like `item`, is the String key `'item'`.
-Any other key goes in brackets, whether a String that is not a name or a key of another type:
+Any other key goes in square brackets.
+Inside the brackets you may write any expression, as long as its value is a valid key (see below).
+Here the keys are a String that is not a name, a number, a Bool, and the value of `field`:
 
 ```frost
-def m = {['my-key']: 1, [1]: 'one', [true]: 'yes'}
-[m['my-key'], m[1], m[true]]
-#= {result: [1, 'one', 'yes']}
+def field = 'price'
+def m = {['my-key']: 1, [1]: 'one', [true]: 'yes', [field]: 2}
+[m['my-key'], m[1], m[true], m['price']]
+#= {result: [1, 'one', 'yes', 2]}
 ```
 
-A key may be a Bool, Int, Float, String, or Bytes, and nothing else.
-A key of any other type raises an error:
-
-```frost
-{[[1, 2]]: 'pair'}
-#= {raises: 'Type Array is not a valid Map key'}
-```
-
-An entry's value, though, may be any value at all, including an Array or another Map.
-
-A name alone is a shorthand entry: `{item, qty}` is `{item: item, qty: qty}`.
+A name alone is a shorthand entry: `{item, qty}` is the same as `{item: item, qty: qty}`.
 
 ```frost
 def item = 'pear'
 def qty = 1
 {item, qty, price: 3}
-#= {result: {item: 'pear', qty: 1, price: 3}}
+#= {result: {item: 'pear', price: 3, qty: 1}}
+```
+
+A Map may span lines the same way an Array does, and a comma after the last entry is allowed:
+
+```frost
+def order = {
+    item: 'apple',
+    qty: 3,
+    price: 2,
+}
+order['item']
+#= {result: 'apple'}
+```
+
+Each key must stay on the same line as its colon, though.
+
+An entry's value may be any value, including an Array or another Map.
+Keys are more limited.
+A key must be a Bool, Int, Float, String, or Bytes.
+A key of any other type raises an error.
+Here the key is an Array:
+
+```frost
+def pair = [1, 2]
+{[pair]: 'pair'}
+#= {raises: 'Map key'}
 ```
 
 ## Reading a Map
 
 There are two ways to read an entry.
 Field access, `order.qty`, reads a key written as a name.
-Indexing, `order['qty']`, reads any key, including one computed as the script runs.
-For a key that is present, the two agree:
+Indexing, `order['qty']`, reads any key, including one computed while the script runs.
+When the key is present, both give the same value:
 
 ```frost
 def order = {item: 'apple', qty: 3, price: 2}
@@ -87,17 +117,18 @@ def field = 'price'
 #= {result: [3, 3, 2]}
 ```
 
-They differ for a key that is missing, and this is the difference to remember.
-Field access raises an error, suggesting a near key if the Map has one:
+When the key is missing, they differ.
+Field access raises an error:
 
 ```frost
 def order = {item: 'apple', qty: 3, price: 2}
 order.qyt
-#= {raises: 'did you mean "qty"?'}
+#= {raises: 'no value'}
 ```
 
 Indexing gives `null` instead.
-Since `null` is falsy, `m['k'] or default` reads an entry that may be missing, with a fallback:
+Since `null` is falsy, `m['k'] or default` reads an entry that may be missing and gives a fallback.
+(The fallback is also used when the entry's value is `false`.)
 
 ```frost
 def order = {item: 'apple', qty: 3, price: 2}
@@ -106,12 +137,13 @@ def order = {item: 'apple', qty: 3, price: 2}
 ```
 
 Use field access when the key must be there, so that a typo is caught.
-Use indexing when the key may be absent.
+Use indexing when the key may be missing.
 
 ## Key order
 
-A Map keeps its entries sorted by key, whatever order they were written in.
-[`global@keys`] and [`global@values`] list a Map's keys and values in that order, and printing a Map shows its entries in it too:
+A Map keeps its entries sorted by key, whatever order you write them in.
+[`global@keys`] and [`global@values`] list a Map's keys and values in that order.
+Printing a Map shows its entries in that order too.
 
 ```frost
 def order = {qty: 3, item: 'apple', price: 2}
@@ -119,13 +151,14 @@ def order = {qty: 3, item: 'apple', price: 2}
 #= {result: [['item', 'price', 'qty'], ['apple', 2, 3]]}
 ```
 
-Two Maps with the same entries are equal, however they were written.
+Two Maps with the same entries are equal, whatever order they were written in.
 [`lang.types.collections`] gives the full ordering rule for keys of every type.
 
-## Changed copies, not changes
+## Making updated copies
 
-A value never changes once made, and Arrays and Maps are values like any other (see [`lang.types`]).
-You never change an order; you make a new one from it.
+A value never changes once it is made, and Arrays and Maps are values like any other (see [`lang.types`]).
+So you never change an Array or a Map.
+Instead, you make a new one from the old one.
 
 `+` joins two Arrays end to end:
 
@@ -134,36 +167,40 @@ You never change an order; you make a new one from it.
 #= {result: [1, 2, 3, 4]}
 ```
 
-On two Maps, `+` merges: the result has the entries of both, and where both have a key, the right side's value wins.
-So `order + {qty: 4}` is a new order with a different quantity, and `order` itself is unchanged:
+On two Maps, `+` merges them.
+The result has the entries of both.
+Where both have the same key, the value on the right wins.
+So `order + {qty: 4}` is a new order with a different quantity, and `order` itself stays the same:
 
 ```frost
 def order = {item: 'apple', qty: 3, price: 2}
 def bigger = order + {qty: 4}
 [bigger, order]
-#= {result: [{item: 'apple', qty: 4, price: 2}, {item: 'apple', qty: 3, price: 2}]}
+#= {result: [{item: 'apple', price: 2, qty: 4}, {item: 'apple', price: 2, qty: 3}]}
 ```
 
-The merge is not recursive: a Map nested inside is replaced whole, not merged:
+The merge goes only one level deep.
+A Map nested inside is replaced whole, not merged:
 
 ```frost
 {size: {w: 1, h: 2}} + {size: {w: 5}}
 #= {result: {size: {w: 5}}}
 ```
 
-Assigning to an entry or element, a habit from many languages, is rejected:
+Many languages let you assign to an entry or element.
+Frost does not, so this is rejected:
 
 ```rejected-frost
 order.qty = 4
 ```
 
-The error's help gives the working form: "Frost values are immutable; bind an updated value to a new name, like `def m2 = m + {k: v}`".
+Write `def bigger = order + {qty: 4}` instead, and use the new name from then on.
 
 ## Destructuring with def
 
-A `def` can pull a collection apart, binding several names at once.
+A `def` can take a collection apart and bind several names at once.
 This is called destructuring.
-An Array pattern binds elements by position, and `...rest` gathers the rest into an Array:
+An Array pattern binds elements by position, and `...rest` collects the remaining elements into an Array:
 
 ```frost
 def [first, second, ...rest] = [2, 3, 5, 7, 11]
@@ -172,7 +209,8 @@ def [first, second, ...rest] = [2, 3, 5, 7, 11]
 ```
 
 A Map pattern binds entries by key.
-`{item}` binds the name `item` to the `'item'` entry's value, and `qty: n` binds the `'qty'` entry's value to the name `n`:
+`{item}` binds the name `item` to the value of the `'item'` entry.
+`qty: n` binds the value of the `'qty'` entry to the name `n`.
 
 ```frost
 def order = {item: 'apple', qty: 3, price: 2}
@@ -181,14 +219,18 @@ $'${n} x ${item}'
 #= {result: '3 x apple'}
 ```
 
-A Map pattern need not name every key, but every key it names must be present, unless marked optional with a `?`, as in `{coupon?}`.
-An Array pattern without a rest binding needs exactly the right number of elements.
-A `def` whose pattern does not match raises an error:
+A Map pattern does not need to name every key.
+Every key it names must be present, though.
+To make a key optional, mark it with `?`, as in `{coupon?}`; if the key is missing, the name is bound to `null`.
+
+An Array pattern without `...rest` needs exactly as many elements as it names.
+With `...rest`, it needs at least that many.
+If a `def`'s pattern does not match, the `def` raises an error:
 
 ```frost
 def [a, b] = [1, 2, 3]
 a + b
-#= {raises: 'Pattern does not match: expected an Array of exactly 2 elements'}
+#= {raises: 'does not match'}
 ```
 
 `match` uses these same patterns, and does much more with them; [Pattern matching](frost:intro.matching) covers it.
@@ -197,7 +239,7 @@ a + b
 
 A handful of globals answer the everyday questions about collections.
 You have met `keys` and `values` already.
-[`global@has`] tells whether a Map has a key, or an Array an index.
+[`global@has`] tells whether a Map has a key, or an Array has an index.
 Unlike indexing, it can tell a missing key from an entry whose value is `null`:
 
 ```frost
@@ -206,7 +248,8 @@ def order = {item: 'pear', coupon: null}
 #= {result: [true, false, true, false]}
 ```
 
-[`global@dig`] follows a path of keys and indexes into nested collections, and gives `null` if any step is missing:
+[`global@dig`] follows a path of keys and indexes into nested collections.
+It gives `null` if any step is missing:
 
 ```frost
 def shop = {orders: [{item: 'apple'}, {item: 'pear', coupon: 'HALF'}]}
@@ -214,20 +257,22 @@ def shop = {orders: [{item: 'apple'}, {item: 'pear', coupon: 'HALF'}]}
 #= {result: ['HALF', null, null]}
 ```
 
-[`global@range`] makes an Array of Ints up to, but not including, an end.
-You may also give a start, and then a step:
+[`global@range`] makes an Array of Ints.
+`range(n)` counts from 0 up to, but not including, `n`.
+With two arguments, the first is the start and the second is the end.
+A third argument is the step:
 
 ```frost
 [range(4), range(2, 5), range(0, 10, 5)]
 #= {result: [[0, 1, 2, 3], [2, 3, 4], [0, 5]]}
 ```
 
-Each global's entry has the details, and [`lang.types.collections`] lists more.
+Each global's link leads to its full description, and [`lang.types.collections`] lists more globals for collections.
 
 ## The shop's orders
 
 With Arrays and Maps, the shop's orders become data: an Array with one Map per order.
-The pear order carries a coupon; the others have no `coupon` key at all.
+The pear order has a coupon; the others have no `coupon` key at all.
 
 ```frost
 def orders = [
@@ -240,6 +285,7 @@ def {item, qty} = orders[1]
 #= {result: [3, '1 x pear', 'HALF', 'none']}
 ```
 
-For the full story of Arrays and Maps, see [`lang.types.collections`]; `+` is on [`lang.operators`], and `def` and its patterns are on [`lang.bindings`] and [`lang.patterns`].
+For the full story of Arrays and Maps, see [`lang.types.collections`].
+`+` is on [`lang.operators`], and `def` and its patterns are on [`lang.bindings`] and [`lang.patterns`].
 
-Next, [Functions](frost:intro.functions) gives these orders their helpers; later pages total, sort, and group them.
+Next, [Functions](frost:intro.functions) writes helper functions that work on these orders; later pages total, sort, and group them.

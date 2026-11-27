@@ -1,10 +1,11 @@
 # Bindings
 
 A binding gives a name to a value.
-The `def` statement makes one; parameters, `defn`, and the patterns of `match` arms make others.
+The `def` statement makes one.
+Parameters, `defn`, and the patterns of `match` arms make others.
 A binding is never reassigned.
 A name is visible from its definition to the end of its scope.
-A binding in an inner scope may shadow it.
+An inner scope may bind the same name again, which hides (shadows) the outer binding.
 
 ## Definitions
 
@@ -16,7 +17,8 @@ x
 #= {result: 5}
 ```
 
-The left side of `=` is a pattern, so a `def` may also destructure its value and bind several names at once:
+The left side of `=` is a pattern (see [`lang.patterns`]).
+So a `def` can also take its value apart and bind several names at once:
 
 ```frost
 def [first, ...others] = [1, 2, 3]
@@ -25,10 +27,17 @@ def {name} = {name: 'frost', version: 1}
 #= {result: [1, [2, 3], 'frost']}
 ```
 
-Every pattern form is described in [`lang.patterns`].
-This page covers only the rules particular to `def`.
+A `def` pattern may have a type constraint, as in a `match` arm:
 
-Each binding may read every binding made before it:
+```frost
+def count is Int = len([1, 2, 3])
+count
+#= {result: 3}
+```
+
+A `def` pattern cannot have a guard (an `if:` condition after the pattern); only a `match` arm may have one.
+
+Each definition can read every binding made before it:
 
 ```frost
 def a = 1
@@ -38,8 +47,8 @@ def c = a + b
 #= {result: [1, 2, 3]}
 ```
 
-A binding holds a value of any type, unchanged.
-A name bound to `null` is still bound, and reading it yields `null`:
+A name can be bound to a value of any type, including `null`.
+A name bound to `null` is still bound, and reading it gives `null`:
 
 ```frost
 def nothing = null
@@ -48,16 +57,17 @@ def nothing = null
 ```
 
 A `def` is a statement, not an expression (see [`lang.overview`]).
-It may appear at the top level of a script, in a `do` block (see [`lang.expressions`]), and in a lambda's block body (see [`lang.functions`]).
-Anywhere else, it is rejected with "expected an expression, but found `def`".
+It can appear at the top level of a script, in a `do` block (see [`lang.expressions`]), and in a lambda's block body (see [`lang.functions`]).
+It cannot appear where an expression is expected, such as inside parentheses or as an `if` branch.
+To use a `def` there, put it in a `do` block.
 
-`export def` exports what it binds; it is described in [`lang.modules`].
+`export def` binds its names and also exports them; see [`lang.modules`].
 
 ### Evaluation
 
-A `def` evaluates its value once, where the `def` runs.
-It then matches the pattern against that value.
-Reading the name again does not evaluate the value again:
+A `def` evaluates its value once, at the point where the `def` runs.
+Then it matches the pattern against that value.
+Reading the name later does not evaluate the value again:
 
 ```frost
 def x = do {
@@ -68,7 +78,7 @@ def x = do {
 #= {result: [5, 5, 5], printed: ['computing']}
 ```
 
-Definitions run in the order they are written, interleaved with the expressions around them:
+Definitions run in the order they are written, mixed with the expressions around them:
 
 ```frost
 def a = do {
@@ -84,8 +94,8 @@ a + b
 #= {result: 3, printed: ['one', 'two', 'three']}
 ```
 
-An error raised while evaluating the value propagates out of the `def`.
-Nothing after the `def` runs, neither with the name bound to `null` nor without it (raising and catching: [`lang.errors`]):
+If evaluating the value raises an error, the `def` raises it too.
+The name is not bound, and the code after the `def` does not run (to catch an error, see [`lang.errors`]):
 
 ```frost
 def x = error('boom')
@@ -94,39 +104,28 @@ x
 #= {raises: 'boom', printed: []}
 ```
 
-A `def` runs only when control reaches it, so one in a branch not taken raises nothing ([`lang.errors`]).
-It runs even if nothing reads its name, so its effects and errors happen:
+A `def` runs only when the script reaches it.
+So a `def` inside a `do` block in an `if` branch that is not taken raises nothing.
+A `def` runs even if nothing reads its name, so its effects and errors still happen:
 
 ```frost
 def logged = print('ran')
 def failed = 1 % 0
 'unreached'
-#= {raises: 'modulus by zero', printed: ['ran']}
+#= {raises: 'by zero', printed: ['ran']}
 ```
 
 If the value does not match the pattern, the `def` raises an error; see [`lang.patterns`].
 
-### Guards
-
-A `def` pattern may carry a type constraint, as any pattern may ([`lang.patterns`]), but it takes no guard.
-`def x if: x > 0 = 1` is rejected with "expected `=`, but found `if`", and the help "a `def` pattern takes no guard; a guard belongs to a `match` arm".
-
 ### A definition must bind a name
 
 A `def` pattern must bind at least one name.
-A `def` whose pattern binds none is the compile error "this `def` binds no name".
-These patterns bind nothing:
+So `def _ = f()` is rejected.
+So is any other pattern that binds no name, such as `def [_, 1] = xs` or `def [] = xs`.
+A value pattern binds no name either: `def (x) = 1` only compares the value with `x`.
+To run an expression only for its effect, write the expression on its own line, without `def`.
 
-| Pattern | Example |
-|---|---|
-| A discard | `def _ = f()` |
-| A literal | `def 1 = x`, `def null = x`, `def true = x` |
-| A value pattern | `def (x) = 1` |
-| An empty Array or Map pattern | `def [] = xs`, `def {} = m` |
-| A pattern of only discards | `def [_, _] = pair` |
-
-The rule holds even in code that never runs.
-One bound name suffices; the other parts may be discards:
+A pattern needs only one name; its other parts may be discards:
 
 ```frost
 def [a, _] = [1, 2]
@@ -134,59 +133,41 @@ a
 #= {result: 1}
 ```
 
-### Malformed definitions
+The abbreviated-lambda placeholders, `$`, `$1` to `$9`, and `$$`, cannot be bound by a `def`; see [`lang.functions`].
 
-A `def` must give its pattern a value.
-Line breaks in a `def` follow [`lang.lexical`].
-Each of these is rejected:
+### Line breaks in a definition
 
-| Written | Rejected with |
-|---|---|
-| `def x` | "expected `=`, but found a line break" |
-| `def x 1` | "expected `=`, but found `1`" |
-| `def x`, then `= 1` on the next line | "expected `=`, but found a line break" |
-| `def x =`, then `1` on the next line | "expected an expression, but found a line break" |
-| `def` alone | "expected a pattern, but found a line break" |
-| `def + = 1` | "expected a pattern, but found `+`" |
-| `def f(x) = x` | "`def` takes no parameters" |
-| `def $ = 1` | "expected a pattern, but found `$`" |
+A `def` needs a pattern, then `=`, then a value.
+A line break cannot come right after `def`, right before `=`, or right after `=`.
+Inside brackets, line breaks may appear freely, so a bracketed pattern or value may span several lines.
+The general rules for line breaks, and their few exceptions inside brackets, are in [`lang.lexical`].
 
-A `def` followed by a name and `(` is taken for a function definition.
-Its error, "`def` takes no parameters", carries a label suggesting `defn` with the name written: here, "to define a function, write `defn add(...) -> ...`".
-For `export def` with parameters, see [`lang.modules`].
+### Defining a function
+
+A named function is defined with `defn`, or with `def` and a lambda:
+
+```frost
+defn add(x, y) -> x + y
+def mul = fn x, y -> x * y
+[add(1, 2), mul(2, 3)]
+#= {result: [3, 6]}
+```
+
+`def` followed by a parameter list is rejected; write `defn` instead:
 
 ```rejected-frost
 def add(x, y) -> x + y
 ```
 
-The working form:
-
-```frost
-defn add(x, y) -> x + y
-add(1, 2)
-#= {result: 3}
-```
-
-The suggestion is not offered for `def _(x)` or `def f is Int(x)`, which `defn` cannot mean.
-Each is rejected with "expected `=`, but found `(`".
-`defn` is described in [`lang.functions`].
-
-For the placeholders `$`, `$1` to `$9`, and `$$` in a `def` pattern, see [`lang.functions`].
+`defn`, and how a function calls itself, are described in [`lang.functions`].
+For `export defn`, see [`lang.modules`].
 
 ## No reassignment
 
-`=` appears only in a `def`.
-There is no assignment: once bound, a name keeps its value to the end of its scope.
+Once a name is bound, it keeps its value to the end of its scope.
+There is no assignment: `=` appears only in a `def`.
 (Values never change either; see [`lang.overview`].)
-An updated value is bound to a new name:
-
-```rejected-frost
-def count = 1
-count = count + 1
-```
-
-This is rejected with the help "Frost values are immutable; bind an updated value to a new name with `def`".
-The working form:
+To get an updated value, bind it to a new name:
 
 ```frost
 def count = 1
@@ -195,28 +176,25 @@ def next_count = count + 1
 #= {result: [1, 2]}
 ```
 
-An inner scope may also bind the same name again, shadowing the outer binding (see Shadowing, below).
+Assigning to a name that is already bound is rejected:
 
-Forms carried over from other languages are rejected, each with help naming the Frost form.
-Where the help names the keyword, the operator, or the name, it repeats them as the script wrote them.
-The help for a bound name's reassignment is the same whatever the name:
+```rejected-frost
+def count = 1
+count = count + 1
+```
 
-| Written | Help |
-|---|---|
-| `let x = 5` (also `let mut`, `let rec`) | Frost has no `let`; bind a name with `def`: `def x = ...` |
-| `var count = 0` (also `const`, `local`, `val`, `mut`) | Frost has no `var`; bind a name with `def`: `def count = ...` |
-| `x := 1` | Frost has no `:=`; bind a name with `def`: `def x = ...` |
-| `x = 42`, with `x` not bound | Frost has no assignment; bind a new name with `def`: `def x = ...` |
-| `x = x + 1`, with `x` bound | Frost values are immutable; bind an updated value to a new name with `def` |
-| `x += 1` (also `-=`, `*=`, `/=`, `%=`) | Frost has no `+=`; bind the result to a new name with `def` |
-| `x++`, `++x` | Frost has no `++`; bind the result to a new name with `def` |
-| `x--` | Frost has no `--`; bind the result to a new name with `def` |
-| `def a, b = 1, 2`, or `[a, b] = [1, 2]` | to bind several names, destructure with `def`: `def [a, b] = ...` |
-| `add(a, b) = a + b` | define a function with `defn add(...) -> ...` |
+An inner scope may also bind the same name again, which shadows the outer binding (see Shadowing, below).
 
-Assignment to an element or an entry is rejected too (see [`lang.types`]).
-Only `const` followed by a name draws its help.
-`const(5)` is an ordinary call of the global [`global@const`]:
+Frost has none of the usual alternatives to `def` and assignment:
+
+- There is no `let`, `var`, `const`, or `:=`; write `def`.
+- There is no compound assignment such as `+=`, and no increment or decrement operator such as `++`; bind the result to a new name.
+- There is no multiple assignment such as `a, b = 1, 2`; take a value apart with a pattern instead: `def [a, b] = [1, 2]`.
+- There is no `add(x, y) = x + y` form; define a function with `defn` or with `def` and a lambda.
+- There is no assignment to an element or an entry, such as `xs[0] = 1` or `m.key = 2` (see [`lang.types`]).
+
+`const` is not a keyword.
+[`global@const`] is an ordinary global function:
 
 ```frost
 def five = const(5)
@@ -226,21 +204,23 @@ five()
 
 ## Scope
 
-Scope is lexical: a name refers to the binding visible where the name is written.
-These are the scopes, each nested in the one around it:
+Scope is lexical: a name refers to the binding that is visible where the name is written.
+These are the scopes, each nested inside the one around it:
 
 | Scope | Its bindings |
 |---|---|
 | The script's top level | Its `def`, `defn`, and `export` definitions |
 | A `do` block | Its `def` and `defn` definitions |
-| A lambda | Its parameters, its rest parameter, a named lambda's function name, and the definitions of its block body |
-| A `match` arm | Its pattern's bindings, visible in its guard and its result |
+| A lambda | Its parameters, its rest parameter, a named lambda's function name, and the definitions in its block body |
+| A `match` arm | Its pattern's bindings, which its guard and its result can read |
 
-The globals are in a scope around every script's top level, and the names a host pre-binds are in a scope between the two (see [`lang.overview`]).
-An `if` branch is an expression, not a scope of its own.
-A `do` block in a branch is its own scope, as anywhere.
+Around the top level are two more scopes (see [`lang.overview`]).
+The first holds the names that the host, the application running the script, provides.
+Around that are the globals.
+An `if` branch is an expression, not a scope.
+A `do` block in a branch is its own scope, as it is anywhere.
 
-A binding is visible from its definition to the end of its scope, including in every scope nested inside:
+A binding is visible from its definition to the end of its scope, including every scope nested inside:
 
 ```frost
 def a = 1000
@@ -254,21 +234,12 @@ do {
 #= {result: 1110}
 ```
 
-It is not visible after its scope ends, nor in a sibling scope:
+A binding is not visible after its scope ends, or in a sibling scope.
+For example, a name defined in a `do` block cannot be read after the block.
+A lambda's parameters and body bindings cannot be read outside the lambda.
+A `match` arm's bindings cannot be read in another arm or after the `match`.
 
-```rejected-frost
-def y = do {
-    def z = 1
-    z
-}
-z
-```
-
-This is rejected with "`z` is not defined".
-In the same way, a lambda's parameters and body bindings are not visible outside it.
-An arm's bindings are not visible in another arm or after the `match`.
-
-A binding made in a `do` block can outlive the block inside a lambda that captures it (captures: [`lang.functions`]):
+A lambda can keep a binding from a `do` block alive after the block ends, by capturing it (see [`lang.functions`]):
 
 ```frost
 def get = do {
@@ -281,23 +252,27 @@ get()
 
 ### Names that are not defined
 
-Reading a name that has no binding is a compile error, "`x` is not defined", so the script does not run at all (see [`lang.errors`]).
-It is found wherever the name is written, including code that would never run: an untaken branch, a lambda never called, an operand of `and` or `or` that is skipped, a guard, a value pattern, a computed key, or an interpolation.
+Reading a name that has no binding is an error.
+It is found before the script runs, so the script does not run at all (see [`lang.errors`]).
+It is found wherever the name is written, even in code that would never run.
+That includes an `if` branch not taken, a lambda never called, and a skipped operand of `and` or `or`.
+It also includes a `match` arm's guard (`if: cond`), a value pattern (`(expr)`), a computed key (`{[k]: v}`), and an interpolation (`${...}`).
+For example, this script is rejected, though the branch never runs:
 
 ```rejected-frost
 if false: missing
 else: 2
 ```
 
-This is rejected with "`missing` is not defined".
-
-The discard `_` ([`lang.lexical`]) and a field name ([`lang.expressions`]) are not bindings.
+A field name, as in `m.foo`, is not a name lookup, so `foo` need not be bound (see [`lang.expressions`]).
+The discard `_` is not a binding, so reading `_` is rejected like reading any name that is not defined (see [`lang.lexical`]).
 
 ### No forward references
 
 A name is bound only from its definition on.
-Reading it before its definition is the error "`x` is not defined".
-This holds at the top level, in a block, and in a lambda body that runs only after the later definition:
+Before its definition, a use of the name refers to an outer binding of the same name, if there is one (see Shadowing, below).
+If there is none, the name is not defined.
+This holds at the top level, in a block, and even in a lambda body that runs only after the later definition:
 
 ```rejected-frost
 def f = fn -> later
@@ -305,58 +280,51 @@ def later = 5
 f()
 ```
 
-This is rejected with "`later` is not defined".
+Define `later` before `f` instead.
 
-A `def`'s value cannot read the name the `def` binds.
-A destructuring `def`'s value cannot read any name its pattern binds:
-
-```rejected-frost
-def x = x
-def [a, b] = [1, a]
-```
-
-Each line is rejected with "`x` is not defined" and "`a` is not defined" in turn.
+A `def`'s own names are not yet bound inside its value.
+So `def x = x` is rejected when there is no outer `x`, and so is `def [a, b] = [1, a]`.
 How a function calls itself is described in [`lang.functions`].
 
-A `def`'s value may still bind its own name in an inner scope:
+The value of `def x = ...` may itself contain an inner scope that binds its own `x`, such as a `do` block or a lambda with a parameter named `x`:
 
 ```frost
-def block = do {
-    def block = 5
-    block
+def x = do {
+    def x = 5
+    x + 1
 }
-def param = fn param -> param
-[block, param(7)]
-#= {result: [5, 7]}
+x
+#= {result: 6}
 ```
 
 ## Redefinition
 
-A name may be bound once per scope.
-A second `def`, `defn`, or `export def` of a name in the same scope is the error "`x` is already bound".
-This holds whatever the value, and even after the first binding has been read:
+A name may be bound only once in each scope.
+A second `def`, `defn`, or `export def` of the same name in the same scope is rejected.
+This holds even when both values are the same:
 
 ```rejected-frost
 def x = 1
-def y = x
-def x = 2
+def x = 1
 ```
 
-The rule holds in every scope, and in code that never runs.
-The rule also covers a pattern ([`lang.patterns`]) and a parameter list ([`lang.functions`]).
+To get a new value, bind a new name, or bind the name again in an inner scope (see Shadowing, below).
+The rule is checked before the script runs, so it applies to code that never runs too.
+It also applies to the names in one pattern ([`lang.patterns`]) and in one parameter list ([`lang.functions`]).
 
-A lambda's parameters, its rest parameter, and a named lambda's function name share one scope with its block body, so the body cannot rebind them:
+A lambda's parameters, its rest parameter, and a named lambda's function name are in the same scope as its block body.
+So the block body cannot define those names again:
 
 ```rejected-frost
 def f = fn x -> {
-    def x = 2
+    def x = x + 1
     x
 }
 ```
 
-This is rejected with "`x` is already bound".
-
-A `do` block is a new scope, so a `do` block in the body, or a `do` block as the whole body, may rebind a parameter, as may a nested lambda:
+A `do` block opens a new scope, so it may bind those names again, whether the `do` block is the whole body or nested inside it.
+So may a nested lambda.
+Here the body is a `do` block, which is accepted:
 
 ```frost
 def f = fn x -> do {
@@ -367,7 +335,7 @@ f(1)
 #= {result: 2}
 ```
 
-In the same way, a `do` block in a match arm's result may rebind the arm's bindings:
+In the same way, a `do` block in a `match` arm's result may bind the arm's names again:
 
 ```frost
 defn bump(v) -> match v {
@@ -380,7 +348,7 @@ bump(3)
 #= {result: 4}
 ```
 
-The discard `_` may repeat, since it binds nothing ([`lang.patterns`]).
+The discard `_` may appear any number of times, since it binds nothing ([`lang.patterns`]).
 Sibling scopes, such as two `do` blocks or two lambdas, may each bind the same name:
 
 ```frost
@@ -398,10 +366,10 @@ a + b
 
 ## Shadowing
 
-A binding in an inner scope with the name of an outer binding shadows it.
+When an inner scope binds a name that an outer scope has already bound, the inner binding shadows the outer one.
 Inside the inner scope, the name refers to the inner binding.
-After the scope ends, the outer binding is visible again, unchanged.
-A shadow may have any type, including Null, at any depth:
+After the inner scope ends, the outer binding is visible again, unchanged.
+Shadowing works at any nesting depth, and the inner value need not have the same type as the outer one:
 
 ```frost
 def x = 1
@@ -418,7 +386,7 @@ def inner = do {
 ```
 
 A shadow begins at its definition.
-Before it, the inner scope reads the outer binding.
+Before that point, the inner scope reads the outer binding.
 The shadow's own value may read the name it shadows:
 
 ```frost
@@ -431,7 +399,8 @@ do {
 #= {result: [1, 2]}
 ```
 
-A lambda created before a shadow keeps the outer binding, since it captures the binding visible where it is written (see [`lang.functions`]):
+A lambda captures the binding that is visible where the lambda is written.
+So a lambda created before a shadow keeps the outer binding (see [`lang.functions`]):
 
 ```frost
 def x = 1
@@ -444,25 +413,25 @@ outer()
 #= {result: [1, 2]}
 ```
 
-Parameters, rest parameters, named lambdas' function names, and match arm bindings shadow outer names as `def` does:
+Parameters, rest parameters, named lambdas' function names, and `match` arm bindings shadow outer names in the same way as `def`:
 
 ```frost
 def x = 'outer'
 def f = fn x -> x
 def g = fn ...x -> x
-def h = fn x(n) -> if n > 0: x(n - 1) else: 'named'
+def h = fn x() -> type(x)
 def r = match 'arm' {
     x => x,
 }
-[f('param'), g(1, 2), h(1), r, x]
-#= {result: ['param', [1, 2], 'named', 'arm', 'outer']}
+[f('param'), g(1, 2), h(), r, x]
+#= {result: ['param', [1, 2], 'Function', 'arm', 'outer']}
 ```
 
 ### Shadowing globals
 
 A global is an ordinary name in the scope around the top level.
-Any binding may shadow it: a `def`, `defn`, or `export def`, a parameter, a named lambda's function name, or a match arm binding.
-The shadow ends with its scope, and the global is visible again after it:
+Any binding may shadow it: a `def`, `defn`, or `export def`, a parameter, a named lambda's function name, or a `match` arm binding.
+The shadow ends with its scope, and after that the global is visible again:
 
 ```frost
 def inner = do {
@@ -473,7 +442,6 @@ def inner = do {
 #= {result: [6, 'Int']}
 ```
 
-A global's name, like any name, may be bound once per scope: a second `def` of [`global@len`] at the top level is "`len` is already bound".
 A shadow's value may read the global it shadows:
 
 ```frost
@@ -482,27 +450,31 @@ len([1, 2, 3])
 #= {result: 6}
 ```
 
-A shadow replaces the global for every read of the name in its scope, so a shadowed [`global@print`] does not print:
+The usual rules still apply: for example, the top level may define `len` only once.
+
+A shadow replaces the global for every read of the name in its scope.
+So a shadowed [`global@print`] does not print:
 
 ```frost
-def print = fn s -> 'kept: ' + s
+def print = $('kept: ' + $)
 print('hello')
 #= {result: 'kept: hello', printed: []}
 ```
 
 Shadowing changes only the script's own reads of the name.
 The modules the script imports still read the global.
-The globals keep their behavior, including any global that uses another: [`global@curry`] works the same with [`global@call`] shadowed.
+The globals keep their behavior too, even one that calls another global.
+For example, [`global@curry`] calls [`global@call`], and it works the same when a script shadows `call`:
 
 ```frost
 def call = fn ...rest -> 'mine'
-def add1 = curry(fn a, b -> a + b, 1)
+def add1 = curry($($1 + $2), 1)
 [add1(2), call(1)]
 #= {result: [3, 'mine']}
 ```
 
 A type name such as `String` is not a global but a contextual keyword.
-Binding one is valid, and draws a warning (see [`lang.lexical`]).
+Binding one is allowed, but it draws a warning (see [`lang.lexical`]).
 
 ## Unused bindings
 

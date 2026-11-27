@@ -1,43 +1,50 @@
 # Overview
 
-What a Frost script is and how it runs: its statements, its value and exports, immutable values, the globals, and the host that runs it.
+What a Frost script is and how it runs: its statements, its value and exports, immutable values, repetition without loops, the globals, and the host that runs it.
 
 Frost is a dynamically typed functional language, made to be embedded in a host application.
-This reference describes the language completely and exactly, one topic per page.
-It is not the place to start learning Frost; for that, see the [introduction](frost:intro.welcome).
+A *host* is the program that runs a script and uses its results; the last section of this page describes how.
+This reference describes the whole language in detail, one topic per page.
+It is not the place to start learning Frost; for that, read the [introduction](frost:intro.welcome).
 
 ## Scripts
 
-A script is a sequence of statements, each run once, in order.
+A script is a sequence of statements.
+Each statement runs once, in order.
 Statements are separated by line breaks or `;` (see [`lang.lexical`]).
 
-A statement is either a definition or an expression:
+A statement is either a definition or an expression.
+The first three forms below are definitions:
 
 | Statement | Form | See |
 |---|---|---|
 | Definition | `def pattern = value` | [`lang.bindings`] |
 | Function definition | `defn name(parameters) -> body` | [`lang.functions`] |
-| Export | `export def ...` or `export defn ...` | [`lang.modules`] |
-| Expression statement | any expression | [`lang.expressions`] |
+| Exported definition | `export def ...` or `export defn ...` | [`lang.modules`] |
+| Expression | any expression | [`lang.expressions`] |
 
-Everything that is not a definition is an expression.
 Every expression has a value.
-A definition has no value, so it cannot stand where an expression is expected, even in parentheses.
-Writing one there is a compile error, "expected an expression, but found `def`" (or `defn`).
-Its help names the fix; here, it reads "a definition is a statement; for statements inside an expression, use a block: `do { ... }`":
+A definition has no value.
+For this reason, a definition cannot appear where an expression is expected, even inside parentheses.
+To use statements inside an expression, write a [`do` expression](frost:lang.expressions):
 
-```rejected-frost
-def y = (def x = 1)
+```frost
+def total = do {
+    def x = 20
+    x * 2 + 2
+}
+total
+#= {result: 42}
 ```
 
-A [`do` expression](frost:lang.expressions) and a lambda's block body (see [`lang.functions`]) hold statements in the same way.
+A lambda's block body holds statements in the same way (see [`lang.functions`]).
 
-[`lang.errors`] describes warnings, and compile errors, which reject a script before any of it runs.
+A compile error rejects a script before any of it runs.
+[`lang.errors`] describes compile errors and warnings.
 
 ## The script's value
 
 The script's value is the value of its last statement, when that statement is an expression.
-It is also called the script's *tail*.
 The values of earlier statements are discarded:
 
 ```frost
@@ -56,11 +63,12 @@ print('one')
 #= {result: 'end', printed: ['one', 'two', 'three']}
 ```
 
-An error it raises still ends the script (see [`lang.errors`]).
+If such a statement raises an error, the error still ends the script (see [`lang.errors`]).
 
-The script's value may be of any type, a Function included.
+The script's value may be any value, including a Function, which the host can then call (see the last section of this page).
 
-A script whose last statement is a definition, whether a `def`, a destructuring `def`, or a `defn`, has the value `null`, whatever the definition binds:
+If the last statement is a definition, the script's value is `null`.
+This holds for every kind of definition, including a `def` that takes a value apart with a pattern ([`lang.patterns`]):
 
 ```frost
 def answer = 42
@@ -68,7 +76,7 @@ def answer = 42
 ```
 
 Only the last statement counts.
-An expression followed by a definition is not the script's value:
+An earlier expression does not become the script's value, even when only a definition follows it:
 
 ```frost
 def answer = 42
@@ -77,27 +85,17 @@ def unused = 1
 #= {result: null}
 ```
 
-A script with no statements has the value `null`.
-This holds for an empty script, a script of only comments and blank lines, and a script of only `;`:
-
-```frost
-# Nothing but a comment.
-#= {result: null}
-```
-
-Empty statements, from doubled or trailing `;`, and comments after the last statement do not change the script's value:
-
-```frost
-;1;;2; # the value is 2
-#= {result: 2}
-```
+A script with no statements, such as an empty script or one of only comments, blank lines, and `;`, has the value `null`.
+Empty statements (from doubled or trailing `;`) and comments after the last statement do not change the script's value.
 
 ## Exports
 
-A script's top-level definitions marked `export` are its exports: the bindings a host, or a script importing it, receives.
+A definition at the top level of a script may be marked `export`.
+The names it binds are the script's exports.
+A host that runs the script, or another script that imports it, receives them.
 
-Exports sit alongside the script's value.
-An export is not the script's value, even as the last statement:
+Exports are separate from the script's value.
+An export does not become the script's value, even as the last statement:
 
 ```frost
 export def answer = 42
@@ -105,13 +103,15 @@ export def answer = 42
 ```
 
 A script that runs to its end has two results: its value and its exports.
-A script that raises an error ends there: its result is the error, with no value and no exports.
-[`lang.modules`] describes exports in full, and how a script imports another.
+A script that raises an error stops there.
+Its result is the error, with no value and no exports.
+[`lang.modules`] describes exports in full, and how one script imports another.
 
 ## Immutability
 
-A value never changes.
-No operation changes a value in place: each builds a new value, and the value it started from is unchanged.
+Values in Frost never change.
+No operation changes a value in place.
+Each operation builds a new value instead, and the original value stays as it was.
 Here `xs + [3]` builds a new Array, and `xs` is still `[1, 2]`:
 
 ```frost
@@ -121,41 +121,41 @@ def ys = xs + [3]
 #= {result: [[1, 2], [1, 2, 3]]}
 ```
 
-A binding is never reassigned either.
-Reassigning a name is rejected (see [`lang.bindings`]), and so is assigning to an element or an entry (see [`lang.types`]).
+Bindings never change either.
+Frost has no assignment: once a name is bound, it keeps its value.
+An element of an Array or an entry of a Map cannot be assigned either (see [`lang.types`]).
+To work with an updated value, bind it to a new name with `def`.
+An inner scope may also bind the same name again.
+The new binding shadows the outer one; it does not change it (see [`lang.bindings`]).
 
-One global holds hidden state that may change: [`global@mutable_cell`] makes a cell whose contents a script may replace.
-The values a cell holds are themselves immutable.
+One global provides state that can change.
+[`global@mutable_cell`] makes a cell: a container whose contents a script can replace with another value.
+The values the cell holds are still immutable; only which value it holds can change.
 
-[`lang.bindings`] covers defining a name again, and shadowing.
 [`lang.types`] covers what immutability means for values that share parts.
 
 ## Side effects
 
-Frost is functional, but not pure: a function may have effects, such as printing, or reading or writing files.
-[`global@print`] prints (see [`lang.errors`]).
-Standard library modules such as [`std.fs`] and [`std.os`] reach files, the environment, and the clock.
-A host may offer modules of its own (see [`lang.modules`]).
+Frost is functional, but not pure.
+A function may have side effects, such as printing, or reading and writing files.
+[`global@print`] prints a value; the Printing section of [`lang.errors`] describes it.
+Standard library modules such as [`std.fs`] and [`std.os`] give access to files, environment variables, and the clock.
+A host may also provide modules of its own (see [`lang.modules`]).
 An effect happens when evaluation reaches it, in the order [`lang.expressions`] describes.
 
-## No loops
+## Repetition without loops
 
-Frost has no loop statements: no `for`, `while`, or `until`, and no comprehensions.
-Writing one is a compile error, whose help names the habit, as in "Frost has no `for` loop":
-
-```rejected-frost
-for x in [1, 2, 3]: print(x)
-```
-
-Functions do the iterating instead.
-The globals [`global@map`], [`global@filter`], [`global@reduce`], and [`global@each`] take a collection and a function to apply:
+Frost repeats work with functions, not with loop statements.
+The globals [`global@map`], [`global@filter`], [`global@reduce`], and [`global@each`] take a collection and a function, and apply the function across the collection's elements.
+In the example below, `@` passes the value on its left as the first argument of the call on its right, so `xs @ map(f)` is `map(xs, f)` (see [`lang.expressions`]).
+`$($ * 2)` is an abbreviated lambda, a short way to write `fn x -> x * 2` (see [`lang.functions`]):
 
 ```frost
-[1, 2, 3] @ map(fn x -> x * 2) @ filter(fn x -> x > 2)
+[1, 2, 3] @ map($($ * 2)) @ filter($($ > 2))
 #= {result: [4, 6]}
 ```
 
-Anything else repeats by recursion (see [`lang.functions`]):
+Any other repetition uses recursion (see [`lang.functions`]):
 
 ```frost
 defn countdown(n) -> if n == 0: [] else: [n] + countdown(n - 1)
@@ -163,46 +163,63 @@ countdown(3)
 #= {result: [3, 2, 1]}
 ```
 
+Frost has no loop statements: there is no `for`, `while`, or `until`, and there are no comprehensions.
+A loop written out of habit from another language is rejected:
+
+```rejected-frost
+for x in [1, 2, 3]: print(x)
+```
+
+Write `[1, 2, 3] @ each(print)` instead, or use another of the functions above.
+
 ## The globals
 
-The globals are the names every script has in scope without importing, such as [`global@len`], [`global@type`], and [`global@print`]:
+The globals are functions that every script can use without importing them, such as [`global@len`], [`global@type`], and [`global@print`]:
 
 ```frost
 [len('frost'), type(1.5)]
 #= {result: [5, 'Float']}
 ```
 
-Every global is a Function.
-The set of globals is the same in every script: a host does not add to it.
-Beyond the globals, the names in scope in a script are its own bindings and any its host pre-binds (see below).
-Further values come from the modules a script imports with [`global@import`] (see [`lang.modules`]).
+The set of globals is the same in every script; a host cannot add to it.
+Besides the globals, a script can use its own bindings and any names its host pre-binds (see below).
+More values come from the modules a script imports with [`global@import`] (see [`lang.modules`]).
 
-A global's name is an ordinary name, not a keyword: a script may bind it, shadowing the global (see [`lang.bindings`]).
+A global's name is an ordinary name, not a keyword.
+A script may bind the same name, which shadows the global (see [`lang.bindings`]).
 
 Frost values have no methods.
-`xs.map(f)` is [field access](frost:lang.expressions) on `xs`, reading an entry named `map`, not a call of the global [`global@map`]:
+To apply a global to a value, pass the value as an argument: write `map(xs, f)`, or `xs @ map(f)` with the threading operator.
+A global usually takes the value it works on as its first argument, which is where `@` puts it.
+
+`xs.map(f)` is [field access](frost:lang.expressions) followed by a call: it reads the entry named `map` from `xs`, and calls that entry with `f`.
+It does not call the global [`global@map`].
+Field access on an Array raises an error, and so does field access on a Map with no `map` entry:
 
 ```frost
 def xs = [1, 2]
-xs.map(fn x -> x * 2)
-#= {raises: 'Cannot index value of type Array'}
+xs.map($($ * 2))
+#= {raises: 'Cannot index'}
 ```
-
-A global takes the value it works on as an argument, usually the first: `map(xs, f)`, or with the threading operator, `xs @ map(f)` (see [`lang.expressions`]).
 
 ## How a host runs a script
 
-A host is the application running a script; the `frost` command is one host.
-A host compiles a script, runs it, and receives its value and its exports, or the error that ended it.
-It may call any function among them afterward, with arguments of its choosing.
+A host compiles a script and runs it.
+It then receives the script's value and its exports, or the error that ended the script.
+Afterward, it may call any Function found in the script's value or exports, with arguments of its choosing.
 
 A script is short-lived: it does its work and finishes.
-Anything that waits or repeats, such as handling a stream of events, belongs to the host, which may run a script for each event, or call a function the script exports.
+Work that waits or repeats, such as handling a stream of events, belongs to the host.
+The host may run a script for each event, or call a function that the script exports.
 
-A host may pre-bind values: names in scope throughout the script, as though bound just outside it.
-The script reads them like any binding, and may shadow them.
+A host may also pre-bind values.
+These are names the script can use anywhere, as if they were bound in a scope around the script.
+The script reads them like any other binding, and may shadow them.
 
-The `frost` command pre-binds one name, `args`, for the script it runs, unless run with `--no-args`: an Array of Strings, the script as the command line named it, then the arguments after it.
+The `frost` command is one host.
+It does not show the script's value, so a script run with it prints what it needs to show.
+It pre-binds one name, `args`, unless it is run with `--no-args`.
+`args` is an Array of Strings: first the script's name exactly as written on the command line, then the arguments after it.
 For `frost greet.frst Ada`, `args` is `['greet.frst', 'Ada']`:
 
 ```frost illustrative
@@ -210,8 +227,7 @@ For `frost greet.frst Ada`, `args` is `['greet.frst', 'Ada']`:
 print($'hello, ${args[1]}')
 ```
 
-`args` belongs to the script `frost` runs, not to the modules it imports.
-An embedded script has no `args` unless its host binds one: naming `args` there is the compile error "`args` is not defined".
-The `frost` command discards the script's value, so a script it runs shows its results by printing them.
+`args` belongs only to the script that `frost` runs, not to the modules it imports.
+In an embedded script, `args` is not defined unless the host binds it.
 
 A script can tell whether it is run directly or imported by another script with [`global@imported`] (see [`lang.modules`]).

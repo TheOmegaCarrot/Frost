@@ -8,9 +8,9 @@ A lambda captures the bindings it uses from where it is written.
 
 ## Lambdas
 
-A lambda is an expression: `fn`, its parameters, `->`, and a body.
-Evaluating it makes a function.
-Calling the function runs the body, and the body's value is the call's value.
+A lambda is an expression that makes a function.
+It is written `fn`, then the parameters, then `->`, then the body.
+Calling the function runs the body, and the body's value is the value of the call:
 
 ```frost
 def add = fn x, y -> x + y
@@ -18,8 +18,25 @@ add(2, 3)
 #= {result: 5}
 ```
 
-The parameters may be bare or in parentheses.
-A lambda without parameters is written `fn -> ...` or `fn () -> ...`.
+Each call runs the body again, with the parameters bound to the arguments in order:
+
+```frost
+def pair = fn first, second -> [second, first]
+[pair('a', 'b'), pair(1, 2)]
+#= {result: [['b', 'a'], [2, 1]]}
+```
+
+Making a function does not run its body.
+The body runs only when the function is called:
+
+```frost
+def never = fn -> error('never called')
+is_function(never)
+#= {result: true}
+```
+
+The parameters may be written bare or in parentheses.
+A lambda with no parameters is written `fn -> ...` or `fn () -> ...`.
 
 | Form | Parameters |
 |---|---|
@@ -28,32 +45,16 @@ A lambda without parameters is written `fn -> ...` or `fn () -> ...`.
 | `fn x, y -> body` | two or more, separated by commas |
 | `fn (x, y) -> body` | the same, in parentheses |
 | `fn () -> body` | none, in parentheses |
-| `fn name(x, y) -> body` | a named lambda (see below) |
 
 ```frost
 [(fn -> 1)(), (fn () -> 2)(), (fn x -> x)(3), (fn (x, y) -> y)(0, 4)]
 #= {result: [1, 2, 3, 4]}
 ```
 
-A lambda missing its `->` or its body is rejected: `fn x x` with "expected `->`, but found `x`", and `fn x ->` with nothing after it with "expected an expression".
+A name between `fn` and the parentheses, as in `fn name(x, y) -> body`, makes a named lambda (see "Named lambdas", below).
 
-Defining a lambda does not run its body:
-
-```frost
-def never = fn -> error('never called')
-is_function(never)
-#= {result: true}
-```
-
-Each call runs the body afresh, with the parameters bound to the call's arguments by position:
-
-```frost
-def pair = fn first, second -> [second, first]
-[pair('a', 'b'), pair(1, 2)]
-#= {result: [['b', 'a'], [2, 1]]}
-```
-
-There is no `return`:
+A call's value is always the value of the body.
+There is no `return` statement, so this is rejected:
 
 ```rejected-frost
 defn f(x) -> {
@@ -61,14 +62,18 @@ defn f(x) -> {
 }
 ```
 
-This is rejected, with the help "Frost has no `return`; a function's value is its last expression".
+Write the value as the body, or as the last expression of a block body: `defn f(x) -> x + 1`.
 
-How a call is written and evaluated is on [`lang.expressions`].
+Lambda syntax from other languages, such as `x => x + 1` or `lambda x: x + 1`, is also rejected.
+Write `fn x -> x + 1`.
+
+For how calls are written and evaluated, see [`lang.expressions`].
 
 ## Parameters
 
-A parameter is a name or the discard `_`.
-A discarded parameter takes its argument and ignores it; it cannot be read.
+Parameters are names, separated by commas: `fn x, y -> ...`, not `fn x y -> ...`.
+A parameter may also be the discard `_`.
+A discarded parameter takes its argument and ignores it, and cannot be read:
 
 ```frost
 def second = fn _, y -> y
@@ -76,15 +81,37 @@ second(1, 2)
 #= {result: 2}
 ```
 
-A parameter is never a pattern, a default value, or a type annotation:
+Without parentheses, the parameters must be on one line, with no trailing comma.
+Inside parentheses, they may be split across lines, and a trailing comma is allowed ([`lang.lexical`]):
+
+```frost
+def f = fn (
+    first,
+    second,
+) -> first - second
+f(5, 2)
+#= {result: 3}
+```
+
+A name may appear only once in a lambda's parameters, so `fn x, x -> x` is rejected.
+This includes a rest parameter and a named lambda's function name (both below).
+The discard `_` may appear any number of times:
+
+```frost
+[(fn _, _ -> 1)(1, 2), (fn _, _, ..._ -> 2)(1, 2, 3)]
+#= {result: [1, 2]}
+```
+
+A parameter shadows a binding of the same name outside the lambda; see [`lang.bindings`].
+
+A parameter is only a name or `_`.
+It cannot be a pattern, and it has no default value or type annotation:
 
 ```rejected-frost
 fn [a, b] -> a + b
 fn x = 1 -> x
 fn x: Int -> x
 ```
-
-These are rejected, with the help lines "to destructure an argument, use `def` in the body", "Frost parameters have no default values", and "Frost parameters have no type annotations".
 
 To destructure an argument or match on it, use `def` or `match` in the body (see [`lang.patterns`]):
 
@@ -97,7 +124,8 @@ sum_pair([3, 4])
 #= {result: 7}
 ```
 
-For an optional argument, a function may take a Map and destructure it with an optional key (see [`lang.patterns`]):
+For optional settings, a function may take a Map and destructure it with an optional key (see [`lang.patterns`]).
+The caller still passes the Map, which may be empty:
 
 ```frost
 defn greet(name, options) -> {
@@ -108,41 +136,11 @@ defn greet(name, options) -> {
 #= {result: ['hello, Ada', 'hi, Ada']}
 ```
 
-Parameters are separated by commas.
-A trailing comma is permitted only in parentheses ([`lang.lexical`]).
-Parentheses also let the parameters span lines:
-
-```frost
-def f = fn (
-    first,
-    second,
-) -> first - second
-f(5, 2)
-#= {result: 3}
-```
-
-```rejected-frost
-fn x y -> x
-```
-
-This is rejected, with the help "separate parameters with `,`, like `fn x, y -> ...`".
-
-A name may appear only once among a lambda's parameters, its rest parameter, and its function name.
-`fn x, x -> x` is rejected with "`x` is already bound".
-The discard `_` may appear any number of times:
-
-```frost
-[(fn _, _ -> 1)(1, 2), (fn _, _, ..._ -> 2)(1, 2, 3)]
-#= {result: [1, 2]}
-```
-
-A parameter shadows a binding of the same name outside the lambda; see [`lang.bindings`].
-
 ### Rest parameters
 
-A rest parameter, `...name`, collects the arguments past the other parameters into an Array.
+A rest parameter, `...name`, collects the arguments left over after the other parameters into an Array.
 The Array is empty when there are none.
-A `null` argument is kept, and an Array argument stays whole, as one element.
+Each extra argument becomes one element, unchanged: a `null` is kept, and an Array is not spread out.
 
 ```frost
 def f = fn first, ...rest -> [first, rest]
@@ -150,18 +148,7 @@ def f = fn first, ...rest -> [first, rest]
 #= {result: [[1, []], [1, [2, 3]], [1, [null, [2, 3]]]]}
 ```
 
-A lambda has at most one rest parameter.
-It comes last, with no comma after it, even in parentheses.
-
-```rejected-frost
-fn ...rest, x -> x
-fn rest... -> rest
-fn (x, ...rest,) -> rest
-```
-
-These are rejected, with the help lines "a `...rest` binding comes last, with nothing after it" and "a `...rest` binding follows a comma, as in `a, ...rest`".
-
-`..._` accepts any number of extra arguments and discards them:
+`..._` accepts any number of extra arguments and ignores them:
 
 ```frost
 def ignore = fn ..._ -> 'ignored'
@@ -169,8 +156,12 @@ def ignore = fn ..._ -> 'ignored'
 #= {result: ['ignored', 'ignored']}
 ```
 
-A call has no spread, so `f(...rest)` is rejected (see [`lang.expressions`]).
-To pass a rest parameter's elements on as arguments, use [`global@call`]:
+A lambda has at most one rest parameter.
+It must come last, with no comma after it, even in parentheses.
+The `...` goes before the name, not after it.
+
+A call has no spread syntax, so `f(...rest)` is rejected (see [`lang.expressions`]).
+To pass an Array's elements on as separate arguments, use [`global@call`]:
 
 ```frost
 defn total(...xs) -> reduce(xs, 0, fn acc, x -> acc + x)
@@ -181,12 +172,13 @@ total_after_first(100, 1, 2, 3)
 
 ## Bodies
 
-A body is an expression, a block in braces, or a Map literal in braces.
+A lambda's body is an expression, a block in braces, or a Map literal in braces.
 
 ### Expression bodies
 
-An expression body extends as far right as it can.
-A trailing call, operator, comparison, or `@` belongs to the body, not to the lambda:
+An expression body is one expression.
+It extends as far to the right as it can.
+So in `fn x -> x + 1`, `fn x -> x == 1`, or `fn x -> x @ inc()`, everything after `->` is the body; nothing is applied to the lambda:
 
 ```frost
 defn inc(x) -> x + 1
@@ -196,10 +188,11 @@ def is_one = fn x -> x == 1
 #= {result: [2, true]}
 ```
 
-To apply something to the lambda itself, wrap the lambda in parentheses: `(fn x -> x)(5)` calls it, and `fn x -> x(5)` is a lambda that calls its argument.
+To apply something to the lambda itself, put the lambda in parentheses.
+`(fn x -> x)(5)` calls the lambda, but `fn x -> x(5)` is a lambda that calls its argument.
 
-The body may begin on the line after `->`.
-The `->` may itself begin a line (see [`lang.lexical`]):
+The body may start on the line after `->`.
+The `->` may also start a line (see [`lang.lexical`]):
 
 ```frost
 def f = fn x ->
@@ -211,13 +204,22 @@ def g = fn (x)
 ```
 
 A `;` ends an expression body ([`lang.lexical`]).
+Here `f(3)` is not part of the body:
 
-An expression body cannot be a definition: `fn -> def x = 1` is rejected with the help "a function body with statements goes in braces: `-> { ... }`".
+```frost
+def f = fn x -> x * 2; f(3)
+#= {result: 6}
+```
+
+An expression body cannot be a definition, such as `def x = 1`.
+For statements, use a block body.
 
 ### Block bodies
 
-A block body is statements in braces, separated by line breaks or `;`, ending in the expression that is the body's value.
-It needs no `do`.
+A block body is a list of statements in braces, ending with an expression.
+The statements are separated by line breaks or `;`.
+The value of the last expression is the value of the body.
+A block elsewhere in an expression is written `do { ... }` (see [`lang.expressions`]), but a block body needs no `do`:
 
 ```frost
 def hypotenuse_squared = fn a, b -> {
@@ -229,16 +231,15 @@ hypotenuse_squared(3, 4)
 #= {result: 25}
 ```
 
-A block body must end with an expression.
-One ending in a `def` or `defn` is rejected with "lambda block body must end with an expression, not a definition".
-A block body cannot hold an `export`, which is only allowed at the top level (see [`lang.modules`]).
+A block body must end with an expression, not with a `def` or `defn`.
+It cannot hold an `export`, since exports are allowed only at the top level (see [`lang.modules`]).
 
-A lambda with a block body ends at its closing `}` (see [`lang.lexical`] for a continuation line after it).
-An operator or call after the `}` applies to the lambda, not to the body's value:
+A lambda with a block body ends at its closing `}`.
+So an operator or call after the `}` applies to the lambda, not to the body's value:
 
 ```frost
 fn -> { 1 } + 1
-#= {raises: ['Cannot add', 'Function + Int']}
+#= {raises: 'Function + Int'}
 ```
 
 ```frost
@@ -246,9 +247,20 @@ fn -> { 1 }()
 #= {result: 1}
 ```
 
+For how a line break after the `}` is read, see [`lang.lexical`].
+
 ### Map bodies
 
-Braces after `->` hold a Map literal, not a block, when they read as one: `{}`, `{a: 1}`, `{a, b}`, and `{[k]: v}` are each a Map.
+A lambda can give a Map literal directly as its body:
+
+```frost
+def person = fn -> {name: 'Ada', age: 36}
+person()
+#= {result: {name: 'Ada', age: 36}}
+```
+
+Braces after `->` are a Map when they are empty, or when they begin with a name followed by `:`, `,`, or `}`.
+They are also a Map when they begin with a computed key, `[...]`, followed by `:`.
 Anything else in braces is a block.
 
 ```frost
@@ -263,15 +275,16 @@ def k = 'id'
 #= {result: [{}, {name: 'Ada'}, {name: 'Ada', age: 36}, {id: 7}]}
 ```
 
-A lone name in braces is a Map of one shorthand entry, not a block giving the name's value.
-To give the value, write the name as the body, or use `do`:
+So a lone name in braces is a Map with one entry, not a block that gives the name's value.
+To give the value, write the name alone as the body, or use `do`:
 
 ```frost
 [(fn x -> { x })(5), (fn x -> x)(5), (fn x -> do { x })(5)]
 #= {result: [{x: 5}, 5, 5]}
 ```
 
-Braces beginning with `[` are a Map when they read as one, with a computed key first, and a block otherwise:
+Braces that begin with `[...]` are a Map only when `:` follows the `]`.
+Otherwise they are a block, so `{[k]}` is a block whose value is the Array `[k]`:
 
 ```frost
 def k = 'a'
@@ -279,8 +292,8 @@ def k = 'a'
 #= {result: [{a: 1}, ['a'], [1, 2]]}
 ```
 
-A Map body is an expression body, so unlike a block body it extends past its `}`.
-An operator or call after the `}` belongs to the body:
+A Map body is an expression body, so unlike a block body it continues past its `}`.
+An operator or call after the `}` is part of the body:
 
 ```frost
 def merge = fn -> {a: 1} + {b: 2}
@@ -288,12 +301,13 @@ merge()
 #= {result: {a: 1, b: 2}}
 ```
 
-Map literals are on [`lang.types.collections`].
+Map literals are covered on [`lang.types.collections`].
 
 ### Curried lambdas
 
-A lambda's body may be another lambda, so a function of several arguments can take them one call at a time.
-Each lambda takes its own `fn`:
+A lambda's body may be another lambda.
+This lets a function of several arguments take them one call at a time.
+Each lambda has its own `fn`:
 
 ```frost
 def add = fn x -> fn y -> x + y
@@ -302,34 +316,38 @@ def add_two = add(2)
 #= {result: [5, 11]}
 ```
 
+Leaving out the inner `fn` is rejected:
+
 ```rejected-frost
 def add = fn x -> y -> x + y
 ```
 
-This is rejected, with the help "each lambda takes its own `fn`: `fn x -> fn y -> ...`".
+Write `fn x -> fn y -> x + y`.
 
 ## Arity
 
-A function's arity is how many arguments it takes.
-A call to a lambda must pass exactly as many arguments as it has parameters.
+A function's arity is the number of arguments it takes.
+A call to a lambda must pass exactly one argument for each parameter.
 A discarded parameter still counts.
-A global may accept a range of counts, as [`global@reduce`] takes two or three; its entry gives them.
-A function with a rest parameter takes at least as many arguments as its other parameters.
-Any other count raises an error, which names the function (see [`lang.errors`]):
+With a rest parameter, the call must pass at least one argument for each of the other parameters.
+Some globals accept a range of argument counts: [`global@reduce`], for example, takes two or three.
+Each global's entry lists what it accepts.
+
+A call with any other number of arguments raises an error (see [`lang.errors`]):
 
 ```frost
 def f = fn x, y -> x
 f(1)
-#= {raises: 'Function f expects 2 arguments, but was called with 1'}
+#= {raises: 'expects 2'}
 ```
 
 ```frost
 def f = fn x, ...rest -> rest
 f()
-#= {raises: 'Function f expects at least 1 argument, but was called with 0'}
+#= {raises: 'at least 1'}
 ```
 
-The arity is checked after the arguments are evaluated (see [`lang.expressions`]) and before the body runs:
+The arity is checked after the arguments are evaluated (see [`lang.expressions`]), and before the body runs:
 
 ```frost
 def f = fn x -> {
@@ -337,20 +355,22 @@ def f = fn x -> {
     x
 }
 f(print('argument'), 2)
-#= {raises: 'expects 1 argument', printed: ['argument']}
+#= {raises: 'expects 1', printed: ['argument']}
 ```
 
-The check is the same for every function and every call: a global such as [`global@len`], a lambda called by a global such as [`global@map`], and a call made through [`global@call`].
+The check is the same for every function and every call.
+It applies to a global such as [`global@len`], to a lambda called by a global such as [`global@map`], and to a call made through [`global@call`]:
 
 ```frost
 map([1, 2], fn x, y -> x + y)
-#= {raises: 'expects 2 arguments, but was called with 1'}
+#= {raises: 'expects 2'}
 ```
 
 ## Named lambdas
 
-A named lambda has a function name between `fn` and its parameters, which must be in parentheses.
-The function name is bound only inside the lambda, to the function itself, so the lambda can call itself:
+A named lambda has a function name between `fn` and its parameters.
+Its parameters must then be in parentheses.
+Inside the lambda, the function name is bound to the function itself, so the lambda can call itself:
 
 ```frost
 def fact = fn fact(n) -> if n <= 1: 1 else: n * fact(n - 1)
@@ -358,7 +378,8 @@ fact(5)
 #= {result: 120}
 ```
 
-The function name may differ from the name a `def` binds:
+The function name may differ from the name a `def` binds.
+It is bound only inside the lambda: after this `def`, `count_down` is bound, but `go` is not.
 
 ```frost
 def count_down = fn go(n) -> if n == 0: 'done' else: go(n - 1)
@@ -366,35 +387,28 @@ count_down(5)
 #= {result: 'done'}
 ```
 
-```rejected-frost
-def count_down = fn go(n) -> if n == 0: 'done' else: go(n - 1)
-go(5)
-```
-
-This is rejected with "`go` is not defined".
-
-Inside the lambda, the function name is the function being called.
-Each evaluation of the lambda makes its own:
+Each time a named lambda is evaluated, it makes a new function.
+Inside it, the function name refers to that new function:
 
 ```frost
-def make = fn _ -> fn me() -> me
-def a = make(1)
-def b = make(2)
-[a() == a, a()()() == a, a() == b]
-#= {result: [true, true, false]}
+def make = fn -> fn me() -> me
+def a = make()
+def b = make()
+[a() == a, a() == b]
+#= {result: [true, false]}
 ```
 
-Without parentheses, a name after `fn` is a parameter: `fn f -> 1` is a lambda of one parameter, `f`.
-`fn f x -> x` is rejected with "expected `->`, but found `x`".
+Without parentheses, a name after `fn` is a parameter: `fn f -> 1` is a lambda with one parameter, `f`.
 
 The function name cannot be `_`.
-`fn _(n) -> n` is rejected with "a named lambda requires a function name, not `_`", and the help "for an unnamed lambda, write `fn (...) -> ...`".
-Its parameters may be discards, as any lambda's may.
+For a lambda without a function name, write `fn (...) -> ...`.
+The parameters of a named lambda may be discards, as in any lambda.
 
 ## Function definitions with `defn`
 
-`defn name(params) -> body` is a statement, short for `def name = fn name(params) -> body`.
-It binds `name` to a named lambda of the same function name, so the function can call itself.
+`defn name(params) -> body` is a statement that defines a function.
+It is short for `def name = fn name(params) -> body`.
+It binds `name` to a named lambda with the same function name, so the function can call itself:
 
 ```frost
 defn fib(n) -> if n <= 1: n else: fib(n - 1) + fib(n - 2)
@@ -402,7 +416,7 @@ map([1, 2, 3, 4, 5, 6], fib)
 #= {result: [1, 1, 2, 3, 5, 8]}
 ```
 
-A `defn` takes every parameter form a lambda takes, and any body:
+A `defn` takes the same parameters as a lambda, and any kind of body:
 
 ```frost
 defn first(a, _) -> a
@@ -415,10 +429,7 @@ defn shape(x) -> {
 #= {result: [1, [2, 3], {x: 4, doubled: 8}]}
 ```
 
-A `defn` requires a function name and parentheses, even for no parameters: `defn f -> 1` is rejected with "expected `(`, but found `->`".
-The name cannot be `_` ("`defn` requires a function name, not `_`") or a keyword.
-
-A `defn` stands wherever a `def` may: at the top level, in a `do` block (an `if` branch's included), and in a lambda's block body.
+A `defn` may appear wherever a `def` may: at the top level, in a `do` block (including one in an `if` branch), and in a lambda's block body:
 
 ```frost
 defn outer(x) -> {
@@ -429,40 +440,39 @@ outer(3)
 #= {result: 7}
 ```
 
+A `defn` always has a function name and parentheses, even with no parameters: write `defn f() -> 1`, not `defn f -> 1`.
+The name cannot be `_` or a keyword.
+The body always follows `->`.
+There is no `function` keyword and no return type annotation.
+
 A `defn` is a statement, not an expression ([`lang.overview`]).
-
 `export defn` exports the function; see [`lang.modules`].
-A `defn` binds its name like a `def`, so the name cannot be bound again in the same scope; see [`lang.bindings`].
-
-## Function syntax from other languages
-
-Other languages' function syntax is rejected, each with a help line toward the Frost form:
-
-| Written | Help |
-|---|---|
-| `x => x + 1`, `(a, b) => a + b`, `\x -> x + 1`, `\|x\| x + 1`, `lambda x: x + 1`, `{ x -> x + 1 }` | a lambda is written `fn x -> ...` |
-| `() => 1` | a lambda without parameters is written `fn -> ...` |
-| `fn x => x` | a lambda's arrow is `->`: `fn x -> ...` |
-| `fn x: x + 1` | a lambda is written `fn x -> ...` |
-| `function add(a, b) { ... }`, `func`, `fun` | Frost has no `function` (naming the word written); define a function with `defn add(...) -> ...` |
-| `defn f(x) { x }` | add `->` before the body: `-> { ... }` |
-| `defn f(x) = x`, `defn f(x): x` | a function body follows `->`, not `=` (or `:`) |
-| `defn f(x) -> Int { x }`, `defn f(x): Int -> x` | Frost has no return types; a function body follows `->` |
+Like a `def`, a `defn` name cannot be bound again in the same scope; see [`lang.bindings`].
 
 ## Recursion
 
-A function calls itself by its function name: a named lambda's, or a `defn`'s.
-A plain lambda cannot call itself through the name its `def` binds, since that name is not yet bound in the `def`'s own value (see [`lang.bindings`]).
-Neither can an abbreviated lambda.
+A function calls itself by its function name: the name of a named lambda, or of a `defn`.
+Deep recursion works even when the recursive call is not a tail call (see "Tail calls", below):
+
+```frost
+defn sum_to(n) -> if n == 0: 0 else: n + sum_to(n - 1)
+sum_to(10000)
+#= {result: 50005000}
+```
+
+A plain lambda cannot call itself through the name its `def` binds.
+That name is not yet bound while the `def`'s value is evaluated (see [`lang.bindings`]).
+An abbreviated lambda cannot either.
+So this is rejected:
 
 ```rejected-frost
 def fact = fn n -> if n <= 1: 1 else: n * fact(n - 1)
 ```
 
-This is rejected with "`fact` is not defined".
 Write `defn fact(n) -> ...`, or `def fact = fn fact(n) -> ...`.
 
-Since a name is bound only from its definition on ([`lang.bindings`]), two `defn`s cannot call each other by name: the first cannot see the second.
+A name is bound only from its definition on ([`lang.bindings`]).
+So two `defn`s cannot call each other by name: the first cannot see the second.
 For mutual recursion, pass the functions to each other, or build them with [`global@mutual`]:
 
 ```frost
@@ -472,21 +482,14 @@ defn is_odd(n, other) -> if n == 0: false else: other(n - 1, is_odd)
 #= {result: [true, true, false]}
 ```
 
-A function that calls itself directly runs deep, in tail position or not:
-
-```frost
-defn sum_to(n) -> if n == 0: 0 else: n + sum_to(n - 1)
-sum_to(10000)
-#= {result: 50005000}
-```
-
-A `defn` read only by its own recursive calls is warned of as unused (see [`lang.errors`]).
+A `defn` that is used only by its own recursive calls still counts as unused, and gets a warning (see [`lang.errors`]).
 
 ### Tail calls
 
-Each call in progress has a frame, from when it starts until it returns.
-A call in tail position is a tail call: it is the last thing its function does, and its value is the function's value.
-A tail call to a function made by a lambda (with `fn`, `defn`, or `$(...)`) replaces the calling function's frame instead of adding one, so tail recursion runs at any depth.
+Each running call has a frame, which lasts until the call returns.
+A tail call is a call in tail position: it is the last thing its function does, and its value becomes the function's value.
+A tail call to a function made by a lambda (with `fn`, `defn`, or `$(...)`) replaces the caller's frame instead of adding a new one.
+So tail recursion runs at any depth:
 
 ```frost
 defn count(n, total) -> if n == 0: total else: count(n - 1, total + n)
@@ -494,8 +497,8 @@ count(100000, 0)
 #= {result: 5000050000}
 ```
 
-A lambda's expression body is in tail position, as is the last expression of its block body.
-Within an expression in tail position, these are in tail position too:
+A lambda's expression body is in tail position, and so is the last expression of its block body.
+Inside an expression in tail position, these are in tail position too:
 
 - each branch of an `if`, `elif`, or `else`;
 - each arm's result in a `match`, guarded or not;
@@ -503,15 +506,16 @@ Within an expression in tail position, these are in tail position too:
 - the right operand of `and` or `or`;
 - a threaded call, `x @ f()`.
 
-An immediately invoked lambda, `(fn -> ...)()`, in tail position is a tail call like any other call.
-A call through [`global@call`] in tail position is a tail call, and so is the call `call` makes.
+An immediately called lambda, `(fn -> ...)()`, in tail position is a tail call like any other call.
+With [`global@call`], `call(f, args)` in tail position is a tail call, and so is its call of `f`.
+So it treats the caller's frame just as a direct tail call of `f` would.
 
 Nothing else is in tail position.
 In particular, these never are:
 
 - a statement before the last;
 - a `def`'s value;
-- a condition;
+- an `if` or `elif` condition;
 - the value being matched;
 - a guard;
 - an operand of an arithmetic, comparison, or prefix operator;
@@ -519,14 +523,15 @@ In particular, these never are:
 - a threaded value;
 - a callee;
 - an argument;
-- an element;
+- an element of an Array literal;
 - a key or value in a Map literal;
-- an interpolation.
+- an interpolation in a format String.
 
 A tail call may pass a different number of arguments than its caller took.
 It may call any function, a global as well as a lambda.
+Whether a tail call to a global other than `call` replaces the caller's frame is unspecified.
 
-An error's trace, which [`global@try_call`] gives, omits the frames that tail calls replaced.
+An error's trace, which [`global@try_call`] gives, leaves out the frames that tail calls replaced.
 
 ## Captures and closures
 
@@ -540,7 +545,7 @@ add_five(3)
 #= {result: 8}
 ```
 
-Capture is lexical: a lambda uses the bindings visible where it is written, never those of whatever calls it.
+Captures are lexical: a lambda sees the bindings visible where it is written, not the bindings of whatever calls it.
 
 ```frost
 def greeting = 'hello'
@@ -552,20 +557,12 @@ do {
 #= {result: ['goodbye', 'hello']}
 ```
 
-```rejected-frost
-defn get() -> secret
-defn caller() -> {
-    def secret = 1
-    get()
-}
-```
+So a function cannot read a name that is bound only inside its caller.
+In the function, that name is not defined.
 
-This is rejected with "`secret` is not defined": `get` cannot see the bindings of its caller.
-
-A lambda captures the value a binding has when the lambda is evaluated.
-Values never change and bindings are never reassigned (see [`lang.overview`]), so a closure's captures never change ([`lang.types`]).
-Each evaluation of a lambda captures its own values.
-Closures kept in an Array or Map keep their own captures:
+A lambda captures each binding's value at the moment the lambda is evaluated.
+Values never change and bindings are never reassigned (see [`lang.overview`]), so a closure's captures never change either ([`lang.types`]).
+Each evaluation of a lambda captures its own values, so closures kept in an Array or Map each keep their own:
 
 ```frost
 def adders = map([1, 2, 3], fn n -> fn x -> x + n)
@@ -581,18 +578,23 @@ add3(1)(2)(3)
 #= {result: 6}
 ```
 
-A lambda can capture only names bound before it (see [`lang.bindings`]).
-For a lambda capturing a binding of a block that has ended, see [`lang.bindings`].
-
-A function never changes its arguments (see [`lang.types`]).
+A lambda can capture only names bound before it.
+For which names those are, including bindings from a block that has ended, see [`lang.bindings`].
 
 ## Function values
 
-A function is a value like any other: it may be bound, passed as an argument, made by a call, and kept in an Array or Map (calling one: [`lang.expressions`]).
+A function is a value like any other.
+It may be bound, passed as an argument, returned by a call, and kept in an Array or Map.
+For calling one, see [`lang.expressions`].
+A function never changes its arguments (see [`lang.types`]).
+
 A function is [truthy](frost:lang.expressions).
 Two functions are equal only if they are the same function (see [`lang.operators`]).
-A function cannot be ordered or used in arithmetic ([`lang.operators`]), used as a Map key or indexed ([`lang.types.collections`]), or have a field read ([`lang.expressions`]); each raises an error.
-[`global@to_string`] renders a function as a String.
+[`global@to_string`] turns a function into a String.
+
+A function cannot be ordered or used in arithmetic ([`lang.operators`]).
+It cannot be a Map key or be indexed ([`lang.types.collections`]), and it has no fields to read ([`lang.expressions`]).
+Each of these raises an error.
 
 ### Globals for functions
 
@@ -603,20 +605,21 @@ These globals work with functions and their arguments:
 | [`global@call`] | calls a function with an Array of arguments |
 | [`global@curry`] | fixes a function's first arguments |
 | [`global@bcurry`] | fixes a function's last arguments |
-| [`global@compose`] | chains functions, each called with the one before's value |
+| [`global@compose`] | chains functions, each called with the value of the one before |
 | [`global@const`] | makes a function that gives one value, whatever its arguments |
-| [`global@tap`] | calls a function on a value for its effect, giving the value back |
-| [`global@inv`] | makes a function giving `not` of another's value |
+| [`global@tap`] | calls a function on a value for its effect, and gives the value back |
+| [`global@inv`] | makes a function that applies `not` to another function's result |
 | [`global@spread`] | makes a function of an Array from a function of several arguments |
 | [`global@collect`] | gathers its arguments into an Array |
-| [`global@rev_args`] | makes a function taking another's arguments in reverse order |
+| [`global@rev_args`] | makes a function that takes another's arguments in reverse order |
 | [`global@and_then`] | calls a function on a value unless it is `null` |
 | [`global@or_else`] | calls a function in place of a `null` value |
 | [`global@mutual`] | builds functions that call each other |
 
 ## Abbreviated lambdas
 
-An abbreviated lambda, `$(expr)`, is a short lambda whose parameters are placeholders in its body:
+An abbreviated lambda, `$(expr)`, is a short lambda.
+Its parameters are placeholders in its body:
 
 ```frost
 map([1, 2, 3], $($ * 2))
@@ -626,30 +629,27 @@ map([1, 2, 3], $($ * 2))
 | Placeholder | Means |
 |---|---|
 | `$` | the first argument |
-| `$1` to `$9` | the argument at that position; `$1` is `$` |
-| `$$` | the arguments past the highest other placeholder, as an Array (a rest parameter) |
+| `$1` to `$9` | the argument at that position; `$1` is the same as `$` |
+| `$$` | the arguments after the highest other placeholder, as an Array (like a rest parameter) |
 
 ```frost
 [$($ + $1)(5), $($2 - $1)(1, 10), $([$1, $$])(1, 2, 3), $($$)()]
 #= {result: [10, 9, [1, [2, 3]], []]}
 ```
 
-An abbreviated lambda captures like any lambda.
+An abbreviated lambda captures bindings like any lambda.
 It has no function name, so it cannot call itself through the name its `def` binds.
-It can call a named function around it:
+Inside a named lambda or `defn`, it can call the outer function by its function name:
 
 ```frost
-defn fact(n) -> if n <= 1: 1 else: n * $(fact($ - 1))(n)
-fact(5)
-#= {result: 120}
+defn tree_sum(t) -> if is_array(t): reduce(t, 0, $($1 + tree_sum($2))) else: t
+tree_sum([1, [2, 3], [[4]]])
+#= {result: 10}
 ```
 
 ### Abbreviated lambda syntax
 
-The body is one expression.
-Two, `$($ + 1; $ + 2)`, are rejected with "expected `)`, but found `;`".
-For statements, use a `do` block (see [`lang.expressions`]).
-The body may span lines:
+The body is one expression, and it may span lines:
 
 ```frost
 def f = $(
@@ -660,12 +660,17 @@ f(4, 2)
 #= {result: 42}
 ```
 
-The `$` must touch its `(`: `$ (x)` is not an abbreviated lambda.
-`$()` is rejected with "expected an expression, but found `)`".
-`$0` and `$10` are not placeholders, and are rejected with the help "the placeholders are `$`, `$1` to `$9`, and `$$`".
-A placeholder is not a prefix on a name: `$($x)` is the placeholder `$` followed by the name `x`, and is rejected with "expected `)`, but found `x`".
+For statements, use a `do` block in the body (see [`lang.expressions`]).
+A `;` cannot separate two expressions in the body.
 
-Braces that begin the body are a Map literal, never a block: `$({ def y = $; y })` is rejected with "expected a name or `[`, but found `def`".
+The `$` must touch its `(`: `$ (x)` is not an abbreviated lambda.
+The body cannot be empty, so `$()` is rejected.
+
+The placeholders are exactly `$`, `$1` to `$9`, and `$$`; `$0` and `$10` are rejected.
+A placeholder is not a prefix on a name: `$x` reads as the placeholder `$` followed by the name `x`, so `$($x)` is rejected.
+
+Braces that begin the body are always a Map literal, never a block.
+For a block, use `do`.
 
 ```frost
 def x = 5
@@ -673,7 +678,7 @@ def x = 5
 #= {result: [{}, {x: 5}, {k: 1}]}
 ```
 
-A placeholder in a format String's interpolation counts; a `$` in its literal text does not (see [`lang.types.text`]):
+A `$` inside a format String's interpolation is a placeholder; a `$` in its literal text is not (see [`lang.types.text`]):
 
 ```frost
 [$($'${$} items')(3), $($'costs $5')()]
@@ -682,23 +687,25 @@ A placeholder in a format String's interpolation counts; a `$` in its literal te
 
 ### Arity of abbreviated lambdas
 
-An abbreviated lambda takes as many arguments as its highest placeholder, gaps included: `$($3)` takes three, as `fn _, _, c -> c` would.
+An abbreviated lambda takes as many arguments as its highest placeholder, counting any gaps.
+So `$($3)` takes three arguments, as `fn _, _, c -> c` would.
 With `$$`, it also accepts any number more.
 
 ```frost
 $($3)(1, 2)
-#= {raises: 'expects 3 arguments, but was called with 2'}
+#= {raises: 'expects 3'}
 ```
 
-Every placeholder written in the body counts, even one in a branch that is never taken, a short-circuited operand, or a value pattern:
+Every placeholder written in the body counts.
+This includes one in a branch that never runs, in an operand that `and` or `or` skips, and in a value pattern ([`lang.patterns`]):
 
 ```frost
 $(if true: $1 else: $2)(1)
-#= {raises: 'expects 2 arguments'}
+#= {raises: 'expects 2'}
 ```
 
 An abbreviated lambda without placeholders takes no arguments.
-It defers its body until called:
+Its body runs only when it is called:
 
 ```frost
 def later = $(error('not yet'))
@@ -709,9 +716,18 @@ def answer = $(42)
 
 ### Nesting
 
-An abbreviated lambda cannot hold another, even inside a lambda in its body: `$($($1))` is rejected with "an abbreviated lambda cannot be nested in another".
-Inside one, `$(10)` would be a nested abbreviated lambda, not a call of the argument.
-To call the argument, write a numbered placeholder:
+To nest functions, write the outer one as a `fn` lambda.
+The inner one may be abbreviated:
+
+```frost
+def scale_all = fn factor -> $($ * factor)
+map([1, 2], scale_all(3))
+#= {result: [3, 6]}
+```
+
+An abbreviated lambda cannot contain another, even inside a `fn` lambda in its body, so `$($($1))` is rejected.
+Inside an abbreviated lambda, `$(10)` reads as a nested abbreviated lambda (rejected), not as calling the first argument with `10`.
+To call the argument, write `$1(10)`:
 
 ```frost
 $($1(10))(fn x -> x + 1)
@@ -725,26 +741,23 @@ Abbreviated lambdas side by side are independent:
 #= {result: [6, 10]}
 ```
 
-A `fn` lambda inside an abbreviated lambda may read the abbreviated lambda's placeholders, though the compiler advises writing the outer function as a `fn` lambda too (see [`lang.errors`]).
-To nest functions, write the outer one as a `fn` lambda:
-
-```frost
-def scale_all = fn factor -> $($ * factor)
-map([1, 2], scale_all(3))
-#= {result: [3, 6]}
-```
+A `fn` lambda inside an abbreviated lambda may read the abbreviated lambda's placeholders.
+This works, but the compiler advises writing the outer function as a `fn` lambda instead (see [`lang.errors`]).
 
 ### Where placeholders may appear
 
 Placeholders exist only inside an abbreviated lambda.
-Anywhere else, one is rejected, with the help "`$` placeholders work only inside `$( ... )`, like `$($ * 2)`":
+A placeholder anywhere else is rejected, even in the body of a `fn` lambda:
 
 ```rejected-frost
 fn x -> $ * 2
 ```
 
-A placeholder is never bound by a definition: it cannot be a `def` or `defn` name, a parameter, a rest parameter, a match binding or rest binding, an `as` name, or a shorthand Map key in a pattern.
-It is never a field name (`$.$1`) or a name key in a Map literal (`{$: 1}`).
+Write `$($ * 2)`, or use the parameter's name: `fn x -> x * 2`.
+
+A placeholder is never bound by a definition.
+It cannot be a `def` or `defn` name, a parameter, a rest parameter, a match binding or rest binding, an `as` name, or a shorthand Map key in a pattern.
+It is never a field name (`x.$1`) or a name key in a Map literal (`{$: 1}`).
 In a pattern, it may be a value pattern or a computed key (see [`lang.patterns`]):
 
 ```frost

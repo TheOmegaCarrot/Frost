@@ -3,11 +3,12 @@
 Functions are where Frost's work gets done.
 This page shows how to write them: lambdas, `defn`, bodies with several statements, recursion, and the short `$(...)` form.
 A function is a value like any other, so you can bind it, pass it to another function, and return it from one.
-Along the way, the shop's orders gain two helpers, `line_total` and `describe`, which later pages lean on.
+Along the way, you write two helpers for the shop's orders, `line_total` and `describe`, which later pages use.
 
 ## Lambdas
 
-A lambda makes a function: `fn`, its parameters, `->`, and a body.
+A lambda creates a function.
+Write `fn`, then the parameters, then `->` and the body.
 Call a function by writing its arguments in parentheses after it:
 
 ```frost
@@ -18,8 +19,12 @@ def answer = fn -> 42
 #= {result: [2, 5, 42]}
 ```
 
-A lambda with no parameters, like `answer`, is written `fn -> ...` and called with empty parentheses.
-Defining a function does not run its body; each call does.
+A lambda can have no parameters, like `answer`.
+You call it with empty parentheses.
+The parameters may also be written in parentheses, as in `fn (x, y) -> x + y` or `fn () -> 42`.
+
+Defining a function does not run its body.
+The body runs each time the function is called.
 
 ## Defining functions with defn
 
@@ -32,13 +37,27 @@ line_total({item: 'apple', qty: 3, price: 2})
 ```
 
 `defn line_total(order) -> ...` is shorthand for `def line_total = fn line_total(order) -> ...`.
-Like any definition, it binds a name, and that name cannot be bound again in the same scope (see [`lang.bindings`]).
-The parentheses are required, even with no parameters: `defn greet() -> 'hello'`.
+The second `line_total` is the function name, which lets the function call itself (see Recursion, below).
+Like any definition, it binds a name.
+That name cannot be bound again in the same scope (see [`lang.bindings`]).
+The parentheses after the name are required, even with no parameters: `defn greet() -> 'hello'`.
+
+If you know other languages, two habits may get in the way.
+Frost has no `function` keyword, and `def` does not take parameters.
+Both of these lines are rejected:
+
+```rejected-frost
+function line_total(order) { return order.qty * order.price }
+def line_total(order): order.qty * order.price
+```
+
+Write `defn line_total(order) -> ...` instead.
 
 ## Block bodies
 
 A body that needs several statements goes in braces.
-The statements are separated by line breaks or `;`, and the body's value is its last expression:
+Separate the statements with line breaks or `;`.
+The body's value is its last expression:
 
 ```frost
 defn describe(order) -> {
@@ -50,25 +69,10 @@ describe({item: 'apple', qty: 3, price: 2})
 ```
 
 A function body needs no `do`: write `fn x -> { ... }`.
-`do { ... }` is for statements in other places, such as an `if` branch (see [Making decisions](frost:intro.decisions)).
+You need `do { ... }` for statements in other places, such as an `if` branch (see [Making decisions](frost:intro.decisions)).
 
-One catch: braces that read as a Map literal are a Map, so `fn x -> { x }` gives a Map with one shorthand entry, not the value of `x`.
-To give a single value, leave the braces off: `fn x -> x`.
-[`lang.functions`] has the full rule.
-
-## No function keyword, no return
-
-Habits from other languages are rejected, and the message points you to the Frost form:
-
-```rejected-frost
-function line_total(order) { return order.qty * order.price }
-def line_total(order): order.qty * order.price
-```
-
-The first is rejected with the help "Frost has no `function`; define a function with `defn line_total(...) -> ...`".
-The second is rejected with "`def` takes no parameters", pointing the way: "to define a function, write `defn line_total(...) -> ...`".
-
-There is no `return` either:
+There is no `return`.
+A function's value is always its last expression, so this is rejected:
 
 ```rejected-frost
 defn line_total(order) -> {
@@ -76,13 +80,25 @@ defn line_total(order) -> {
 }
 ```
 
-The help says it: "Frost has no `return`; a function's value is its last expression".
+Write the value itself as the last expression.
 To give different values in different cases, make the last expression an `if` or a `match` (see [`lang.expressions`]).
+
+One catch: braces after `->` can also be a Map literal.
+They are a Map when they are empty, or when they start with a name followed by `:`, `,`, or `}`.
+So `fn x -> { x }` returns the Map `{x: x}`, not the value of `x`.
+To return a single value, leave the braces off:
+
+```frost
+[(fn x -> { x })(5), (fn x -> x)(5)]
+#= {result: [{x: 5}, 5]}
+```
+
+[`lang.functions`] has the full rule, which also covers braces that start with a key in square brackets.
 
 ## Recursion
 
 A function made with `defn` can call itself by its name.
-Here is the classic:
+Here is the classic example:
 
 ```frost
 defn factorial(n) -> if n <= 1: 1 else: n * factorial(n - 1)
@@ -90,14 +106,23 @@ factorial(5)
 #= {result: 120}
 ```
 
-A plain lambda bound with `def` cannot do this, because the name is not bound yet inside its own definition:
+A plain lambda bound with `def` cannot do this.
+Inside the lambda, the name `factorial` is not bound yet, so this is rejected:
 
 ```rejected-frost
-def fact = fn n -> if n <= 1: 1 else: n * fact(n - 1)
+def factorial = fn n -> if n <= 1: 1 else: n * factorial(n - 1)
 ```
 
-This is rejected with "`fact` is not defined".
-Use `defn`, or give the lambda a function name, `fn fact(n) -> ...`, which makes it a named lambda.
+Use `defn` instead.
+Or name the lambda itself: write a function name after `fn`, with the parameters in parentheses.
+The function name is bound only inside the lambda, so the lambda can call itself.
+A lambda with a function name is called a named lambda:
+
+```frost
+def factorial = fn factorial(n) -> if n <= 1: 1 else: n * factorial(n - 1)
+factorial(5)
+#= {result: 120}
+```
 
 ## Functions that make functions
 
@@ -113,7 +138,8 @@ def add_two = add(2)
 
 ## Captures
 
-A lambda can use the bindings around it, and it keeps them after the scope that made them ends.
+A lambda can use the bindings around it.
+It keeps them, even after the scope that made them ends.
 A function together with the bindings it captured is called a closure:
 
 ```frost
@@ -125,22 +151,26 @@ def add_sales_tax = with_tax(5)
 ```
 
 Each call of `with_tax` makes a new function, with its own `percent`.
-Since values never change and bindings are never reassigned, a captured value is always the value it was when the lambda was made.
+Values never change, and bindings are never reassigned.
+So a captured value is always the value it had when the lambda was made.
 
 ## Arity
 
-A lambda must be called with as many arguments as it has parameters.
-Any other count raises an error:
+A function made with `fn` or `defn` must be called with exactly one argument for each parameter.
+More or fewer arguments raise an error:
 
 ```frost
 defn line_total(order) -> order.qty * order.price
 line_total({item: 'apple', qty: 3, price: 2}, 'extra')
-#= {raises: 'Function line_total expects 1 argument, but was called with 2'}
+#= {raises: 'expects 1 argument'}
 ```
+
+A rest parameter, in the next section, lets a lambda take extra arguments.
 
 ## Rest parameters
 
-A rest parameter, `...name`, comes last and gathers any extra arguments into an Array:
+A rest parameter, `...name`, gathers any extra arguments into an Array.
+It must be the last parameter:
 
 ```frost
 def tag = fn label, ...items -> map(items, fn item -> $'[${label}] ${item}')
@@ -148,24 +178,33 @@ tag('good', 'cheese', 'cats')
 #= {result: ['[good] cheese', '[good] cats']}
 ```
 
-Here [`global@map`] calls a function on each element of an Array and gives the Array of results; the next page covers it properly.
+Here [`global@map`] calls a function on each element of an Array, and gives back the Array of results.
+The next page covers it properly.
+
 With no extra arguments, the rest parameter is an empty Array.
-A function with a rest parameter takes at least as many arguments as its other parameters.
+The other parameters still need one argument each, so `tag` needs at least one argument.
 
 ## Abbreviated lambdas
 
 For a short throwaway function, `$(...)` saves some typing.
-Inside it, `$` is the first argument, `$1` to `$9` are the arguments by position, and `$$` is an Array of the rest:
+Inside it, `$` is the first argument.
+`$1` to `$9` are the arguments by position, so `$1` is the same as `$`.
+`$$` gathers the arguments after the highest-numbered placeholder used into an Array, like a rest parameter:
 
 ```frost
 def double = $($ * 2)
 def subtract = $($1 - $2)
-[double(21), subtract(10, 3), map([1, 2, 3], $($ * $))]
-#= {result: [42, 7, [1, 4, 9]]}
+def first_and_rest = $([$1, $$])
+[double(21), subtract(10, 3), first_and_rest(1, 2, 3), map([1, 2, 3], $($ * $))]
+#= {result: [42, 7, [1, [2, 3]], [1, 4, 9]]}
 ```
 
-Keep them short: once a function needs a name for its argument to make sense, write a `fn`.
-An abbreviated lambda cannot hold another one.
+An abbreviated lambda takes as many arguments as its highest-numbered placeholder, so `double` takes one and `subtract` takes two.
+With `$$`, it also takes any number more.
+
+Keep them short.
+Once the argument needs a name to make sense, write a `fn`.
+An abbreviated lambda cannot contain another one.
 
 ## Globals are functions too
 
@@ -178,7 +217,8 @@ def items = ['apple', 'pear']
 #= {result: [['APPLE', 'PEAR'], [5, 4]]}
 ```
 
-Each binary operator except `and` and `or` has a global that does the same, for passing where a function is wanted.
+Each binary operator except `and` and `or` has a matching global, which you can pass wherever a function is wanted.
+(Those two short-circuit, which a function cannot do, so they have none.)
 [`global@plus`] is `fn a, b -> a + b`, [`global@times`] multiplies, and so on; [`lang.operators`] lists them:
 
 ```frost
@@ -197,7 +237,7 @@ call(plus, [3, 5])
 #= {result: 8}
 ```
 
-Together with rest parameters, `call` makes small higher-order functions (functions that take or make functions) easy to write.
+Together with rest parameters, `call` makes it easy to write small higher-order functions (functions that take or make functions).
 This one fixes a function's first arguments and leaves the rest for later:
 
 ```frost
@@ -207,8 +247,8 @@ add_ten(5)
 #= {result: 15}
 ```
 
-That is what the global [`global@curry`] does.
-[`global@compose`] chains functions, and several more globals build and adapt functions; [`lang.functions`] lists them all in its table of globals for functions.
+Frost's [`global@curry`] does exactly this: it fixes a function's first arguments (partial application).
+[`global@compose`] chains functions, and several more globals build and adapt functions.
 
-The full rules for functions, with every edge, are on [`lang.functions`].
+[`lang.functions`] has the full rules for functions and a table of every global that works with functions.
 Next, [Working through collections](frost:intro.iteration) puts functions to work on every element of a collection.

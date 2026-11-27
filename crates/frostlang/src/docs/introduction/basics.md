@@ -2,7 +2,10 @@
 
 This page covers the everyday values: numbers, text, `true` and `false`, and `null`.
 You will name them with `def`, do arithmetic, build Strings, and print.
-Along the way we start the tour's running example, a small shop's orders, with the values of a single order line.
+We also start the tour's running example here: the orders of a small shop.
+This page uses the values from one line item of an order: an item, a quantity, and a price.
+As on the welcome page, the comment after each example shows the script's value.
+The last section of this page says exactly what that value is.
 
 ## Simple values
 
@@ -15,19 +18,23 @@ These are the simple ones, each with a literal:
 - **Float**: numbers with a fractional part, such as `2.5`.
 - **String**: text, between single or double quotes: `'apple'` or `"pear"`.
 
-[`global@type`] names a value's type, as a String:
+[`global@type`] gives a value's type as a String.
+The example below puts several calls inside square brackets, which make an Array: a list of values.
+The examples on this page use an Array this way to show several values at once.
 
 ```frost
 [type(null), type(true), type(3), type(2.5), type('apple'), type("it's")]
 #= {result: ['Null', 'Bool', 'Int', 'Float', 'String', 'String']}
 ```
 
-The two quote styles make the same kind of String.
-Inside one, the other quote needs no escape, as in `"it's"`.
+Single and double quotes make the same kind of String.
+A double-quoted String can contain a single quote, as in `"it's"`.
+A single-quoted String can contain a double quote, as in `'say "hi"'`.
 
 Frost has a few more types.
 Bytes hold raw binary data.
-An Opaque is a value a host or a native module makes, never Frost code: a script passes it along but cannot look inside.
+An Opaque is a value made by the host (the program running the script) or by a module built into it, not by Frost code.
+A script can pass an Opaque along, but cannot look inside it.
 See [`lang.types`] for both.
 Arrays, Maps, and Functions get pages of their own later in the tour.
 
@@ -44,22 +51,18 @@ qty * price
 ```
 
 Once bound, a name cannot be changed.
-A second `def` of the same name in the same scope is the compile error "`price` is already bound":
-
-```rejected-frost
-def price = 2
-def price = 3
-```
-
-There is no assignment either: `=` appears only in a `def`.
-Reassigning a name is rejected with the help "Frost values are immutable; bind an updated value to a new name with `def`":
+There is no assignment: `=` appears only in a `def`.
+So this line, common in other languages, is rejected:
 
 ```rejected-frost
 def price = 2
 price = price - 1
 ```
 
-Do as the help says, and bind a new name:
+Writing `def price = price - 1` is rejected too.
+In one scope, such as the top level of a script, a name can be bound only once.
+Functions and blocks have scopes of their own; [`lang.bindings`] covers scopes in full.
+Instead, bind the new value to a new name:
 
 ```frost
 def price = 2
@@ -68,39 +71,39 @@ def sale_price = price - 1
 #= {result: [2, 1]}
 ```
 
-The values themselves never change either: an operation builds a new value, as `price - 1` did above.
-This matters more once values hold other values, so [Arrays and Maps](frost:intro.collections) comes back to it.
-[`lang.bindings`] covers bindings in full, including scopes.
+Values never change either.
+An operation such as `price - 1` builds a new value.
+This matters more for values that hold other values, so the [Arrays and Maps](frost:intro.collections) page returns to it.
 
 ## Arithmetic
 
 The arithmetic operators are `+`, `-`, `*`, `/`, and `%` (remainder).
 They follow the usual precedence: `*`, `/`, and `%` come before `+` and `-`.
-Parentheses group, as you would expect:
+Parentheses group as usual:
 
 ```frost
 [2 + 3 * 4, (2 + 3) * 4, 10 - 4 - 3, 8 % 3]
 #= {result: [14, 20, 3, 2]}
 ```
 
-Dividing one Int by another gives an Int, dropping any remainder.
-For `+`, `-`, `*`, and `/`, when either operand is a Float, the result is a Float:
+Dividing one Int by another gives an Int, and drops any remainder.
+For `+`, `-`, `*`, and `/`, if either operand is a Float, the result is a Float:
 
 ```frost
 [7 / 2, 7 / 2.0, 3 * 1.5, 1 + 2.0]
 #= {result: [3, 3.5, 4.5, 3.0]}
 ```
 
-`%` takes Ints only: a Float operand raises an error.
+`%` works on Ints only: a Float operand raises an error.
 
 An Int has a fixed range.
-Arithmetic that goes past it raises an error rather than wrapping around; see [`lang.types.numbers`].
+If arithmetic goes past it, Frost raises an error instead of wrapping around; see [`lang.types.numbers`].
 [`lang.operators`] lists every operator.
 
 ## Strings
 
 `+` joins two Strings into a new one.
-[`global@len`] counts a String's characters:
+[`global@len`] counts the characters in a String:
 
 ```frost
 def item = 'apple'
@@ -113,11 +116,11 @@ Adding a number to a String raises an error:
 
 ```frost
 'qty: ' + 3
-#= {raises: 'cannot add incompatible types: String + Int'}
+#= {raises: 'incompatible types'}
 ```
 
-Convert first.
-[`global@to_string`] renders any value as a String:
+Convert the number first.
+[`global@to_string`] turns any value into a String:
 
 ```frost
 ['qty: ' + to_string(3), to_string(2.5), to_string(null), to_string(true)]
@@ -128,8 +131,8 @@ Convert first.
 
 A format String is usually the easier way to build text.
 It is a String with a `$` before its opening quote.
-Each `${...}` in it holds an expression, and the expression's value is rendered into the text.
-Here is the first line of the running example's receipt:
+Each `${...}` in it holds an expression, and the value of that expression goes into the text.
+Here is the text for that line item, as a receipt might show it:
 
 ```frost
 def item = 'apple'
@@ -139,16 +142,18 @@ $'${qty} x ${item}: ${qty * price}'
 #= {result: '3 x apple: 6'}
 ```
 
-Any expression may go inside `${...}`.
-Its value is rendered as `to_string` renders it.
-A `$` not followed by `{` is ordinary text.
+Any expression can go inside `${...}`.
+Its value is turned into text just as `to_string` turns it.
+A `$` that is not followed by `{` is ordinary text.
 
-Frost also has raw Strings, which take backslashes literally, and multiline Strings, which span several lines; see [`lang.types.text`].
+In a String, a backslash starts an escape, such as `\n` for a line break.
+Frost also has raw Strings, where a backslash is just a backslash, and multiline Strings, which span several lines; see [`lang.types.text`].
 
 ## Printing
 
 [`global@print`] writes a line of output.
-A String prints as its text; any other value prints as `to_string` renders it:
+A String prints as its text.
+Any other value prints the way `to_string` shows it:
 
 ```frost
 def qty = 3
@@ -158,8 +163,12 @@ print([qty, 'apple'])
 #= {result: null, printed: ['apple', '3', '[ 3, "apple" ]']}
 ```
 
-`print` gives `null`, which is why the script above has the value `null`.
-Printing is an effect: the line is written as the script runs, and the script's value is still the value of its last statement:
+Inside an Array, a String shows in double quotes, so the String `'3'` and the Int `3` look different.
+
+`print` returns `null`.
+The script above ends with a `print` call, so its value is `null`.
+What a script prints is separate from its value.
+The line appears when `print` runs, and the script's value is still the value of its last statement:
 
 ```frost
 def qty = 3
@@ -172,7 +181,7 @@ qty * price
 ## Statements and lines
 
 A script is a series of statements, run in order.
-A line break ends a statement, so a script usually has one per line.
+A line break ends a statement, so most scripts have one statement per line.
 A `;` also separates statements, so several can share a line:
 
 ```frost
@@ -182,12 +191,29 @@ qty * price
 ```
 
 Inside parentheses or square brackets, a line break does not end a statement.
-A line that starts with `@`, or with `.` and a name, continues the line before it, rather than starting a statement of its own; see [`lang.lexical`] for the newline rules.
+The same is true inside a Map's braces, which come later.
+So a long expression can be split across lines inside brackets.
+A line that starts with `@` or `.` also continues the line before it.
+As the welcome page showed, `@` passes the value on its left to the call on its right, so `prices @ len()` is `len(prices)`.
+A `.` reads an entry of a Map, as you will see with Maps.
+This example splits an Array inside its brackets, and continues a line with `@`:
+
+```frost
+def prices = [2, 3,
+    5, 8]
+def count = prices
+    @ len()
+[prices, count]
+#= {result: [[2, 3, 5, 8], 4]}
+```
+
+A line that starts with `->` continues too, as you will see with functions.
+See [`lang.lexical`] for all the rules about line breaks.
 
 ## The script's value
 
-A script's value is the value of its last statement, when that statement is an expression.
-The values of earlier expressions are discarded:
+A script's value is the value of its last statement, if that statement is an expression.
+The values of earlier expressions are thrown away:
 
 ```frost
 'first'
@@ -207,4 +233,4 @@ def label = item + ' pie'
 
 [`lang.overview`] says more about what a script is and how it runs.
 
-Next, [Making decisions](frost:intro.decisions) puts these values to work choosing between them.
+Next, [Making decisions](frost:intro.decisions) uses these values to choose what a script does.

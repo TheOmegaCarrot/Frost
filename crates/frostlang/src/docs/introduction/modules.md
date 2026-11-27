@@ -1,14 +1,16 @@
 # Modules and the standard library
 
 So far every example has lived in one script, using only the globals.
-This page reaches further: importing modules from the standard library, splitting your own code across files with `export` and `import`,
-and letting one script serve both as a module and as a tool you run.
-It closes the tour by moving the shop's helpers into a module of their own.
+This page shows how to use modules.
+You will import modules from the standard library, split your own code across files with `export` and `import`,
+and write a script that works both as a module and as a tool you run.
+At the end, the shop's helpers move into a module of their own.
 
 ## Importing a module
 
 The global [`global@import`] loads a module by name.
-For a standard library module, it gives a Map, whose keys are the names the module offers:
+For a module such as `std.math`, it gives a Map.
+Its keys are the names the module offers:
 
 ```frost
 def math = import('std.math')
@@ -16,7 +18,9 @@ math.sqrt(16)
 #= {result: 4.0}
 ```
 
-You can also import a single function, such as [`std.math.sqrt`], by adding its name to the module's:
+You can also import a single name from a module.
+Put a dot and the name after the module's name.
+This imports just the function [`std.math.sqrt`]:
 
 ```frost
 def sqrt = import('std.math.sqrt')
@@ -24,7 +28,7 @@ sqrt(16)
 #= {result: 4.0}
 ```
 
-Since the module is a Map, a Map pattern in `def` picks out the functions you need (as in [Arrays and Maps](frost:intro.collections)):
+Since the module is a Map, a Map pattern in `def` can pick out the functions you need (as in [Arrays and Maps](frost:intro.collections)):
 
 ```frost
 def {sqrt, cbrt} = import('std.math')
@@ -32,20 +36,21 @@ def {sqrt, cbrt} = import('std.math')
 #= {result: [4.0, 3.0]}
 ```
 
-`import` is a function, not a keyword.
-An import statement in the style of another language is rejected,
-with the help "load a module by calling `import`: `def math = import('std.math')`":
+`import` is a function, not a keyword, so you call it like any function.
+An import statement like those in other languages does not work:
 
 ```rejected-frost
 import std.math
 ```
 
+Write `def math = import('std.math')` instead.
+
 ## The standard library
 
 The standard library's modules live under `std`:
 
-- [`std.math`]: square roots, powers, rounding, trigonometry, and the like.
-- [`std.string`]: more for Strings, such as padding, prefixes, and character tests.
+- [`std.math`]: square roots, powers, rounding, trigonometry, and more.
+- [`std.string`]: more tools for Strings, such as padding, prefixes, and character tests.
 - [`std.encoding`]: Base64, hex, and URL encodings, and number formatting.
 - [`std.fs`]: files and directories.
 - [`std.os`]: the environment, the clock, and running other programs.
@@ -54,14 +59,18 @@ The standard library's modules live under `std`:
 - [`std.random`]: random numbers.
 - [`std.bits`]: bitwise operations and wrapping arithmetic.
 
-Extension modules live under `ext`, such as the data formats of `ext.formats`.
-The host decides what a script may import.
-The `frost` command makes the whole standard library and every extension that comes with it importable,
-while a host embedding Frost may offer less, or nothing at all.
+Extension modules live under `ext`.
+They are not part of the language; a host adds them.
+For example, `ext.formats` reads and writes data formats such as JSON and YAML.
 
-Two of these tidy up the shop's receipt.
-The pear's coupon halves its price, but the shop charges whole amounts.
-[`std.math.round`] rounds each line, and [`std.string.pad_right`] and [`std.string.pad_left`] line up the columns:
+The host decides which modules a script can import.
+The `frost` command lets a script import the whole standard library and every extension that comes with it.
+A host that embeds Frost may offer fewer modules, or none at all.
+
+Two of these modules can tidy up the shop's receipt.
+The pear's coupon halves its price, so it costs `3 * 0.5`, but the shop charges whole amounts.
+[`std.math.round`] rounds each amount to a whole number.
+[`std.string.pad_right`] and [`std.string.pad_left`] line up the columns:
 
 ```frost
 def {round} = import('std.math')
@@ -75,9 +84,11 @@ Each module's page lists everything it offers.
 
 ## Exports
 
-`export` before a top-level `def` or `defn` makes the names it binds exports:
-the values a host, or a script importing this one, can get at.
-An export is still an ordinary binding in its own script:
+A script's exports are the names it shares with the host and with any script that imports it.
+To export a name, write `export` before a top-level `def` or `defn`.
+Every name that definition binds becomes an export.
+(A `def` with a pattern, such as `export def {width, height} = size`, exports both `width` and `height`.)
+In its own script, an export is still an ordinary binding:
 
 ```frost
 export defn line_total(order) -> order.qty * order.price
@@ -86,12 +97,13 @@ line_total({item: 'apple', qty: 3, price: 2})
 #= {result: 6}
 ```
 
-`export` belongs at the top level only, not inside a function or a `do` block.
+`export` works only at the top level of a script.
+For example, you cannot use it inside a function or a `do` block.
 
 ## Splitting code across files
 
 Any script can be a module.
-A file module is a script in a file, which another script imports by name.
+A file module is a script saved in a file, which another script imports by name.
 Here are the shop's helpers, moved into `shop.frst`:
 
 ```frost illustrative
@@ -100,7 +112,9 @@ export defn line_total(order) -> order.qty * order.price
 export defn describe(order) -> $'${order.qty} x ${order.item}: ${line_total(order)}'
 ```
 
-A report script beside it imports the module, and calls its exports through the Map that `import` gives:
+A report script in the same directory imports the module.
+`import` gives a Map, and the script calls the module's exports through it.
+As on [Working through collections](frost:intro.iteration), [`global@plus`] adds up the totals:
 
 ```frost illustrative
 # report.frst
@@ -110,28 +124,39 @@ def orders = [
     {item: 'pear', qty: 1, price: 3},
     {item: 'apple', qty: 5, price: 2},
 ]
-orders @ each(fn order -> print(shop.describe(order)))
+orders @ map(shop.describe) @ each(print)
 print($'total: ${orders @ map(shop.line_total) @ reduce(0, plus)}')
 ```
 
 Running `frost report.frst` prints `3 x apple: 6`, `1 x pear: 3`, `5 x apple: 10`, and `total: 19`.
 
-Importing a file module gives the Map of its exports.
-The module's value, its last expression, is not part of it, and nothing it binds without `export` is either.
+When you import a file module, you get a Map of its exports and nothing else.
+Names the module binds without `export` are not in the Map.
+They stay private to the module, but its exported functions can still use them.
+The module's value as a script (see [Values and names](frost:intro.basics)) is not in the Map either: importing ignores it.
 
-Under the `frost` command, `import('shop')` finds `shop.frst` by searching, in order,
-the directory of the script it runs, the working directory, and each directory listed in the environment variable `FROST_MODULE_PATH`.
-A dotted name reaches into directories: `import('lib.shop')` finds `lib/shop.frst`.
-A module's own imports search those same directories, never relative to the module's file.
+For `import('shop')`, the `frost` command looks for a file named `shop.frst`.
+It searches these directories, in order:
 
-A module's top level should do no more than define its exports, since how often it runs is the host's choice.
-Printing, reading files, and other work belong in its functions, or in the script that imports it.
+1. the directory of the script it runs;
+2. the working directory;
+3. each directory listed in the environment variable `FROST_MODULE_PATH`.
+
+A dotted name looks inside directories: `import('lib.shop')` finds `lib/shop.frst`.
+A module's own imports search the same list of directories.
+They never search relative to the module's own file.
+So if `shop.frst` moves to `lib/` beside a `lib/helpers.frst`, it imports that file as `import('lib.helpers')`, not `import('helpers')`.
+
+The host decides how often a module's top level runs, and it may run more than once.
+So keep a module's top level to definitions: its exports, and any helpers they use.
+Put printing, reading files, and other work in the module's functions, or in the script that imports it.
 
 ## Run directly, or imported
 
 A script can be both a module and a tool you run.
-[`global@imported`], called as `imported()`, gives `true` when the script is being imported, and `false` when it is run directly.
-Code under `if not imported():` runs only when the script is run directly:
+[`global@imported`] tells the script which one is happening.
+`imported()` gives `true` when the script is being imported, and `false` when it is run directly.
+So code under `if not imported():` runs only when the script is run directly:
 
 ```frost
 export defn line_total(order) -> order.qty * order.price
@@ -139,14 +164,16 @@ if not imported(): print(line_total({item: 'apple', qty: 3, price: 2}))
 #= {result: null, printed: ['6']}
 ```
 
-Run directly, this script prints a sample line total.
-Imported, it only exports `line_total`.
+When you run this script directly, it prints a sample line total.
+When another script imports it, it prints nothing, and the importer gets only `line_total`.
 
 ## Command-line arguments
 
-The `frost` command gives the script it runs one more name, `args`:
-an Array of Strings, the script as the command line named it, then the arguments after it.
-Run as `frost greet.frst Ada`, this prints `hello, Ada`:
+The `frost` command binds a name for the script it runs: `args`.
+It is an Array of Strings.
+The first element is the script's path, as written on the command line.
+The rest are the arguments that follow it.
+Run as `frost greet.frst Ada`, this script prints `hello, Ada`:
 
 ```frost illustrative
 # greet.frst
@@ -154,13 +181,18 @@ def name = args[1] or 'stranger'
 print($'hello, ${name}')
 ```
 
-`args` comes from the `frost` command, not from the language, and belongs to the script it runs, not to the modules that script imports.
-A script embedded in another host has no `args` unless that host binds one (see [`lang.overview`]).
+Run as just `frost greet.frst`, it prints `hello, stranger`:
+indexing past the end of an Array gives `null`, so `or` supplies the default.
+
+`args` comes from the `frost` command, not from the language.
+Only the script that `frost` runs has it; the modules that script imports do not.
+A script run by another host has no `args` unless that host provides one.
+[`lang.overview`] tells how a host runs a script and gives it values.
 
 ## Where next
 
 That's most of the language!
-Frost's core is deliberately small, and the rest is in its globals and modules.
+Frost's core is small on purpose, and the rest is in its globals and modules.
 From here:
 
 - The language reference, starting with [`lang.overview`], gives every rule and edge case this tour skipped.

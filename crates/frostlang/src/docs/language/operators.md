@@ -1,12 +1,12 @@
 # Operators
 
-Frost's operators cover arithmetic, concatenation and merge with `+`, equality and ordering, and logic with `and`, `or`, and `not`.
-This page gives their precedence, what each does with every type of operand, and the errors each raises.
+Frost's operators do arithmetic, join and merge values with `+`, compare values for equality and order, and combine conditions with `and`, `or`, and `not`.
+This page gives their precedence, what each operator does with each type of operand, and when it raises an error.
 
 ## Precedence
 
 Precedence decides how operators group with their operands.
-The operators, tightest first:
+The operators, from tightest to loosest:
 
 | Operators | Kind | Grouping |
 |---|---|---|
@@ -17,6 +17,8 @@ The operators, tightest first:
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | comparison | do not chain |
 | `and` | logical | left to right |
 | `or` | logical | left to right |
+
+Threading, written `x @ f(y)`, calls `f(x, y)`; [`lang.expressions`] covers it.
 
 Each comparison below is true:
 
@@ -47,37 +49,39 @@ def x = 5
 #= {result: [5, true]}
 ```
 
-Two minus signs with no space between them, as in `--x` or `a--b`, are still separate `-` operators: Frost has no `--` decrement.
-They draw a warning that says so, suggesting a space between them, as in `- -x` or `a - -b` (see [`lang.errors`] for warnings).
-
 `not` binds tighter than arithmetic and comparison.
-`not a == b` is `(not a) == b`, and `not a + b` adds to a Bool:
+So `not a == b` means `(not a) == b`, not `not (a == b)`.
+The two give different results here:
 
 ```frost
-not 1 == false
-#= {result: true}
+[not 1 == true, not (1 == true)]
+#= {result: [false, true]}
 ```
+
+In the same way, `not a + b` means `(not a) + b`.
+That adds a number to a Bool, which raises an error:
 
 ```frost
 not 1 + 1
 #= {raises: 'Bool + Int'}
 ```
 
-To negate a comparison, parenthesize it: `not (a == b)`, or write `a != b`.
+To negate a comparison, put it in parentheses, as in `not (a == b)`, or write `a != b`.
 
-A lambda's body (see [`lang.functions`]) and an `if` expression's final branch (see [`lang.expressions`]) extend as far right as they can, taking every operator after them.
+A lambda's body (see [`lang.functions`]) and the last branch of an `if` expression (see [`lang.expressions`]) reach as far right as they can.
+Every operator after them belongs to that body or branch:
 
-[`lang.expressions`] covers parentheses, which override precedence, and evaluation order, which precedence does not decide.
-
-A binary operator needs an operand on each side.
-A leading or trailing binary operator is rejected with "expected an expression".
-There is no unary `+`:
-
-```rejected-frost
-+1
+```frost
+[if true: 1 else: 2 + 10, (if true: 1 else: 2) + 10]
+#= {result: [1, 11]}
 ```
 
-[`lang.lexical`] gives the rules for continuing an expression across lines.
+Parentheses override precedence.
+Precedence does not decide evaluation order; [`lang.expressions`] covers both.
+
+Outside brackets, an expression cannot break across lines at an arithmetic, comparison, or logical operator.
+A line that ends with one is an error, and a line that starts with one does not continue the line before it.
+[`lang.lexical`] gives the rules for line breaks, including how brackets let an expression span lines.
 
 ## Arithmetic
 
@@ -93,7 +97,7 @@ The arithmetic operators take Int and Float operands:
 | `-a` | negation |
 
 Two Int operands give an Int.
-`+`, `-`, `*`, or `/` with a Float operand gives a Float: an Int operand is converted to a Float first.
+If either operand of `+`, `-`, `*`, or `/` is a Float, the result is a Float: the Int operand is converted to a Float first.
 [`lang.types.numbers`] says how that conversion rounds and what a Float can hold.
 
 ```frost
@@ -101,38 +105,39 @@ Two Int operands give an Int.
 #= {result: [3, 3.0, 2.0, 3.5, 2.0]}
 ```
 
-Int arithmetic never wraps: a result outside the Int range raises an error.
-[`lang.types.numbers`] covers overflow, and the Float results that raise.
+Int arithmetic never wraps around: a result outside the Int range raises an error.
+A Float is always finite, so a Float result that would be infinite raises an error too.
+[`lang.types.numbers`] covers both.
 
 ### Division
 
-`/` on two Ints is Int division: the result is an Int, truncated toward zero.
-With a Float operand, `/` is true division.
+`/` on two Ints is Int division: the result is an Int, rounded toward zero.
+With a Float operand, `/` is Float division.
 
 ```frost
 [7 / 2, -7 / 2, 6 / 3, 7 / 2.0, 7.0 / 2]
 #= {result: [3, -3, 2, 3.5, 3.5]}
 ```
 
-Division by zero raises an error, whether the divisor is the Int `0`, `0.0`, or `-0.0`:
+Dividing by zero raises an error, whether the zero is `0`, `0.0`, or `-0.0`:
 
 ```frost
 1.0 / 0
-#= {raises: 'division by zero'}
+#= {raises: 'by zero'}
 ```
 
 ### Remainder
 
 `a % b` is the remainder of the Int division `a / b`.
-It takes the sign of the dividend, the left operand, so that `(a / b) * b + a % b` is `a`:
+The remainder has the sign of the left operand, so `(a / b) * b + a % b` always equals `a`:
 
 ```frost
 [7 % 3, -7 % 3, 7 % -3, 2 % 5, (-7 / 2) * 2 + -7 % 2]
 #= {result: [1, -1, 1, 2, -7]}
 ```
 
-So `x % 2 == 1` is `false` for a negative odd `x`, whose remainder is `-1`.
-`x % 2 != 0` is `true` for every odd Int:
+So `x % 2 == 1` is `false` for a negative odd `x`, because its remainder is `-1`.
+To test for an odd Int, write `x % 2 != 0`:
 
 ```frost
 def xs = [-3, -2, -1, 0, 1, 2, 3]
@@ -141,7 +146,7 @@ def xs = [-3, -2, -1, 0, 1, 2, 3]
 ```
 
 Both operands must be Ints.
-A Float operand raises an error, even a whole one:
+A Float operand raises an error, even a whole number such as `4.0`:
 
 ```frost
 4.0 % 2
@@ -152,32 +157,43 @@ A remainder by zero raises an error:
 
 ```frost
 5 % 0
-#= {raises: 'modulus by zero'}
+#= {raises: 'by zero'}
 ```
 
 ### Negation
 
-`-x` negates an Int or a Float.
-Any other operand raises an error:
+`-x` negates an Int or a Float:
+
+```frost
+def x = 5
+def y = 2.5
+[-x, -y]
+#= {result: [-5, -2.5]}
+```
+
+Negating any other type raises an error:
 
 ```frost
 -'a'
-#= {raises: 'cannot negate value of type String'}
+#= {raises: 'negate'}
 ```
 
-Negating the least Int overflows, and negating `0.0` gives `-0.0`; see [`lang.types.numbers`].
+Negating the smallest Int overflows, and negating `0.0` gives `-0.0`; see [`lang.types.numbers`].
+
+Frost has no unary `+`: write `1`, not `+1`.
 
 ### Type errors
 
-A binary arithmetic operator applied to operands it does not take raises an error naming both types.
-Apart from an Int meeting a Float, no operand is converted implicitly: `'a' + 1` raises.
+An arithmetic operator raises an error when an operand has a type it does not take.
+Frost never converts an operand to another type, except an Int used with a Float.
+So adding a number to a String raises an error:
 
 ```frost
 'total: ' + 1
-#= {raises: 'cannot add incompatible types: String + Int'}
+#= {raises: 'String + Int'}
 ```
 
-[`global@to_string`] makes a String of a number:
+[`global@to_string`] turns a number into a String:
 
 ```frost
 'total: ' + to_string(1)
@@ -185,59 +201,43 @@ Apart from an Int meeting a Float, no operand is converted implicitly: `'a' + 1`
 ```
 
 Both operands are evaluated before the operator checks their types.
-An error raised while evaluating an operand comes first, the left operand's before the right's:
+So an error inside an operand comes before the type error:
 
 ```frost
 'a' + (1 / 0)
-#= {raises: 'division by zero'}
+#= {raises: 'by zero'}
 ```
+
+The left operand is evaluated before the right one, so an error in the left operand comes first:
 
 ```frost
 ('a' + 1) * (1 / 0)
 #= {raises: 'String + Int'}
 ```
 
-### Operators Frost lacks
-
-Frost has no exponent, floor division, increment, compound assignment, or bitwise operators.
-Each is rejected, and the error suggests what to write instead:
-
-| Written | Instead |
-|---|---|
-| `a ** b` | [`std.math.pow`] |
-| `a ^ b` | [`std.math.pow`] for a power, or [`std.bits.bxor`] for exclusive or; the help names both |
-| `a // b` | `a / b`, which on two Ints truncates toward zero |
-| `x++`, `x--`, `x += 1`, `x -= 1`, and the like | `def` a new name for the result (see [`lang.bindings`]) |
-| `a & b` | [`std.bits.band`] for bitwise and, or `a and b` for logical and; the help names both |
-| `a \| b` | [`std.bits.bor`] for bitwise or, or `a or b` for logical or; the help names both |
-| `~a` | [`std.bits.bnot`] |
-| `a << n`, `a >> n` | [`std.bits.shift_left`], [`std.bits.shift_right_arithmetic`], [`std.bits.shift_right_logical`] |
-
-```frost
-def math = import('std.math')
-math.pow(2, 10)
-#= {result: 1024}
-```
-
 ## Concatenation and merge
 
-`+` joins two Strings, two Bytes, or two Arrays, left operand first:
+`+` joins two Strings, two Bytes, or two Arrays, left operand first.
+(`x'...'` is a Bytes literal; see [`lang.types.text`].)
 
 ```frost
 ['foo' + 'bar', x'01' + x'ff02', [1, 2] + [3, [4]]]
 #= {result: ['foobar', x'01ff02', [1, 2, 3, [4]]]}
 ```
 
-The join is shallow: an Array operand's elements become the result's elements, and an element that is itself an Array stays one element.
+The join is shallow: each element of an Array operand becomes an element of the result.
+An element that is itself an Array stays one element.
 
-`+` on two Maps merges them: the result holds every entry of both, and where both have a key, the right operand's value wins.
+`+` on two Maps merges them.
+The result holds every entry of both Maps.
+Where both Maps have the same key, the right operand's value wins:
 
 ```frost
 {a: 1, b: 2} + {b: 3, c: 4}
 #= {result: {a: 1, b: 3, c: 4}}
 ```
 
-The merge is shallow: a value under a shared key is replaced whole, never merged.
+The merge is shallow: a value under a shared key is replaced whole, not merged.
 
 ```frost
 {a: {x: 1, y: 2}} + {a: {x: 10}}
@@ -246,8 +246,9 @@ The merge is shallow: a value under a shared key is replaced whole, never merged
 
 [`global@deep_merge`] merges nested Maps.
 
-Both operands must have the same type, one of these four.
-A String and Bytes, an Array and an element, or any operand of another type raises an error:
+Both operands must have the same type: two Strings, two Bytes, two Arrays, or two Maps.
+`+` does not mix these types.
+For example, an Array and a single element raise an error, and so do a String and Bytes:
 
 ```frost
 [1, 2] + 3
@@ -259,10 +260,10 @@ A String and Bytes, an Array and an element, or any operand of another type rais
 #= {raises: 'String + Bytes'}
 ```
 
-To add one element to an Array, wrap it: `xs + [x]`.
+To add one element to an Array with `+`, wrap the element in an Array: `xs + [x]`.
 As with every operator, neither operand changes (see [`lang.types`]).
 
-`*` does not repeat: `'ab' * 2` raises an error, as does `[1] * 2`.
+`*` does not repeat: `'ab' * 2` and `[1] * 2` raise an error.
 [`global@tile`] repeats the contents of a String, Bytes, or Array, and [`global@repeat`] makes an Array of copies of one value:
 
 ```frost
@@ -270,30 +271,29 @@ As with every operator, neither operand changes (see [`lang.types`]).
 #= {result: ['abab', [1, 2, 1, 2], [[1], [1]]]}
 ```
 
-`++` and `..` are not operators; both are rejected, with help to join with `+`.
-
 ## Equality
 
 `a == b` is `true` when `a` and `b` are equal, and `false` otherwise.
-`a != b` is its negation.
-Equality takes any two values and never raises an error of its own.
+`a != b` is the opposite.
+`==` and `!=` accept any two values and never raise an error.
+(Evaluating an operand can still raise one.)
 
-Equality is strict and structural:
+Values of different types are never equal: `3 == 3.0`, `'a' == x'61'`, and `null == false` are all `false`.
+Two values of the same type are equal as follows:
 
-| Values | Equal when |
+| Type | Equal when |
 |---|---|
-| Of different types | never: `3 == 3.0`, `'a' == x'61'`, and `null == false` are all `false` |
 | Null | always: `null == null` |
-| Bool, Int, String, Bytes | they are the same value; String and Bytes compare character by character and octet by octet |
-| Float | they are the same value; `-0.0` and `0.0` are unequal (see [`lang.types.numbers`]) |
-| Array | they have the same length and their elements are equal pair by pair, in order |
-| Map | they have the same keys and their values are equal key by key |
-| Function | they are the same Function |
-| Opaque | they are the same Opaque, or the module that makes them defines them as equal |
+| Bool, Int, String, Bytes | they are the same value; Strings compare character by character, and Bytes octet by octet |
+| Float | they are the same value; `-0.0` and `0.0` are not equal (see [`lang.types.numbers`]) |
+| Array | they have the same length, and the elements at each position are equal |
+| Map | they have the same keys, and the values under each key are equal |
+| Function | they are the same Function (see Function equality, below) |
+| Opaque | they are the same Opaque, or the module or host that makes them defines them as equal (see Opaque equality, below) |
 
-The rule holds at every depth: elements and values are compared by this same equality.
-A Map entry whose value is `null` is a present entry, so `{a: null}` and `{}` are unequal.
-A Map key of one type never matches a key of another ([`lang.types.collections`]): `{[1]: 'a'} != {[1.0]: 'a'}`.
+Elements and Map values are compared with this same equality, at every depth.
+A Map entry whose value is `null` is still an entry, so `{a: null}` and `{}` are not equal.
+Keys of different types are different keys ([`lang.types.collections`]), so `{[1]: 'a'} != {[1.0]: 'a'}`.
 
 ```frost
 [
@@ -308,11 +308,22 @@ A Map key of one type never matches a key of another ([`lang.types.collections`]
 #= {result: [false, false, true, false, false, true, false]}
 ```
 
+A single `=` is not a comparison: it appears only in `def`.
+Writing `=` in a condition is a common mistake:
+
+```rejected-frost
+def x = 1
+if x = 1: 'one'
+```
+
+Write `if x == 1: 'one'` instead.
+
 ### Function equality
 
-Function equality is identity.
-A Function equals itself, however it is reached: through another name, an element, an entry, or a call that returns it.
-Each evaluation of a lambda makes a new Function, unequal to every other, even one with the same code and the same captured values.
+A Function equals itself, and no other Function.
+It equals itself however it is reached: through another name, an Array element, a Map entry, or a call that returns it.
+Each time a lambda is evaluated, it makes a new Function.
+That Function is unequal to every other, even one with the same code and the same captured values:
 
 ```frost
 def f = fn x -> x + 1
@@ -333,9 +344,12 @@ defn make() -> fn x -> x
 
 ### Opaque equality
 
+An Opaque is a value that a host or a module makes.
+A script can pass it along, but cannot look inside it (see [`lang.types`]).
+
 An Opaque equals itself.
-Whether two different Opaques are equal is up to the module or host that makes them.
-Some kinds of Opaque compare by what they hold; any other Opaque equals only itself.
+A module or host can make its own kinds of Opaque, and decides how two separate Opaques of one kind compare.
+They may be equal when they hold the same thing, or each may equal only itself.
 Opaques of two different kinds are never equal.
 For example, [`std.math.special_float`] makes Opaques that are equal when they hold the same special Float:
 
@@ -348,30 +362,17 @@ def math = import('std.math')
 #= {result: [true, false]}
 ```
 
-### Spellings Frost rejects
-
-Equality is `==` and inequality is `!=`.
-`===`, `!==`, `<>`, and `~=` are rejected, with help naming the right operator.
-So is a single `=` in a condition, which is not a comparison:
-
-```rejected-frost
-def x = 1
-if x = 1: 'one'
-```
-
-The error's help says "Frost's equality is `==`".
-
 ## Ordering
 
 `<`, `<=`, `>`, and `>=` compare two values by order and give a Bool.
-These types are orderable:
+These types have an order:
 
 | Type | Order |
 |---|---|
 | Int and Float | by numeric value, Int against Float exactly |
 | String | code point by code point; case matters, and a prefix orders before a longer String |
 | Bytes | octet by octet, each an unsigned number; a prefix orders before longer Bytes |
-| Array | lexicographically, element by element |
+| Array | element by element (see Array ordering, below) |
 
 ```frost
 [
@@ -386,7 +387,8 @@ These types are orderable:
 #= {result: [true, true, true, true, true, true, true]}
 ```
 
-An Int and a Float compare exactly, with no rounding: near zero, at the ends of the Int range, and past the range where a Float holds every Int:
+An Int and a Float compare exactly, with no rounding.
+This holds near zero, at the ends of the Int range, and for large numbers where a Float cannot hold every Int:
 
 ```frost
 [
@@ -398,39 +400,44 @@ An Int and a Float compare exactly, with no rounding: near zero, at the ends of 
 #= {result: [true, true, true, true]}
 ```
 
-Null, Bool, Map, Function, and Opaque are not orderable: ordering two values of one of these types raises an error.
+[`global@sorted`] sorts an Array by this order.
+
+Null, Bool, Map, Function, and Opaque have no order.
+Ordering two values of one of these types raises an error:
 
 ```frost
 true < false
-#= {raises: 'type Bool is not orderable'}
+#= {raises: 'not orderable'}
 ```
 
-Values of two different types order only if both are numbers.
-Any other pair raises an error, such as an Int and a String, a String and Bytes, or an Array and a number:
+Values of two different types can be ordered only if both are numbers.
+Any other mix raises an error, such as an Int and a String, a String and Bytes, or an Array and a number:
 
 ```frost
 1 < '1'
-#= {raises: 'cannot compare incompatible types: Int and String'}
+#= {raises: 'Int and String'}
 ```
 
 ### Equality and ordering across Int and Float
 
-Ordering compares numbers by value, while equality also compares their types.
-So an Int and a Float of the same value order as equal but are unequal: `1 <= 1.0` and `1 >= 1.0` are both `true`, while `1 == 1.0` is `false`.
-So do `-0.0` and `0.0`; see [`lang.types.numbers`].
+Ordering compares numbers by value, but equality also compares their types.
+So an Int and a Float of the same value order as equal, but are not equal.
+`1 <= 1.0` and `1 >= 1.0` are both `true`, while `1 == 1.0` is `false`:
 
 ```frost
 [1 <= 1.0, 1 >= 1.0, 1 < 1.0, 1 == 1.0]
 #= {result: [true, true, false, false]}
 ```
 
-[`global@sorted`] orders an Array by these rules.
+`-0.0` and `0.0` behave the same way; see [`lang.types.numbers`].
 
 ### Array ordering
 
-Two Arrays order by their deciding pair: the first pair of elements at the same position that do not order as equal.
-A pair orders as equal if its elements are equal by `==`, are numbers of the same value, or are Arrays that order as equal.
-If every pair orders as equal, the shorter Array orders first; Arrays of the same length order as equal.
+Two Arrays compare element by element, from the start.
+The first pair of elements that do not order as equal decides the result.
+Two elements order as equal if they are equal by `==`, are numbers of the same value, or are Arrays that order as equal.
+If one Array runs out while every pair so far orders as equal, the shorter Array orders first.
+If both run out together, they order as equal.
 
 ```frost
 [
@@ -443,8 +450,8 @@ If every pair orders as equal, the shorter Array orders first; Arrays of the sam
 #= {result: [true, true, true, true, true]}
 ```
 
-Only the deciding pair must be orderable.
-Equal elements are passed over even when they are not orderable.
+Only the deciding pair needs an order.
+Pairs before it are skipped when they are equal, even if their type has no order, such as two `null`s.
 Elements after the deciding pair are never compared:
 
 ```frost
@@ -452,28 +459,17 @@ Elements after the deciding pair are never compared:
 #= {result: [true, true, true]}
 ```
 
-A deciding pair that cannot be ordered raises an error:
+If the deciding pair has no order, comparing the Arrays raises an error:
 
 ```frost
 [1, 2] < [1, 'foo']
 #= {raises: 'Int and String'}
 ```
 
-### Spellings Frost rejects
+## Combining comparisons
 
-Less than or equal is `<=`, not `=<`.
-`=<` is rejected, with help that reads "Frost's less-than-or-equal is `<=`".
-[`lang.lexical`] covers typographic signs, such as the single-character less-than-or-equal sign, and spaced operator characters such as `< =`.
-
-## Comparisons do not chain
-
-Comparison operators neither chain nor mix.
-`a < b < c`, `a == b == c`, and `a < b == c` are rejected with "comparison operators cannot chain or mix", and a label suggests joining the comparisons with `and`:
-
-```rejected-frost
-def x = 2
-1 < x < 3
-```
+A comparison takes two operands.
+To test several comparisons at once, join them with `and`:
 
 ```frost
 def x = 2
@@ -481,14 +477,25 @@ def x = 2
 #= {result: true}
 ```
 
-To compare the Bool result of a comparison, parenthesize the comparison:
+Comparisons do not chain: a comparison cannot be an operand of another comparison unless it is in parentheses.
+This holds for orderings and equalities alike, so `a < b < c`, `a == b == c`, and `a < b == c` are all rejected.
+A range test written as in mathematics is a common mistake:
+
+```rejected-frost
+def x = 2
+1 < x < 3
+```
+
+Write `1 < x and x < 3` instead.
+
+To compare the Bool result of a comparison, put the comparison in parentheses:
 
 ```frost
 (1 < 2) == true
 #= {result: true}
 ```
 
-A parenthesized comparison is a Bool, so ordering it against a number raises an error, as for any two values of different types that are not both numbers:
+A parenthesized comparison gives a Bool, so ordering it against a number raises an error:
 
 ```frost
 (1 < 2) < 3
@@ -497,22 +504,24 @@ A parenthesized comparison is a Bool, so ordering it against a number raises an 
 
 ## Logical operators
 
-`and`, `or`, and `not` decide by truthiness, which [`lang.expressions`] defines.
+`and`, `or`, and `not` work on truthiness.
+Only `null` and `false` are falsy; every other value is truthy, including `0`, `''`, and `[]` (see [`lang.expressions`]).
 
 ### The `and` and `or` operators
 
 `a and b` gives `a` if `a` is falsy, and `b` otherwise.
 `a or b` gives `a` if `a` is truthy, and `b` otherwise.
-Each gives the deciding operand's own value, not a Bool:
+The result is one of the operands itself, not a Bool:
 
 ```frost
 [null or 'default', false or 0, 42 and 'yes', 0 and 1, false or null]
 #= {result: ['default', 0, 'yes', 1, null]}
 ```
 
-Both short-circuit.
-The left operand is always evaluated; the right operand is evaluated only when the left does not decide the result.
-An error in a right operand that is not evaluated is never raised:
+Both operators short-circuit.
+The left operand is always evaluated.
+The right operand is evaluated only when the left one does not decide the result.
+So an error in a right operand that is not evaluated is never raised:
 
 ```frost
 [null and 1 / 0, 1 or 1 / 0]
@@ -521,32 +530,36 @@ An error in a right operand that is not evaluated is never raised:
 
 ```frost
 true and 1 / 0
-#= {raises: 'division by zero'}
+#= {raises: 'by zero'}
 ```
 
-A right operand that is not evaluated is still compiled, so a name in it must be defined (see [`lang.bindings`]).
+A right operand that is not evaluated is still compiled, so every name in it must be defined (see [`lang.bindings`]).
 
-A chain stops at its first deciding operand: an `and` chain at its first falsy operand, an `or` chain at its first truthy one.
-If none decides, the chain gives its last operand.
-Grouping a chain of one operator differently does not change its result.
+A chain stops at the first operand that decides it: an `and` chain at its first falsy operand, an `or` chain at its first truthy one.
+If no operand decides it, the chain gives its last operand.
+How a chain of one operator is grouped does not change its result: `(a and b) and c` and `a and (b and c)` give the same value, and so do `(a or b) or c` and `a or (b or c)`.
 
 ```frost
 [1 and null and 3, 1 and 2 and 3, null or false or 7, null or false]
 #= {result: [null, 3, 7, false]}
 ```
 
-`and` binds tighter than `or`, and both bind looser than comparison, so a condition joins comparisons without parentheses:
+`and` binds tighter than `or`, and both bind looser than comparison.
+So a condition can join comparisons without parentheses.
+Below, the second and third items differ only in their parentheses:
 
 ```frost
 def n = 5
-[n > 0 and n < 10, n < 0 or n > 3 and n != 4, (n < 0 or n > 3) and n != 5]
+[n > 0 and n < 10, n > 3 or n < 0 and n == 0, (n > 3 or n < 0) and n == 0]
 #= {result: [true, true, false]}
 ```
 
-`x or default` supplies a default for a value that may be `null`.
-`c and a or b` reads as a conditional, giving `a` if `c` is truthy and `b` otherwise.
-It works only while `a` is truthy: a falsy `a` falls through to `b`.
-An `if` expression has no such gap (see [`lang.expressions`]).
+`x or default` gives a default for a value that may be `null`.
+It gives the default when `x` is `false`, too.
+
+`c and a or b` works like a conditional: it gives `a` if `c` is truthy, and `b` otherwise.
+This works only when `a` is truthy, because a falsy `a` falls through to `b`.
+An `if` expression does not have this problem (see [`lang.expressions`]):
 
 ```frost
 def c = true
@@ -564,45 +577,14 @@ It takes a value of any type, and always gives a Bool:
 #= {result: [true, true, false, false, false, true]}
 ```
 
-`not` is a prefix operator only: `a not b` is rejected.
-It cannot negate a pattern or a type constraint ([`lang.patterns`] shows how to exclude a type).
-
 [`global@inv`] makes a function that gives `not` of another function's result, as in `filter(xs, inv(is_null))`.
 
-### Spellings Frost rejects
-
-The logical operators are words.
-Each of these is rejected, with help naming what to write:
-
-| Written | Instead |
-|---|---|
-| `a && b` | `a and b` |
-| `a \|\| b` | `a or b` |
-| `!a` | `not a` |
-| `a ?? b`, `a ?: b` | `a or b`, which gives `b` when `a` is `null` or `false` |
-| `x in xs`, `x not in xs` | [`global@contains`], or [`global@has`] for a Map key |
-
-`a & b` and `a | b` are in the table under "Operators Frost lacks": their help names both the logical operator and the bitwise function.
-
-`|` is valid only between the alternatives of a pattern (see [`lang.patterns`]).
+`not` cannot negate a pattern or a type constraint ([`lang.patterns`] shows how to exclude a type).
 
 ## Operators as functions
 
-An operator is not a function, and cannot be written as one: `(+)` is rejected, with help naming its global.
-An operator with one operand in place of a function, as in `(+ 1)` or `xs @ map(* 2)`, is rejected too; its help suggests an abbreviated lambda (see [`lang.functions`]):
-
-```rejected-frost
-def xs = [1, 2, 3]
-xs @ map(* 2)
-```
-
-```frost
-def xs = [1, 2, 3]
-xs @ map($($ * 2))
-#= {result: [2, 4, 6]}
-```
-
-Each binary operator but `and` and `or` has a global that computes the same result:
+An operator is not a function.
+Each binary operator except `and` and `or` has a global function that gives the same result, for use where a function is needed:
 
 | Operator | Global |
 |---|---|
@@ -623,10 +605,61 @@ Each binary operator but `and` and `or` has a global that computes the same resu
 #= {result: [6, 6, true]}
 ```
 
-## Ranges
+An operator written alone, as in `(+)`, is rejected; use its global.
+An operator with only one operand, as in `(+ 1)` or `xs @ map(* 2)`, is rejected too.
+Write an abbreviated lambda instead (see [`lang.functions`]):
 
-There is no range operator: `a..b` is rejected.
-[`global@range`] makes an Array of Ints:
+```frost
+def xs = [1, 2, 3]
+xs @ map($($ * 2))
+#= {result: [2, 4, 6]}
+```
+
+## Operators Frost does not have
+
+Several operators common in other languages are not part of Frost.
+This section names what to write instead.
+
+There is no power operator, such as `**` or `^`.
+[`std.math.pow`] computes a power:
+
+```frost
+def math = import('std.math')
+math.pow(2, 10)
+#= {result: 1024}
+```
+
+There is no floor division operator `//`.
+`/` on two Ints already gives an Int, rounded toward zero.
+
+There are no bitwise operators, such as `&`, `|`, `^`, `~`, `<<`, and `>>`.
+The `std.bits` module has functions for them: [`std.bits.band`], [`std.bits.bor`], [`std.bits.bxor`], and [`std.bits.bnot`], and the shifts [`std.bits.shift_left`], [`std.bits.shift_right_arithmetic`], and [`std.bits.shift_right_logical`].
+
+A binding is never reassigned, so there is no increment or compound assignment, such as `x++`, `x--`, or `x += 1`.
+Bind the new value to a new name with `def` (see [`lang.bindings`]).
+
+Two minus signs with no space between them, as in `--x` or `a--b`, are two separate `-` operators: `--x` is `-(-x)`, and `a--b` is `a - (-b)`.
+They draw a warning (see [`lang.errors`]); put a space between them, as in `- -x` or `a - -b`.
+
+Equality is written `==`, and inequality `!=`; there is no `===`, `!==`, `<>`, or `~=`.
+Less than or equal is written `<=`; `=<` is rejected.
+[`lang.lexical`] covers typographic signs, such as the single-character less-than-or-equal sign, and operators written with a space inside, such as `< =`.
+
+The logical operators are the words `and`, `or`, and `not`; there is no `&&`, `||`, or `!`.
+There is no `??` or `?:` either: `a or b` already gives `b` when `a` is `null` or `false`.
+
+There is no infix `not`, such as `a not in b` or `a is not b`.
+Put `not` before the whole expression, as in `not contains(xs, x)`.
+
+There is no `in` operator.
+[`global@contains`] tests membership in an Array, String, or Bytes, and [`global@has`] tests whether a Map has a key.
+
+`|` separates the alternatives of a pattern (see [`lang.patterns`]); it is not an operator in an expression.
+
+There is no `++` or `..` operator for joining; use `+`.
+
+There is no range operator, such as `a..b`.
+[`global@range`] makes an Array of Ints from the start up to, but not including, the end:
 
 ```frost
 range(1, 4)

@@ -1,47 +1,54 @@
 # When things go wrong
 
 Sooner or later, every script meets a value it did not expect.
-This page shows what happens then and how to cope: the errors Frost raises and what their messages tell you, the values that come back `null` instead, how to raise errors of your own and catch errors with `try_call`, and the compile errors and warnings that turn up before a script runs at all.
-Along the way, the shop learns to read its orders from lines of text, and to set aside the lines it cannot read.
+This page shows what happens then, and how to cope.
+It covers the errors Frost raises, the operations that give `null` instead, raising errors of your own, and catching errors with `try_call`.
+It ends with the mistakes Frost finds before a script runs at all: compile errors and warnings.
+Along the way, the tour's running example, a small shop's orders, gains a reader: it turns lines of text into orders, and sets aside the lines it cannot read.
 
 ## Runtime errors
 
-A runtime error is raised while a script runs.
+A runtime error happens while a script runs.
 Unless something catches it, it ends the script, and nothing after it runs:
 
 ```frost
 print('checking out')
 10 / 0
 print('done')
-#= {raises: 'Division by zero', printed: ['checking out']}
+#= {raises: 'division', printed: ['checking out']}
 ```
 
-The message says what went wrong.
-An operator given the wrong types names them, so you know what to convert:
+Each error has a message that says what went wrong, and often how to fix it.
+Here are two more common errors.
+An operator raises an error when it gets types it does not accept, such as a String and an Int:
 
 ```frost
 'total: ' + 3
-#= {raises: 'Cannot add incompatible types: String + Int'}
+#= {raises: 'incompatible'}
 ```
 
-Many messages add a hint.
-Field access to a key the Map lacks suggests a key close to it, if there is one:
+To build that text from a number, use a format String instead, such as `$'total: ${qty}'`.
+
+Field access, such as `order.qty`, raises an error when the Map has no such key.
+The message names the missing key, and may suggest the key you meant:
 
 ```frost
 def order = {item: 'apple', qty: 3, price: 2}
 order.qyt
-#= {raises: 'Map has no value at key "qyt"; did you mean "qty"?'}
+#= {raises: ['qyt', 'qty']}
 ```
 
-Calling a function with the wrong number of arguments, a `def` whose pattern does not match, and a `match` with no matching arm each raise an error too.
-[`lang.errors`] lists every cause, with its message.
+Calling a function with the wrong number of arguments also raises an error.
+So does a `def` whose pattern does not match, and a `match` where no arm matches.
 
 ## Bad input gives `null`
 
-Not every problem is an error.
-Some operations give `null` when there is nothing sensible to give, and leave the decision to you.
-Indexing a Map with a key it lacks is one; the conversions from text are another.
-[`global@to_int`] reads an Int from a String, and gives `null` for a String that holds no Int.
+Not every problem raises an error.
+Some operations give `null` when there is no sensible answer, and let you decide what to do about it.
+Indexing a Map with a key it does not have is one: `order['qyt']` gives `null`, where `order.qyt` raises an error.
+The conversions from text are another.
+[`global@to_int`] reads an Int from a String.
+It gives `null` when the String does not hold an Int.
 [`global@to_float`] does the same for a Float:
 
 ```frost
@@ -49,7 +56,7 @@ Indexing a Map with a key it lacks is one; the conversions from text are another
 #= {result: [3, null, 2.5, null]}
 ```
 
-So pair a conversion with `or` for a default, or with a check:
+So pair a conversion with `or` to supply a default, or check the result before you use it:
 
 ```frost
 to_int('lots') or 1
@@ -58,27 +65,21 @@ to_int('lots') or 1
 
 ## Raising errors
 
-[`global@error`] raises an error carrying the value you give it.
-Usually that is a String message:
+[`global@error`] raises an error that carries the value you give it.
+Usually that value is a String message:
 
 ```frost
 defn check_qty(qty) -> if qty < 1: error('a quantity must be at least 1') else: qty
 check_qty(0)
-#= {raises: 'a quantity must be at least 1'}
+#= {raises: 'at least 1'}
 ```
 
-`error` accepts a value of any type ([`lang.types`]), not only a String.
-A Map such as `{code: 404, reason: 'not found'}` carries details that code catching the error can read, as "Catching errors" below shows.
-
-There is no `throw` statement.
-A `throw` is rejected with the help "Frost has no `throw`; raise an error with `error(value)`":
-
-```rejected-frost
-throw 'a quantity must be at least 1'
-```
+The value can be of any type ([`lang.types`]), not only a String.
+A Map such as `{code: 404, reason: 'not found'}` can carry details, and the code that catches the error can read them (shown below).
 
 Here is the shop's reader for one line of text, such as `'apple,3,2'`.
-It splits the line with [`global@split`], binds the three parts with an Array pattern, and converts the numbers with `to_int`, raising an error for any number it cannot read:
+It splits the line with [`global@split`], and binds the three parts with an Array pattern.
+Then it converts the numbers with `to_int`, and raises an error for any number it cannot read:
 
 ```frost
 defn parse_line(line) -> {
@@ -98,38 +99,37 @@ defn parse_line(line) -> {
 #= }
 ```
 
-A line with a bad quantity raises the error that `parse_line` makes:
+`or` evaluates its right side only when its left side is `false` or `null`.
+So `error(...)` runs only when `to_int` gives `null`, and a good number passes straight through.
+For the line `'pear,x,3'`, `to_int('x')` gives `null`, so `parse_line` raises an error that carries `'bad quantity: x'`.
+A line with too few parts, such as `'apple,5'`, raises an error too, because the `def` pattern does not match.
+Both lines come up again below, when the shop reads a whole batch.
 
-```frost
-defn parse_line(line) -> {
-    def [item, qty_text, price_text] = split(line, ',')
-    {
-        item,
-        qty: to_int(qty_text) or error($'bad quantity: ${qty_text}'),
-        price: to_int(price_text) or error($'bad price: ${price_text}'),
-    }
-}
-parse_line('pear,x,3')
-#= {raises: 'bad quantity: x'}
+Frost has no `throw` statement, so this is rejected:
+
+```rejected-frost
+throw 'a quantity must be at least 1'
 ```
 
-A line with too few parts raises too, because the `def` pattern does not match; the batch example in "Catching errors" shows one.
+Call `error` instead: `error('a quantity must be at least 1')`.
 
 ## Checking with `assert`
 
-[`global@assert`] raises an error when its condition is falsy.
-Its second argument, the message, is optional:
+[`global@assert`] checks a condition.
+It raises an error when the condition is `false` or `null`, and lets the script go on otherwise.
+The optional second argument is the error's message:
 
 ```frost
 def qty = 0
 assert(qty > 0, 'qty must be positive')
-#= {raises: 'Failed assertion: qty must be positive'}
+#= {raises: 'must be positive'}
 ```
 
 ## Catching errors
 
 [`global@try_call`] calls a function and catches any error it raises.
-`try_call(f)` calls `f` with no arguments, and `try_call(f, [args])` calls it with the elements of the Array as its arguments.
+`try_call(f)` calls `f` with no arguments.
+Given an Array as well, it passes the Array's elements as the arguments: `try_call(f, [10, 2])` calls `f(10, 2)`.
 It gives a Map:
 
 - when the function returns, `ok` is `true` and `value` is what it returned;
@@ -138,11 +138,13 @@ It gives a Map:
 ```frost
 def fine = try_call(fn a, b -> a / b, [10, 2])
 def broken = try_call(fn a, b -> a / b, [10, 0])
-[fine.ok, fine.value, broken.ok, broken.error]
-#= {result: [true, 5, false, 'Division by zero']}
+[fine.ok, fine.value, broken.ok]
+#= {result: [true, 5, false]}
 ```
 
-When the function raises, the Map holds a little more, such as a trace of where the error was raised; the entry for [`global@try_call`] has the details.
+For an error that Frost raises itself, such as this division by zero, `error` is a String message.
+When the function raises, the Map can hold more, such as a trace of where the error was raised.
+See [`global@try_call`] for the details.
 An error raised with a Map arrives as that Map, ready to read:
 
 ```frost
@@ -151,25 +153,16 @@ outcome.error.code
 #= {result: 404}
 ```
 
-There is no `try` block.
-One is rejected with the help "Frost has no `try`; to catch an error, call a function with `try_call`, like `try_call(fn -> ...)`":
-
-```rejected-frost
-try {
-    parse_line('pear,x,3')
-} catch e {
-    null
-}
-```
-
 A caught error does not end the script: what follows the `try_call` runs as usual.
 Catching undoes nothing, so anything printed before the error stays printed.
 
 Now the shop can read a whole batch of lines.
 [`global@map`] sends each line through `try_call`.
-[`global@filter`] then splits the results in two: each bad line is reported with [`global@each`] and [`global@print`], and the good orders are kept:
+Then two [`global@filter`] calls separate the failures from the successes.
+The failures are counted with [`global@len`] and reported with [`global@print`], and the good orders are kept:
 
 ```frost
+# parse_line, as above
 defn parse_line(line) -> {
     def [item, qty_text, price_text] = split(line, ',')
     {
@@ -179,33 +172,56 @@ defn parse_line(line) -> {
     }
 }
 def input = ['apple,3,2', 'pear,x,3', 'apple,5', 'pear,1,3']
-def results = input @ map(fn line -> try_call(parse_line, [line]))
-results @ filter(fn r -> not r.ok) @ each(fn r -> print(r.error))
-results @ filter(fn r -> r.ok) @ map(fn r -> r.value)
+def results = input @ map($(try_call(parse_line, [$])))
+def failures = results @ filter($(not $.ok))
+print($'skipped ${len(failures)} of ${len(input)} lines')
+results @ filter($($.ok)) @ map($($.value))
 #= {
 #=     result: [
 #=         {item: 'apple', qty: 3, price: 2},
 #=         {item: 'pear', qty: 1, price: 3},
 #=     ],
-#=     printed: [
-#=         'bad quantity: x',
-#=         'Pattern does not match: expected an Array of exactly 3 elements',
-#=     ],
+#=     printed: ['skipped 2 of 4 lines'],
 #= }
 ```
 
-The line `'apple,5'` has only two parts, so its error comes from the pattern, not from `parse_line`'s own checks; `try_call` catches both kinds alike.
+The line `'pear,x,3'` fails at an `or error(...)` check.
+The line `'apple,5'` has only two parts, so it fails at the `def` pattern instead.
+`try_call` catches both kinds of error the same way.
 
-## Ending the run
+Frost has no `try` block either, so this is rejected:
 
-[`global@fatal`] ends the script's run at once, and `try_call` cannot catch it.
-Use it when the run must stop no matter what; [`lang.errors`] says more.
+```rejected-frost
+try {
+    parse_line('pear,x,3')
+} catch e {
+    null
+}
+```
+
+Instead, put the code that may fail in a lambda, and pass it to `try_call`: `try_call(fn -> parse_line('pear,x,3'))`.
+
+## Ending the script
+
+[`global@fatal`] ends the script immediately.
+Unlike an error, it cannot be caught.
+Use it for a problem that no code should recover from, such as a missing setting that the whole script needs.
+Here `try_call` does not stop it, so the script ends:
+
+```frost
+try_call(fn -> fatal('no price list'))
+'never reached'
+#= {raises: 'price list'}
+```
+
+[`lang.errors`] says more about `fatal`.
 
 ## Compile errors
 
 Some mistakes are found before a script runs.
-A script that cannot compile does not run at all, not even its first line.
-Here the second `def qty` is rejected with "`qty` is already bound", so nothing is printed:
+A script with a compile error does not run at all, not even its first line.
+Here `qty` is bound twice in the same scope, which is not allowed.
+So the script never runs, and nothing is printed:
 
 ```rejected-frost
 print('starting')
@@ -213,16 +229,22 @@ def qty = 3
 def qty = 4
 ```
 
-The diagnostic points at the problem, and often says the fix.
-A chained comparison such as `1 < qty < 10` is rejected with "comparison operators cannot chain or mix", and the diagnostic gives the fix: "join comparisons with `and`, like `a < b and b < c`".
-A misspelled name, such as `pritn`, is rejected with "`pritn` is not defined".
+To hold a new value, give it a new name.
+
+A compile error points at the problem, and often says how to fix it.
+Two more common ones:
+
+- A chained comparison, such as `1 < qty < 10`, is rejected.
+  Join the comparisons with `and` instead: `1 < qty and qty < 10`.
+- A name that is not defined, such as a misspelled `pritn`, is rejected.
 
 ## Warnings
 
-A warning points out a likely mistake, but does not stop the script, and does not change what it does.
+A warning points out a likely mistake.
+It does not stop the script, and it does not change what the script does.
 The `frost` command shows each warning when it runs a script.
-A name that is bound and never used warns "`unused` is never used", with the help "remove it, or bind `_` instead".
-This script still runs, and its value is `2`:
+For example, a name that is bound but never used gets a warning.
+Here the `frost` command warns about `unused`, and then runs the script as usual, so its value is `2`:
 
 ```frost
 def unused = 1
@@ -230,5 +252,17 @@ def unused = 1
 #= {result: 2}
 ```
 
-[`lang.errors`] covers runtime errors, compile errors, and warnings in full, and [`lang.patterns`] covers the patterns whose mismatches raise.
-Next, [Modules and the standard library](frost:intro.modules) shows how a script reaches beyond itself, to the standard library and to other files.
+To clear the warning, remove the unused binding.
+Inside a pattern, write `_` for a part you do not need.
+Here only `qty` is bound, and it is used, so there is no warning:
+
+```frost
+def pair = [3, 2]
+def [qty, _] = pair
+qty * 2
+#= {result: 6}
+```
+
+[`lang.errors`] covers runtime errors, compile errors, and warnings in full.
+[`lang.patterns`] covers the patterns, including when they do not match.
+Next, [Modules and the standard library](frost:intro.modules) shows how a script reaches beyond itself: to the standard library and to other files.

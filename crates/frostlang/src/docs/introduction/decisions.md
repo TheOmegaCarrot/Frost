@@ -1,7 +1,7 @@
 # Making decisions
 
 A script often has to choose: free shipping or a fee, the customer's coupon or none.
-In Frost you choose between values with an `if` expression, which tests a value's truthiness.
+In Frost you choose between values with an `if` expression, which tests whether a value is truthy (explained below).
 This page covers `if`, which values count as truthy, comparing values, the `and`, `or`, and `not` operators, and `do` blocks for a branch that needs several statements.
 
 ## Choosing with `if`
@@ -20,8 +20,9 @@ shipping
 A colon follows the condition, and another follows `else`.
 Each branch is a single expression.
 
-Add choices with `elif`, as many as you need.
-The conditions are tested in order, and the first one that holds picks its branch:
+Add more choices with `elif`, as many as you need.
+Frost tests the conditions in order.
+The first condition that is met picks its branch:
 
 ```frost
 def subtotal = 12
@@ -40,29 +41,27 @@ if subtotal >= 25: 'free shipping'
 #= {result: null}
 ```
 
-If you are used to braces after a condition, Frost rejects them:
+Many languages put a branch in braces.
+Frost uses the colons instead, so this is rejected:
 
 ```rejected-frost
 def subtotal = 30
 if subtotal >= 25 { 0 } else { 5 }
 ```
 
-The error's help reads "`if` takes a colon after its condition".
-Write the colon form instead:
+The last branch of an `if` reaches as far right as it can.
+So an operator written after an `if` becomes part of its last branch.
+To use the value of the whole `if`, wrap it in parentheses.
+In the first element below, `+ subtotal` is part of the `else` branch, which is not taken.
+In the second, it adds to the value of the whole `if`:
 
 ```frost
 def subtotal = 30
-if subtotal >= 25: 0 else: 5
-#= {result: 0}
-```
-
-An operator written after an `if` belongs to its last branch.
-To add to the whole `if`, wrap it in parentheses:
-
-```frost
-def subtotal = 30
-(if subtotal >= 25: 0 else: 5) + subtotal
-#= {result: 30}
+[
+    if subtotal >= 25: 0 else: 5 + subtotal,
+    (if subtotal >= 25: 0 else: 5) + subtotal,
+]
+#= {result: [0, 30]}
 ```
 
 [`lang.expressions`] has every rule for `if`, including how it may be laid out across lines.
@@ -85,7 +84,7 @@ Even `0`, `''`, `[]`, and `{}` are truthy:
 #= {result: ['truthy', 'truthy', 'truthy', 'truthy', 'falsy', 'falsy']}
 ```
 
-So a value that may be missing makes a fine condition.
+So you can use a value that may be missing as a condition.
 Here the coupon is `null`, so the `if` takes its `else`:
 
 ```frost
@@ -97,15 +96,18 @@ if coupon: $'coupon: ${coupon}' else: 'no coupon'
 ## Comparing values
 
 The comparison operators are `==`, `!=`, `<`, `<=`, `>`, and `>=`, and each gives a Bool.
-`<`, `<=`, `>`, and `>=` compare numbers, and also Strings, character by character:
+`<`, `<=`, `>`, and `>=` put values in order.
+They work on numbers, Strings, Bytes, and Arrays.
+Other types have no order.
+Strings compare character by character:
 
 ```frost
 [12 >= 10, 3 != 4, 'apple' < 'pear']
 #= {result: [true, true, true]}
 ```
 
-`==` never treats values of different types as equal, not even an Int and a Float: `3 == 3.0` is `false`.
-`<` and `>` do compare an Int with a Float:
+Values of different types are never equal by `==`, not even an Int and a Float: `3 == 3.0` is `false`.
+But `<`, `<=`, `>`, and `>=` do compare an Int with a Float:
 
 ```frost
 [3 == 3.0, 3 == 3, 3 < 3.5]
@@ -113,14 +115,15 @@ The comparison operators are `==`, `!=`, `<`, `<=`, `>`, and `>=`, and each give
 ```
 
 Comparisons do not chain.
-To test that a value lies between two others, you might write this:
+To test that a value is between two others, you might write this, as in math:
 
 ```rejected-frost
 def qty = 5
 1 < qty < 10
 ```
 
-It is rejected with "comparison operators cannot chain or mix", and the message suggests joining the comparisons with `and`:
+Frost rejects it.
+Join the two comparisons with `and` instead:
 
 ```frost
 def qty = 5
@@ -138,7 +141,7 @@ They bind more loosely than comparisons, so no parentheses are needed:
 ```frost
 def subtotal = 30
 def coupon = null
-subtotal >= 25 and not coupon
+subtotal >= 25 and coupon == null
 #= {result: true}
 ```
 
@@ -147,13 +150,14 @@ They do not always give a Bool, though: each gives one of its operands.
 `a and b` gives `a` if it is falsy, and `b` otherwise:
 
 ```frost
-[null or 'none', 'HALF' or 'none', 42 and 'yes', null and 'yes']
+def coupon = 'HALF'
+[null or 'none', coupon or 'none', 42 and 'yes', null and 'yes']
 #= {result: ['none', 'HALF', 'yes', null]}
 ```
 
-Both short-circuit: when the left operand decides the result, the right one is not evaluated at all.
+Both short-circuit: if the left operand decides the result, Frost does not evaluate the right one.
 
-Since `or` gives its right operand when the left one is falsy, it is the way to give a default to a value that may be `null`.
+Since `or` gives its right operand when the left one is falsy, it is a handy way to supply a default for a value that may be `null`.
 A missing discount counts as no discount:
 
 ```frost
@@ -169,7 +173,7 @@ The default replaces `false` too, since `false` is falsy.
 Unlike `and` and `or`, it always gives a Bool:
 
 ```frost
-[not null, not false, not 0, not 'HALF']
+[not null, not false, not 0, not '']
 #= {result: [true, true, false, false]}
 ```
 
@@ -177,7 +181,8 @@ Unlike `and` and `or`, it always gives a Bool:
 
 A branch of an `if` is one expression.
 When a branch needs a few steps, write a `do` block.
-`do { ... }` holds statements, separated by line breaks or `;`, and its value is its last expression.
+`do { ... }` holds definitions and expressions, separated by line breaks or `;`.
+Its value is the value of its last expression.
 Express delivery adds a rush fee to the base fee:
 
 ```frost
@@ -195,19 +200,30 @@ shipping
 
 A `do` block has its own scope: `base` and `rush` are bound only inside it, and are not defined after it.
 
-Indentation makes no block in Frost.
-Without `do`, a second indented line under a branch is a statement of its own, which runs whatever the condition.
+Indentation does not make a block in Frost.
+A line that starts with `elif` or `else` continues the `if` because of its keyword, not its indentation.
+Without `do`, a second statement indented under a branch is separate from the `if`.
+It runs no matter what the condition is.
+Here `express` is `false`, so `rush` is `null`, but the `print` still runs:
 
-Braces alone are not a block.
-After the colon, `{` starts a Map (see [`lang.types.collections`]), so this is rejected:
+```frost
+def express = false
+def rush = if express: 4
+    print('adding a rush fee')
+rush
+#= {result: null, printed: ['adding a rush fee']}
+```
+
+Braces alone do not make a block either.
+After the colon, `{` starts a Map (see [`lang.types.collections`]).
+A Map cannot hold a `def`, so this is rejected:
 
 ```rejected-frost
 def express = true
 if express: { def rush = 4; rush } else: 0
 ```
 
-The error's help reads "`{` starts a Map here; for a block of statements, use `do { ... }`".
-The working form:
+Write `do` before the brace:
 
 ```frost
 def express = true
@@ -217,4 +233,4 @@ if express: do { def rush = 4; rush } else: 0
 
 [`lang.expressions`] covers `do` blocks in full.
 
-Next, [Arrays and Maps](frost:intro.collections) turns one order into a whole list of them.
+Next, [Arrays and Maps](frost:intro.collections) shows how to work with a whole list of orders instead of one.

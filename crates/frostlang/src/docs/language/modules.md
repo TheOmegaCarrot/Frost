@@ -1,8 +1,8 @@
 # Modules
 
-A script shares values through its exports, and uses the values of other modules by importing them.
-`export` marks a top-level definition as one the host, or a script importing this one, can get at.
-The global [`global@import`] loads a module by name and gives its value,
+A script shares values by exporting them, and uses values from other modules by importing them.
+`export` marks a top-level definition so that the host, or a script that imports this one, can read its value.
+The global function [`global@import`] loads a module by name and returns its value,
 and [`global@imported`] tells a script whether it was imported.
 
 ## Exports
@@ -16,7 +16,7 @@ export defn greet(name) -> $'${greeting}, ${name}'   # exports `greet`
 
 The exports form a Map from each exported name to its value.
 The host running the script receives that Map ([`lang.overview`]).
-A script importing this one as a file module receives the Map as the import's value.
+A script that imports this one receives the Map as the value of the import (see "File modules" below).
 
 Exporting does not change the definition.
 An exported name is an ordinary binding for the rest of the script:
@@ -28,7 +28,8 @@ add_base(5)
 #= {result: 15}
 ```
 
-The rules of [`lang.bindings`] and [`lang.functions`] apply to it unchanged, binding a name once per scope included.
+The rules of [`lang.bindings`] and [`lang.functions`] apply to it unchanged.
+For example, a name is still bound only once in a scope.
 
 `export defn` exports a function, which may call itself by its name:
 
@@ -38,8 +39,9 @@ fact(5)
 #= {result: 120}
 ```
 
-`export def` takes no parameters; a function is exported with `export defn`.
-A `def` with parameters is rejected with "`def` takes no parameters", and the error suggests `export defn`:
+`export def` with a lambda as its value also exports a function.
+Like any `def`, though, `export def` takes no parameters.
+Write `export defn add(x, y) -> x + y`, not this:
 
 ```rejected-frost
 export def add(x, y) -> x + y
@@ -47,9 +49,9 @@ export def add(x, y) -> x + y
 
 ### Where an export may appear
 
-`export` is only allowed at the top level.
-It is rejected in a `do` block, a lambda's body, an `if` branch, and a `match` arm,
-each with the help "`export` is only allowed at the top level":
+`export` goes at the top level of a script, followed on the same line by `def` or `defn`.
+It is rejected anywhere else: in a `do` block, a lambda's body, an `if` branch, or a `match` arm.
+For example, this is rejected:
 
 ```rejected-frost
 defn make() -> {
@@ -58,18 +60,12 @@ defn make() -> {
 }
 ```
 
-`export` takes a definition: `def` or `defn` follows it.
-Anything else is rejected with the help
-"`export` takes a definition: `export def x = ...` or `export defn f(...) -> ...`".
-That includes an expression, a lambda, a second `export`, and nothing at all, as when a line break follows `export` ([`lang.lexical`]):
-
-```rejected-frost
-export fn x -> x
-```
+To export a value computed inside a function, call the function at the top level and export its result:
+`export def y = make()`.
 
 ### What is exported
 
-Only definitions written `export` are exported.
+Only definitions written with `export` are exported.
 A plain top-level `def` stays private to the script, even when an export is computed from it:
 
 ```frost illustrative
@@ -77,16 +73,17 @@ def hidden = 1
 export def shown = hidden + 1    # exports `shown` only
 ```
 
-Every name written `export` is exported, whatever its value and whether or not the script reads it.
-An export bound to `null` is present among the exports, distinct from no export at all.
-An exported name never draws the unused-binding warning (see [`lang.errors`]).
+An export whose value is `null` is still an export: the Map of exports has its key.
+An exported name is exported even if the script never reads it,
+and the compiler does not warn that it is unused (see [`lang.errors`]).
 
-An export's name is exactly the name bound, so names differing only in case are distinct exports.
-Only the lone `_` discards.
+Export names are case-sensitive, so `total` and `Total` are two different exports.
+A leading underscore has no special meaning.
+`_` alone is a discard and exports nothing.
 
 ### Exporting a pattern
 
-`export def` with a pattern exports every name the pattern binds, at every depth, each once.
+`export def` with a pattern exports every name the pattern binds, including names in nested patterns.
 The pattern follows the rules of [`lang.patterns`], as in any `def`.
 What each part exports:
 
@@ -97,9 +94,9 @@ What each part exports:
 | An explicit Map entry, `{port: p}` | the name it binds, `p`, not the key |
 | A rest binding, `...rest` | `rest` |
 | `as whole` | `whole` |
-| An optional Map entry whose key is absent | each name under it |
+| An optional Map entry, `{k?}` or `{k?: p}` | each name under it, even when the key is absent |
 | Alternatives, `{a} \| [a]` | each name once, bound by whichever alternative matched |
-| A discard, a literal, or a value pattern | nothing, as it binds no name |
+| A discard `_`, a literal, or a value pattern `(expr)` | nothing, since it binds no name |
 
 This exports `host`, `p`, `first`, and `rest`:
 
@@ -112,7 +109,7 @@ export def {host, port: p, tags: [first, ...rest]} = {host: 'h', port: 80, tags:
 ### When an export is computed
 
 An exported value is computed once, when its definition runs, in order with the rest of the script.
-Reading the name later repeats nothing:
+Reading the name later does not run the definition again:
 
 ```frost
 print('before')
@@ -122,8 +119,14 @@ print('after')
 #= {result: [null, null], printed: ['before', 'side effect', 'after']}
 ```
 
-An export may take the name of a global.
-The name means the export only after its definition, so the export's own value still reads the global:
+As with any `def`, the script cannot read an export before its definition ([`lang.bindings`]).
+This holds inside functions too.
+A function written above an export cannot use it, even if the function is called only after the export is defined:
+the name is not defined there, so the script does not compile.
+
+An export may have the same name as a global.
+The same rule applies: the name refers to the export only after its definition.
+So in the export's own value, the name still refers to the global:
 
 ```frost
 export def len = len([1, 2])
@@ -131,12 +134,9 @@ len
 #= {result: 2}
 ```
 
-No part of the script may read an export before its definition,
-not even a function defined earlier and called later (see [`lang.bindings`]).
-
 ### When an export raises
 
-An error raised while computing an exported value ends the script there, as any runtime error does (see [`lang.errors`]).
+If computing an exported value raises an error, the script ends there, as with any runtime error (see [`lang.errors`]).
 The definitions after it never run:
 
 ```frost
@@ -150,12 +150,13 @@ An exported pattern that does not match its value raises an error, as in any `de
 
 ```frost
 export def [a, b] = [1]
-#= {raises: 'expected an Array of exactly 2 elements'}
+#= {raises: 'exactly 2'}
 ```
 
 ## Importing
 
-[`global@import`], called as `import(spec)`, loads the module named by the String `spec`, its specification, and gives the module's value:
+[`global@import`], called as `import(name)`, loads a module and returns the module's value.
+Its argument is the module's name as a String, such as `'std.math'`:
 
 ```frost
 def math = import('std.math')
@@ -163,26 +164,8 @@ math.sqrt(16.0)
 #= {result: 4.0}
 ```
 
-`import` is a function, not a statement.
-An import statement in the style of another language is rejected, with help showing the call,
-"load a module by calling `import`: `def math = import('std.math')`":
-
-```rejected-frost
-import std.math
-```
-
-For a bare module name, as in `import math`, the help adds that Frost's own modules are under `std.`.
-For a path, as in `import './utils.frst'`, the help is
-"load a module by calling `import` with its dotted name, like `def math = import('std.math')`".
-
-There is no `from` form.
-`from math import sqrt` is rejected with "expected a line break or `;`, but found `math`", and no help:
-
-```rejected-frost
-from math import sqrt
-```
-
-A module's value is often a Map, which a Map pattern destructures (see [`lang.patterns`]):
+A module's value is often a Map.
+A Map pattern destructures it, binding its entries by name (see [`lang.patterns`]):
 
 ```frost
 def {sqrt, cbrt} = import('std.math')
@@ -190,67 +173,78 @@ def {sqrt, cbrt} = import('std.math')
 #= {result: [4.0, 3.0]}
 ```
 
-A name the module's Map lacks raises an error, as a missing key does in any Map pattern of a `def`:
+If the module's Map has no entry for a name in the pattern, the `def` raises an error, as with a missing key in any Map pattern:
 
 ```frost
 def {nope} = import('std.math')
 nope
-#= {raises: 'Map has no value at key "nope"'}
+#= {raises: 'nope'}
 ```
 
-A call to `import` may appear wherever an expression may, and its specification may be computed as the script runs:
+`import` is an ordinary function.
+A call to it may appear wherever an expression may, and the module name may be computed as the script runs:
 
 ```frost
-def name = 'math'
-import($'std.${name}').sqrt(16.0)
+def lib = 'math'
+import($'std.${lib}').sqrt(16.0)
 #= {result: 4.0}
 ```
 
-`import` is also passed as a value like any function, as to [`global@try_call`]:
+`import` can be passed as a value, for example to [`global@try_call`],
+which calls it and returns a Map whose `ok` says whether the call succeeded:
 
 ```frost
-try_call(import, ['nope']).error
-#= {result: "Could not resolve import 'nope'"}
+try_call(import, ['nope']).ok
+#= {result: false}
 ```
+
+Because `import` is a function, there is no import statement and no `from` form.
+Statements like these, common in other languages, are rejected:
+
+```rejected-frost
+import std.math
+from math import sqrt
+```
+
+Call `import` instead, and destructure its value to take single names:
+`def math = import('std.math')`, or `def {sqrt} = import('std.math')`.
 
 ### Import errors
 
-Each of these raises an error, which the importer may catch with [`global@try_call`]:
-
-| Import | Error |
-|---|---|
-| A specification nothing importable has, as `import('nope')` | `Could not resolve import 'nope'` |
-| An empty specification, `import('')` | `import requires a non-empty module name` |
-| A specification that is not a String, as `import(1)` or `import(x'61')` | `Function import requires String as argument 1, got Int` (naming the type given) |
-| A specification reaching past a function, as `import('std.math.sqrt.x')` | `Cannot import 'std.math.sqrt.x': 'sqrt' is not a module` |
-| No specification, or more than one, as `import()` | `Function import expects 1 argument, but was called with 0` (giving the count) |
+`import` raises an error when the host has no module of that name:
 
 ```frost
-import(x'61')
-#= {raises: 'requires String as argument 1, got Bytes'}
+import('std.nope')
+#= {raises: 'resolve'}
 ```
 
-A file module that fails to import raises its own errors, given under "File modules" below.
+It also raises an error when its argument is an empty String or is not a String.
+A module name may go down to a single value inside a module, such as the function in `import('std.math.sqrt')`, but no further:
+`import('std.math.sqrt.x')` raises an error.
+`import` takes exactly one argument; a call with none, or with more than one, raises an error.
 
-### What a specification names
+The importing script may catch any of these errors with [`global@try_call`].
+A file module can also fail as it is imported; see "File modules" below.
 
-The host decides what is importable: which specifications name a module, and what each gives.
-A host may make nothing importable at all, so that every import raises.
+### What is importable
 
-| Specification | Module |
+The host decides what is importable: which names lead to a module, and what each module is.
+A host may make nothing importable at all, so that every import raises an error.
+
+| Module name | Module |
 |---|---|
-| `std`, and names under it, as `std.math` | the standard library, as far as the host provides it |
+| `std`, and names under it, such as `std.math` | the standard library, as far as the host provides it |
 | `ext`, and names under it | the extensions the host installs |
-| Other names the host claims | values the host provides |
-| Any other name or dotted path of names, as `util` or `lib.strings` | a file module, where the host serves them |
+| Other names the host reserves for its own modules | values the host provides |
+| Any other name or dotted path of names, such as `util` or `lib.strings` | a file module, if the host serves them |
 
-The names the host claims, such as `std` and `ext` when it provides them, are looked up before any file.
-A file under a directory of such a name, such as `std/math.frst`, is never imported.
+The host looks up the names it reserves, such as `std` and `ext` when it provides them, before any file.
+So a file under a directory with such a name, such as `std/math.frst`, is never imported.
 
 ### Standard library and extension modules
 
-`import` reaches into the standard library or an extension at any depth:
-a whole namespace (`import('std')`, a Map of its modules), a module (`import('std.encoding')`), a module within it (`import('std.encoding.b64')`), or a single function:
+`import` can load any level of the standard library or of an extension:
+a whole namespace (`import('std')` returns a Map of its modules), a module (`import('std.encoding')`), a module within it (`import('std.encoding.b64')`), or a single value, such as a function:
 
 ```frost
 def encode = import('std.encoding.b64.encode')
@@ -264,36 +258,24 @@ std.math.sqrt(4.0)
 #= {result: 2.0}
 ```
 
-Each module is documented on its own page, as [`std.math`] is.
+Each module has its own page, such as [`std.math`].
 
 ### File modules
 
-A file module is a script in a file, which a host serves when it enables file modules, as the `frost` command does.
-Any script may be a module; nothing marks it as one.
+A file module is a script in a file.
+A host serves file modules if it enables them, as the `frost` command does.
+Any script can be a module; nothing marks it as one.
 
-A module has its own scope: it sees the globals and its own bindings, never those of the script importing it,
-not even one shadowing a global ([`lang.bindings`]).
-A name that only the importer binds is not defined in the module, so the module does not compile.
+A module name refers to a file when it is a list of names separated by `.`.
+Each name starts with an ASCII letter or underscore, followed by any number of ASCII letters, digits, and underscores.
+Each name but the last is a directory, and the last name is a file, with the `.frst` extension added:
+`lib.strings` refers to `lib/strings.frst`.
+A module name of any other form, such as `my-module` or `./utils.frst`, refers to no file.
 
-A specification names a file when it is a `.`-separated path of names,
-each an ASCII letter or underscore followed by ASCII letters, digits, and underscores.
-Each name but the last is a directory, and the last names a file with the `.frst` extension added:
-`lib.strings` names `lib/strings.frst`.
-A specification of any other shape, such as `my-module` or `./utils.frst`, names no file.
-
-A specification should match the case of its file's path.
-On a filesystem that ignores case, `Util` and `util` find the same file,
-and whether they are one module or two, each run with its own exports, depends on the platform.
-
-The host searches its module directories in order, and the first that has the file serves it.
-A module finds its own imports through those same directories, never relative to its own file.
-In `pkg/outer.frst`, `import('inner')` is the `inner.frst` of a module directory, not `pkg/inner.frst`;
-that file is `import('pkg.inner')` everywhere.
-Whether an import may pass through a symbolic link is the host's choice.
-
-Importing a file module gives the Map of its exports.
-The module's own value is not part of it, and a module without exports gives an empty Map.
-A module `greet.frst`:
+Importing a file module returns the Map of its exports.
+The value of the module's last expression is not part of the result,
+and importing a module without exports returns an empty Map.
+For example, here is a module `greet.frst`:
 
 ```frost illustrative
 def punctuation = '!'
@@ -302,7 +284,7 @@ export defn greet(name) -> $'${greeting}, ${name}${punctuation}'
 'the value of greet.frst'
 ```
 
-A script importing it:
+And a script that imports it:
 
 ```frost illustrative
 def greeter = import('greet')
@@ -311,33 +293,48 @@ def {greet} = greeter
 greet('world')                        # 'hello, world!'
 ```
 
-`greet` uses `punctuation`, which the module does not export:
-an exported function captures the bindings it uses, as any lambda does (see [`lang.functions`]).
-A plain top-level `def` is how a module keeps a helper private.
+`greet` uses `punctuation`, which the module does not export.
+This works because an exported function captures the bindings it uses, as any lambda does (see [`lang.functions`]).
+So a plain top-level `def` is how a module keeps a helper private.
 
-A module runs as an imported script, so [`global@imported`] gives `true` at its top level.
+A module has its own scope.
+It sees the globals and its own bindings, but never the bindings of the script that imports it.
+This holds even when that script shadows a global ([`lang.bindings`]).
+If a module uses a name that only the importing script binds, that name is not defined in the module, and the module does not compile.
+
+A module runs as an imported script, so [`global@imported`] returns `true` at its top level.
+
+A host that serves file modules searches a list of module directories, in order.
+The first directory that has the file serves it.
+A module finds its own imports through those same directories, never relative to its own file.
+For example, in `pkg/outer.frst`, `import('inner')` loads `inner.frst` from a module directory, not `pkg/inner.frst`.
+To load `pkg/inner.frst`, write `import('pkg.inner')`, from any module.
+Whether an import may follow a symbolic link is the host's choice.
+
+A module name should use the same case as its file's path.
+On a filesystem that ignores case, `Util` and `util` find the same file,
+but whether they load as one module or as two separate modules depends on the platform.
 
 How often a module runs is the host's choice.
-The `frost` command runs each file module once, at its first import,
-and every later import of the same file receives the same exports.
-A module whose import raised is run again by its next import.
-A host may run a module more than once, so a module's top level should do no more than define its exports.
+The `frost` command runs each file module once, at its first import.
+Every later import of the same file receives the same exports.
+If importing a module raised an error, its next import runs it again.
+Since a host may run a module more than once, a module's top level should do no more than define its exports.
 
-A module that imports itself, however indirectly, is an import cycle.
-The import that closes the cycle raises an error naming the modules in it, in order.
-Two modules importing a third is no cycle.
+A module that imports itself, directly or through other modules, forms an import cycle.
+The import that closes the cycle raises an error.
+Two modules that import the same third module do not form a cycle.
 
-A file module that fails to import raises an error at the import:
+A file module that fails to import raises an error at the import.
+The most common causes are these (the list is not exhaustive; a host may fail an import for reasons of its own):
 
-| Failure | Error at the import |
-|---|---|
-| The module does not compile | `Cannot import 'bad': '...' does not compile:`, followed by the diagnostics |
-| The module raises an error | that same error, carrying the value the module raised |
-| The module calls [`global@fatal`] | an ordinary error with the message `fatal` was given |
-| The file cannot be read | `Cannot import 'bad': cannot read '...'`, followed by the reason |
-| An import cycle | `Import cycle: a -> b -> a` |
+- the module does not compile;
+- the module raises an error; the import raises that same error;
+- the module calls [`global@fatal`]; the import raises an ordinary error instead, with the message given to `fatal`;
+- the module's file cannot be read;
+- the import closes an import cycle.
 
-The importer may catch any of these with [`global@try_call`]:
+The importing script may catch any of these with [`global@try_call`]:
 
 ```frost illustrative
 def loaded = try_call(import, ['plugin'])
@@ -346,21 +343,22 @@ if loaded.ok: loaded.value else: {}
 
 ### Modules under the `frost` command
 
-The `frost` command makes importable the whole standard library, every first-party extension under `ext`, and file modules.
+The `frost` command makes these importable: the whole standard library, every first-party extension under `ext`, and file modules.
 It searches these module directories, in order:
 
 1. the directory of the script file it runs, when it runs one;
 2. the working directory;
 3. each directory listed in the environment variable `FROST_MODULE_PATH`, separated as in the platform's `PATH` (by `:` on Unix-like systems, `;` on Windows).
 
-Any of these directories that does not exist is skipped.
+A directory that does not exist is skipped.
 
 The `frost` command follows symbolic links.
 A module reached through a link is the file the link leads to, so two links to one file are one module.
 
 ## Whether a script was imported
 
-[`global@imported`], called as `imported()`, gives `true` when the running script was imported by another, and `false` when the host ran it directly.
+[`global@imported`], called as `imported()`, returns `true` when another script imported the running script.
+It returns `false` when the host ran the script directly.
 It takes no arguments.
 
 ```frost
@@ -368,12 +366,15 @@ imported()
 #= {result: false}
 ```
 
-A script can serve both as a module and as a script run directly.
+A script can work both as a module and as a script run directly.
 Code that should run only when the script is run directly goes under `if not imported():`.
-Run directly, this script greets; imported, it only exports `greet`:
+Run directly, this script prints a greeting; imported, it only exports `greet`:
 
 ```frost
 export defn greet(name) -> $'hello, ${name}'
 if not imported(): print(greet('world'))
 #= {result: null, printed: ['hello, world']}
 ```
+
+Write the call, `imported()`, with parentheses.
+The bare name `imported` is a function, and a function is truthy, so `if not imported:` never runs its branch.

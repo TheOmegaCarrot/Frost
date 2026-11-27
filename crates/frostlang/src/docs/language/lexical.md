@@ -7,66 +7,42 @@ script is written with.
 ## Source text
 
 Frost source is UTF-8 text.
+Every name, keyword, operator, and punctuation mark is ASCII.
 Non-ASCII text may appear only inside Strings and comments
 (see [`lang.types.text`] for Strings).
-Every name, keyword, operator, and punctuation mark is ASCII.
+A non-ASCII character anywhere else is a compile error.
 
-A non-ASCII character anywhere else is a compile error, which gives the character's code point, as
-in "unexpected character ... (U+00E9)".
-A non-ASCII letter in a name gets the help "Frost names use only ASCII letters, digits, and `_`".
+A few ASCII characters are also errors outside Strings and comments:
+the backtick, `~`, `&`, `^`, and `\`.
+`!` is used only in `!=`, so `!x` is an error; write `not x`.
+`?` is used only to mark an optional key in a Map pattern (see [`lang.patterns`]).
+Control characters are errors too, except the whitespace and line break characters described
+below.
 
 A byte order mark (U+FEFF) is not skipped.
-At the start of a file, it is an error whose help says to save the file as UTF-8 without one.
-Anywhere else, it is an invisible character, also an error.
-
-Some ASCII characters have no use outside Strings and comments.
-Each is an error naming the character, as in "unexpected character `~`":
-
-- the backtick, `` ` ``, an "unexpected backtick" error whose help shows a format String;
-- `~`, `&`, `^`, and `\`;
-- `!`, except as part of `!=`;
-- `?`, except where it marks an optional key in a Map pattern (see [`lang.patterns`]);
-- a control character, such as U+0000, U+001B, or U+007F, which the error gives by its code
-  point, as in "unexpected character U+0001", with no help. The tab, the form feed, and the
-  carriage return are whitespace, the line feed is a line break, and the vertical tab gets help
-  (see Whitespace and Line breaks, below).
-
-Where another language gives one of these a meaning, the help names Frost's way to write it.
-For example, `!x` gets help naming `not`.
-A `\` ending a line is covered under Continuation lines, below.
+Outside a String or a comment it is an error, even at the start of a file, so save the file as
+UTF-8 without one.
 
 ### Lookalike characters
 
 A lookalike character is a non-ASCII character that looks like one of Frost's ASCII characters.
 Text pasted from a word processor or a web page often holds them.
-Each is an error, and the help names what to write instead.
-For an operator's lookalike, the help reads "Frost's operators are ASCII; write `!=`", with the
-operator to write:
+Each one is an error.
+Write the ASCII form instead:
 
-| Character | Code point | Help |
-|---|---|---|
-| Curly quotes | U+2018, U+2019, U+201C, U+201D | Frost Strings use straight quotes, `'` or `"` |
-| Not-equal sign | U+2260 | write `!=` |
-| Less-than-or-equal sign | U+2264 | write `<=` |
-| Greater-than-or-equal sign | U+2265 | write `>=` |
-| Rightwards arrow | U+2192 | write `->` |
-| Rightwards double arrow | U+21D2 | write `=>` |
-| Multiplication sign | U+00D7 | write `*` |
-| Division sign | U+00F7 | write `/` |
-| Minus sign, en dash, em dash | U+2212, U+2013, U+2014 | write `-` |
-| Horizontal ellipsis | U+2026 | write `...` |
-| Greek small letter lambda, before parameters and `->` or `.` | U+03BB | a lambda is written `fn x -> ...` |
-| No-break space, thin space, and other non-ASCII spaces | U+00A0, U+2009, and others | this is not a plain space; replace it with one |
-| Zero-width characters | U+200B, U+200C, U+200D, U+2060, and U+FEFF after the start | this character is invisible; delete it |
-
-A non-ASCII symbol with no ASCII counterpart, such as a snowman (U+2603), gets no help.
+- straight quotes, `'` or `"`, for curly quotes;
+- `!=`, `<=`, `>=`, `->`, `=>`, `*`, and `/` for the matching typographic signs, such as the
+  not-equal sign or the multiplication sign;
+- `-` for a minus sign, an en dash, or an em dash, and `...` for an ellipsis character;
+- `fn` for the Greek letter lambda (see [`lang.functions`]);
+- a plain space for a no-break space, a thin space, or another non-ASCII space;
+- nothing for a zero-width character: delete it.
 
 ## Comments
 
 A comment starts with `#` and runs to the end of its line.
 It is the only kind of comment; there are no block comments.
-Code before the `#` on the same line runs as usual.
-No space is needed before the `#`:
+Code before the `#` on the same line runs as usual, and no space is needed before the `#`:
 
 ```frost
 def x = 1 # code before a comment runs
@@ -76,17 +52,19 @@ x + y
 #= {result: 3}
 ```
 
-A comment may hold any text: quotes in a comment open no String, and brackets in it need no match.
+A comment may hold any text.
+Quotes in a comment open no String, and brackets in it need no match.
 A comment on the last line needs no line break after it.
 
-A comment and the line break that ends it read as that line break alone.
-So a comment may end any line.
-A line holding only a comment reads as a blank line, and may stand anywhere a blank line may:
-inside brackets, between `if` branches, between `match` arms, inside parameter lists and patterns,
-after `->`, and between continuation lines.
+The comment is ignored, but the line break after it still ends the line.
+So a comment may end any line of code.
+A line that holds only a comment counts as a blank line.
+It may stand anywhere a blank line may: inside brackets, between `if` branches, between `match`
+arms, inside parameter lists and patterns, after `->`, and between continuation lines
+(see Continuation lines, below).
 
-A script may begin with a shebang line, such as `#!/usr/bin/env frost`; it starts with `#`, so it
-is an ordinary comment:
+A script may begin with a shebang line, such as `#!/usr/bin/env frost`.
+It starts with `#`, so it is an ordinary comment:
 
 ```frost
 #!/usr/bin/env frost
@@ -109,51 +87,33 @@ A `#` inside a String of any form is text, not a comment:
 #= {result: ['#', 'a # b', '# c', '1#', '# d']}
 ```
 
-Because a comment runs to the end of its line, it hides whatever follows it there, including a
-closing bracket or a definition's value:
-
-```rejected-frost
-print(1 # )
-```
-
-This is rejected with "expected `,` or `)`, but found the end of input".
-
-```rejected-frost
-def x = # 1
-```
-
-This is rejected with "expected an expression, but found a line break".
-
-An [interpolation](frost:lang.types.text) cannot hold a comment, since a `#` there would hide the rest of the line,
-including the closing brace and quote.
-The error's help says "an interpolation cannot hold a comment":
-
-```rejected-frost
-def a = 1
-$'value: ${a # the value}'
-```
+A comment hides everything after it on its line, including a closing bracket or the value of a
+definition.
+So an [interpolation](frost:lang.types.text) cannot hold a comment: the `#` would hide the closing
+brace and quote.
 
 `//` and `/* ... */` are not comments.
-They are rejected with the help "a comment starts with `#`".
-After an operand, `//` gets help for both of its likely meanings: "Frost has no `//`; `/` on Ints
-already gives an Int, rounding toward zero; a comment starts with `#`":
+A comment always starts with `#`:
 
 ```rejected-frost
 // a note
 def q = 7 // 2
 ```
 
-`--` is not a comment either: it is two `-` operators (see [`lang.operators`]).
-A line starting with `--` is an expression: `-- a note` is `-(-a)` followed by `note`, which is
-rejected with "expected a line break or `;`, but found `note`".
-After an operand, `x -- note` is `x - (-note)`: it is rejected only if `note` is not defined, and
-otherwise computes a value, with a warning.
+Frost has no `//` operator either: `/` on two Ints already gives an Int (see [`lang.operators`]).
+
+`--` is not a comment.
+It is two `-` operators (see [`lang.operators`]).
+A line that starts with `-- a note` reads as `-(-a)` followed by `note`, which is an error.
+After an operand, `x -- note` reads as `x - (-note)`.
+If `note` is defined, it runs and subtracts `-note`, with only a warning.
 
 ## Whitespace
 
-A space, a tab, a form feed, and a carriage return not followed by a line feed are whitespace.
-Whitespace separates tokens and is otherwise insignificant: a run of it means the same as one
-space, and indentation carries no meaning.
+Whitespace is a space or a tab.
+A form feed, and a carriage return that is not followed by a line feed, are whitespace too.
+Whitespace separates tokens and has no other meaning.
+A run of it means the same as one space, and indentation means nothing:
 
 ```frost
     def a = 1
@@ -162,10 +122,9 @@ def b    =    2
 #= {result: 3}
 ```
 
-Indentation makes no block.
-Statements indented under a lambda's `->` are not its body: a body with statements goes in braces
-(see [`lang.functions`]).
-This is rejected with the help "a function body with statements goes in braces: `-> { ... }`":
+Indentation does not make a block.
+Statements indented under a lambda's `->` are not its body.
+A body with statements goes in braces (see [`lang.functions`]):
 
 ```rejected-frost
 defn f(a) ->
@@ -173,23 +132,25 @@ defn f(a) ->
     y
 ```
 
-Likewise, an `if` branch is one expression, and statements indented under its `:` are not one
-branch; several statements go in a `do` block (see [`lang.expressions`]).
+Write it as `defn f(a) -> { def y = a; y }`, or with the statements on separate lines inside the
+braces.
+In the same way, an `if` branch is one expression, and statements indented under its `:` do not
+form a branch.
+Several statements go in a `do` block (see [`lang.expressions`]).
 
-A form feed and a lone carriage return are whitespace within a line, not line breaks.
-Two statements separated only by one sit on the same line, which is an error
+A form feed and a lone carriage return are not line breaks.
+Statements separated only by one of them are on the same line, so they need a `;` between them
 (see Semicolons, below).
-
-Other characters that look like whitespace are errors: a vertical tab (U+000B) gets the help "this
-is not a plain space; replace it with one", and non-ASCII spaces and zero-width characters get the
-help in the table of lookalike characters above.
+Other characters that look like whitespace are errors: the vertical tab (U+000B), and the
+non-ASCII spaces and zero-width characters listed under Lookalike characters, above.
 
 ### Spaces between tokens
 
-A space is needed only between two words, such as a keyword and a name: `def x` binds `x`, but
-`defx` is a single name.
+A space is needed only between two words, such as a keyword and a name.
+`def x` binds `x`, but `defx` is a single name.
 Operators and punctuation separate themselves, so no space is needed around them.
-A bracket touching a keyword separates it as a space would:
+A bracket next to a keyword separates it, as a space would.
+All of these are valid, though spaces make them easier to read:
 
 ```frost
 def f=fn(x)->x+1
@@ -197,16 +158,14 @@ def f=fn(x)->x+1
 #= {result: [2, false, true, 3, 1, 5]}
 ```
 
-A decimal number ends where its digits end, so a keyword may touch it: `1or 2` is `1 or 2`; a
-number in another base, such as `0xff`, runs to the end of its word instead
+A decimal number ends where its digits end, so a keyword may touch it: `1or 2` is `1 or 2`.
+A number in another base, such as `0xff`, runs to the end of its word instead
 (see [`lang.types.numbers`]).
+So `0xff or 1` needs its space: in `0xffor 1`, the `o` is read as part of the number, which is an error.
 
-A space before a call's `(` ([`lang.expressions`]) or an index's `[`
-([`lang.types.collections`]), on the same line, still makes a call or an index.
-The one exception is `$(`: a `$` touching `(` begins an abbreviated lambda.
-So inside an abbreviated lambda, `$ (1)` calls the placeholder `$`, while `$(1)` would begin a
-nested abbreviated lambda, which is an error (see [`lang.functions`]).
-Spaces around a `.` are allowed:
+A space may come before a call's `(` ([`lang.expressions`]) or an index's `[`
+([`lang.types.collections`]); it is still a call or an index.
+Spaces are also allowed around a `.`:
 
 ```frost
 def m = {k: 7}
@@ -214,20 +173,19 @@ def m = {k: 7}
 #= {result: [2, 7, 7]}
 ```
 
-Only a line break stops a call or an index (see Line breaks, below).
+A line break, though, does stop a call or an index (see Line breaks, below).
+The only other case is `$(`: a `$` directly before `(` is not a call (see Placeholders, below).
 
-Operator characters separated by a space are separate tokens: `< =` is `<` followed by `=`, never
-`<=`, and `* *` is two `*` (see [`lang.operators`]).
+Operator characters with a space between them are separate tokens.
+`< =` is `<` followed by `=`, never `<=`, and `* *` is two `*` (see [`lang.operators`]).
 
 ## Line breaks
 
 A line break is a line feed (LF) or a carriage return followed by a line feed (CRLF).
-The two are alike everywhere, and one script may mix them.
+The two mean the same, and one script may mix them.
 The last line of a script needs no line break after it.
 Blank lines are ignored.
 Inside a String, line breaks follow the String's form (see [`lang.types.text`]).
-
-### A line break ends a statement
 
 A line break ends a statement:
 
@@ -239,23 +197,43 @@ def b = a + 1
 #= {result: [1, 2]}
 ```
 
-Outside brackets, a line break ends the statement wherever it falls, so a line break inside an
-unfinished expression or definition is an error.
-A line ending in a binary operator, `and`, `or`, a prefix `-` or `not`, or `=` does not continue
-onto the next line.
-Neither does a line starting with an operator that cannot begin an expression, such as `+`, `==`,
-or `or`.
-The error's help reads "a line continues only when the next line starts with `.`, `@`, or `->`;
-otherwise, wrap the expression in parentheses":
+An expression may still span several lines in two ways.
+Inside brackets, line breaks may appear freely (see Inside brackets, below).
+Outside brackets, a line that starts with `.`, `@`, or `->` continues the line before it
+(see Continuation lines, below).
+Some constructs also allow other layouts, each described on its own page:
+an `if` branch may start on the line after its `:`, and `elif` and `else` may start later lines
+(see [`lang.expressions`]); a lambda's body may start on the line after its `->`
+(see [`lang.functions`]); and a `match` arm's pattern may break lines around `is`, `|`, `as`, and
+a guard (see [`lang.patterns`]).
 
-```rejected-frost
-def total = 1 +
-    2
-def ok = total
-    == 3
+### Inside brackets
+
+Inside brackets, line breaks are ignored.
+A line break may come before or after any item or comma, after an opening bracket, before a
+closing one, and before or after an operator.
+This holds inside `(...)`, `[...]`, and `$(...)`, and inside the braces of a Map literal, a Map
+pattern, and a `match`'s arms.
+A few parts must still stay on one line (see Parts that stay on one line, below).
+For example:
+
+```frost
+def xs = [
+    1, 2,
+
+    3,
+]
+def n = len(
+    xs
+)
+def ok = (n > 1
+    and
+    n < 5)
+[xs, n, ok]
+#= {result: [[1, 2, 3], 3, true]}
 ```
 
-Inside parentheses, the same expressions may span lines (see Inside brackets, below):
+To split a long expression outside brackets, wrap it in parentheses:
 
 ```frost
 def total = (
@@ -269,85 +247,11 @@ def ok = (total
 #= {result: [6, true]}
 ```
 
-A definition's head stays on one line: a line break directly after `def`, `defn`, `export`, or a
-pattern's `as`, between a `def`'s pattern and its `=`, or between a `defn`'s name and its `(`, is
-an error.
-A `do` block's `{` and a `match`'s `{` stay on the line of what comes before them, unless inside
-brackets:
-
-```rejected-frost
-def x = do
-{
-    1
-}
-```
-
-This is rejected with "expected `{`, but found a line break".
-Inside parentheses, the same layout is accepted:
-
-```frost
-(do
-    { 1 })
-#= {result: 1}
-```
-
-A line that can begin an expression is a statement of its own, not a continuation of the line
-before.
-A line starting with `(` does not call the value before it, a line starting with `[` does not
-index it, and a line starting with `-` does not subtract from it:
-
-```frost
-def f = fn x -> x * 100
-def g = f
-(5)
-def a = 10
-def b = a
-    - 1
-[g(1), b]
-#= {result: [100, 10]}
-```
-
-Likewise, a line starting with a `.` and a digit, such as `.5`, begins a Float, not a
-continuation:
-
-```frost
-def a = 1
-.5
-#= {result: 0.5}
-```
-
-Some constructs allow further layouts, each documented with its construct:
-an `if` branch may start on the line after its `:`, and `elif` and `else` may start later lines
-(see [`lang.expressions`]); a lambda's body may start on the line after its `->`
-(see [`lang.functions`]); and a `match` arm's pattern may break lines around `is`, `|`, `as`, and
-a guard (see [`lang.patterns`]).
-
-### Inside brackets
-
-Inside brackets, line breaks are insignificant: between list items and their commas, after an
-opening bracket and before a closing one, and around operators.
-This holds inside `(...)`, `[...]`, and `$(...)`, and inside the braces of a Map literal, a Map
-pattern, and a `match`'s arms:
-
-```frost
-def xs = [
-    1,
-
-    2,
-]
-def n = len(
-    xs
-)
-def ok = (n > 1
-    and
-    n < 5)
-[xs, n, ok]
-#= {result: [[1, 2], 2, true]}
-```
-
-A block's braces, those of a `do` block or a lambda's block body, are not brackets in this sense:
-inside a block, line breaks end statements again, even when the block itself sits inside brackets.
-Parentheses inside the block make them insignificant once more:
+The braces of a block, as in a `do` block or a lambda's block body, are not brackets in this
+sense.
+Inside a block, a line break ends a statement again, even when the block itself is inside
+brackets.
+Parentheses inside the block let the lines run on once more:
 
 ```frost
 [
@@ -360,18 +264,8 @@ Parentheses inside the block make them insignificant once more:
 #= {result: [6]}
 ```
 
-Without them, `1 +` ending a line in a block is rejected as it would be at the top level:
-
-```rejected-frost
-print(do {
-    1 +
-        2
-})
-```
-
-Inside brackets, a line starting with `-` continues the expression before it.
-In an Array written one element per line, a missing comma before a negative element silently
-subtracts:
+Because a line that starts with `-` continues the expression inside brackets, a missing comma
+before a negative element subtracts, with no error:
 
 ```frost
 def n = 1
@@ -382,8 +276,8 @@ def n = 1
 #= {result: [0]}
 ```
 
-An unclosed bracket reads the lines after it as more of its contents, so the error lands on a
-later line.
+A missing closing bracket makes the lines after it read as more of its contents.
+So the error is reported on a later line.
 Here the second line reads as another argument of the first call:
 
 ```rejected-frost
@@ -391,55 +285,18 @@ print(len([1])
 print(2)
 ```
 
-This is rejected with "expected `,` or `)`, but found `print`" at the second line, with the open
-call labeled "in this call".
-
-A call's `(` and an index's `[` belong on the line of what they apply to.
-Inside brackets, a `(` or `[` starting the line after a name is an error, not a call or an index.
-In an Array, it reads as the next element, missing its comma:
-
-```rejected-frost
-def f = fn x -> x
-[f
-    (5)]
-```
-
-This is rejected with "expected `,` or `]`, but found `(`".
-
-A few parts stay on one line even inside brackets, where a line break between them is an error:
-
-- A `:` stays on the line of what comes before it: an `if` or `elif` condition and its `:`, `else`
-  and its `:`, a Map entry's key and its `:`, a Map pattern entry's key and its `:`, and a guard's
-  `if` and its `:`. The help reads "a `:` must stay on the line of what comes before it".
-- A `.` and the field name after it.
-- A lambda's head: `fn` and what follows it, a named lambda's function name and its `(`, and parameters
-  written without parentheses, around each comma. A `->` starting the next line still continues
-  the head (see Continuation lines, below).
-- `...` and the name after it, in a rest parameter or a rest binding.
-- A Map pattern's key and the `?` marking it optional.
-- A format String and its interpolations, which are single-line.
-
-```rejected-frost
-def m = {
-    a
-        : 1
-}
-```
-
-This is rejected with "expected `:`, but found a line break".
-
 ### Continuation lines
 
-A line starting with `.`, `@`, or `->` continues the line before, as if the two lines were
+A line that starts with `.`, `@`, or `->` continues the line before it, as if the two lines were
 joined.
-None of the three can begin an expression, so the line cannot be a statement of its own:
+None of the three can begin an expression, so such a line cannot be a statement of its own:
 
 ```frost
 def m = {items: [1, 2, 3, 4]}
 m
     .items
-    @ filter(fn x -> x % 2 == 0)
-    @ map(fn x -> x * 10)
+    @ filter($($ % 2 == 0))
+    @ map($($ * 10))
 #= {result: [20, 40]}
 ```
 
@@ -457,56 +314,41 @@ Indentation does not matter: a continuation line at the left margin still contin
 def n = [1, 2, 3]
     # keep the odd ones
 
-    @ filter(fn x -> x % 2 == 1)
+    @ filter($($ % 2 == 1))
 @ len() # count them
 n
 #= {result: 2}
 ```
 
-Because the lines read as joined, a continuation applies to whatever it would apply to on one
-line.
-That is the operand immediately before it, since `.` and `@` bind tighter than the prefix and
-binary operators (see [`lang.operators`]).
-After `1 + xs`, a continued `@ len()` threads only `xs`; after an `if`, a continued `.k` applies to
-the `else` branch's expression; after a lambda with an expression body, it extends the body; after
-a definition, it extends the definition's value:
+Because the lines read as joined, a continued `.` or `@` attaches exactly where it would on a
+single line: to the operand directly before it.
+This is because `.` and `@` bind tighter than the prefix and binary operators
+(see [`lang.operators`]).
+So after `1 + xs`, a continued `@ len()` threads only `xs`:
 
 ```frost
 def xs = [1, 2, 3]
-defn pick(c) -> if c: {k: 1} else: {k: 2}
-    .k
-[
-    1 + xs
-        @ len(),
-    pick(true),
-    pick(false),
-]
-#= {result: [4, {k: 1}, 2]}
+1 + xs
+    @ len()
+#= {result: 4}
 ```
 
-A lambda with a block body ends at its `}` (see [`lang.functions`]), so a continuation after it
-applies to the lambda, not to the body's value:
+After an `if`, a continued `.k` attaches only to the `else` branch's expression.
+After a lambda with an expression body, a continuation extends the body.
+After a definition, it extends the definition's value.
+So here `pick(true)` returns the whole Map, while `pick(false)` returns `2`:
 
 ```frost
-def kind = fn -> { [1, 2] }
-    @ type()
-kind
-#= {result: 'Function'}
-```
-
-A `defn` whose body is a block ends there too, and a continuation line after it has nothing to
-continue.
-It is rejected with "expected an expression, but found `@`", or `.` for a continued `.`:
-
-```rejected-frost
-defn pair() -> { [1, 2] }
-    @ len()
+defn pick(c) -> if c: {k: 1} else: {k: 2}
+    .k
+[pick(true), pick(false)]
+#= {result: [{k: 1}, 2]}
 ```
 
 To continue a whole expression, wrap it in parentheses first.
 
-After an `@` and its callee, a continued `.` extends the callee, so the lines `3 @ lib` and
-`.double()` read as `3 @ lib.double()`:
+After an `@` and its callee, a continued `.` extends the callee.
+So the lines `3 @ lib` and `.double()` read as `3 @ lib.double()`:
 
 ```frost
 def lib = {double: fn x -> x * 2}
@@ -515,34 +357,131 @@ def lib = {double: fn x -> x * 2}
 #= {result: 6}
 ```
 
-A continuation may also extend a `match`'s value or an `if`'s condition, whose `{` or `:` then
-follows on the continued line.
-A continued chain ends like any statement: another statement on its last line needs a `;`.
+A lambda with a block body ends at its `}` (see [`lang.functions`]).
+So a continuation after it applies to the lambda, not to the body's value:
 
-Outside brackets, a line ending in `.` or `@` does not continue onto the next: the `.` or `@`
-must start the continued line.
-A `.` ending a line is an error even inside brackets, with the help "move the `.` to the start of the next line, where
-it continues the expression":
-
-```rejected-frost
-def m = {k: 1}
-def v = m.
-    k
+```frost
+def kind = fn -> { [1, 2] }
+    @ type()
+kind
+#= {result: 'Function'}
 ```
 
-An `@` may end a line inside brackets, where line breaks are insignificant.
+A `defn` whose body is a block also ends at its `}`.
+Unlike `def name = fn ...`, a `defn` has no value expression after the `}` to extend.
+So a continuation line after it has nothing to continue, and is an error:
+
+```rejected-frost
+defn pair() -> { [1, 2] }
+    @ len()
+```
+
+A continuation may also extend a `match`'s value or an `if`'s condition.
+The `{` or `:` then follows on the continued line:
+
+```frost
+def m = {items: [1, 2]}
+def size = if m
+    .items
+    @ len() > 1: 'many' else: 'few'
+def first = match m
+    .items { [a, _] => a, _ => null }
+[size, first]
+#= {result: ['many', 1]}
+```
+
+A continued chain ends like any statement: another statement on its last line needs a `;`.
 
 A continuation line needs a line before it to continue.
-One at the start of a script or a block, or after a `;`, is an error, as in
-"expected an expression, but found `@`".
+One at the start of a script or a block, or after a `;`, is an error.
+
+### Lines that do not continue
+
+Outside brackets, a line break ends the statement wherever it falls.
+A line that ends in the middle of an expression or a definition is an error.
+This includes a line that ends in a binary operator, `and`, `or`, a prefix `-` or `not`, or `=`.
+It also includes a line that starts with an operator that cannot begin an expression, such as
+`+`, `==`, or `or`:
+
+```rejected-frost
+def total = 1 +
+    2
+def ok = total
+    == 3
+```
+
+Wrap such an expression in parentheses, as shown under Inside brackets, above.
+
+A line that can begin an expression starts a new statement.
+It does not continue the line before it.
+A line that starts with `(` does not call the value before it, a line that starts with `[` does
+not index it, and a line that starts with `-` does not subtract from it:
+
+```frost
+def f = fn x -> x * 100
+def g = f
+(5)
+def a = 10
+def b = a
+    - 1
+[g(1), b]
+#= {result: [100, 10]}
+```
+
+In the same way, a line that starts with a `.` and a digit, such as `.5`, begins a Float, not a
+continuation:
+
+```frost
+def a = 1
+.5
+#= {result: 0.5}
+```
+
+A line that ends in `.` or `@` does not continue onto the next line outside brackets.
+The `.` or `@` must start the continued line instead.
+Inside brackets, an `@` may end a line, but a `.` may not.
 
 A backslash at the end of a line does not continue it, as it would in Python or a shell.
-It gets the help on continuing lines:
+It is an error:
 
 ```rejected-frost
 def x = 1 + \
     2
 ```
+
+### Parts that stay on one line
+
+A definition's head stays on one line.
+A line break is an error directly after `def`, `defn`, `export`, or an `as` in a `def`'s pattern,
+between a `def`'s pattern and its `=`, and between a `defn`'s name and its `(`.
+
+A `do` block's `{` and a `match`'s `{` stay on the line of what comes before them.
+Inside brackets, the `{` may move to the next line:
+
+```frost
+(do
+    { 1 })
+#= {result: 1}
+```
+
+A few parts stay on one line even inside brackets.
+A line break between them is an error:
+
+- A `:` stays on the line of what comes before it: an `if` or `elif` condition and its `:`,
+  `else` and its `:`, a Map entry's key and its `:`, a Map pattern entry's key and its `:`, and
+  a guard's `if` and its `:`.
+- A `.` and the field name after it.
+- A lambda's head: `fn` and what follows it, and a named lambda's function name and its `(`.
+  Parameters written without parentheses allow no line break before or after their commas.
+  A `->` that starts the next line still continues the head (see Continuation lines, above).
+- `...` and the name after it, in a rest parameter or a rest binding.
+- A Map pattern's key and the `?` that marks it optional.
+- A format String and its interpolations, which are single-line.
+
+A call's `(` and an index's `[` must be on the same line as what they apply to.
+Inside brackets, a `(` or `[` at the start of a line does not call or index what comes before it,
+and is an error.
+In a list, such as an Array, it reads as a new item with its comma missing.
 
 ## Semicolons
 
@@ -553,8 +492,10 @@ def a = 1; def b = 2; a + b
 #= {result: 3}
 ```
 
+Two statements on one line need a `;` between them.
 Semicolons and line breaks mix freely, in a block as at the top level.
-A `;` may come before the first statement, after the last, or after one a line break also ends.
+A `;` may come before the first statement, after the last, or after a statement that a line break
+also ends.
 Several may follow one another.
 None of these changes anything:
 
@@ -566,51 +507,32 @@ do { ; def c = 3; a + b + c; }
 ```
 
 A `;` ends whatever expression comes before it, such as a lambda's single-expression body or an
-`if` without `else`, so the next statement may follow on the same line:
+`if` without `else`.
+So the next statement may follow on the same line:
 
 ```frost
 def f = fn x -> x + 1; f(2)
 #= {result: 3}
 ```
 
-Two statements on one line need a `;` between them.
-Without one, the error reads "expected a line break or `;`".
-Where the second statement is a definition, its help reads "separate statements with a line break
-or `;`":
-
-```rejected-frost
-def a = 1 def b = 2
-print(1)print(2)
-```
+For the same reason, an `else` after a `;` would start a new statement, and no statement can
+start with `else`.
+`if true: 1; else: 2` is an error; write `if true: 1 else: 2`.
 
 A `;` separates statements and nothing else.
-It is an error inside parentheses, between a call's arguments, Array elements, Map entries, or
-`match` arms, inside an arm's result, inside an interpolation, and where a value belongs, as right
-after `=`.
-Between list items, the help names the `,` instead, as in "separate Array elements with `,`, not
-`;`":
-
-```rejected-frost
-[1; 2]
-```
-
-A `;` ends an `if`, so an `else` after one starts a statement of its own, and no statement can
-start with `else`.
-This is rejected with "expected an expression, but found `else`":
-
-```rejected-frost
-if true: 1; else: 2
-```
-
-Semicolons are not statements: a `do` block holding only semicolons is empty, and an error
+It is an error between a call's arguments, Array elements, Map entries, or `match` arms; use `,`
+there.
+It is also an error where it would leave something unfinished, such as directly inside parentheses, in a
+`match` arm's result, in an interpolation, or right after `=`.
+A `do` block in one of those places may still use `;` between its statements.
+Semicolons are not statements: a `do` block that holds only semicolons is empty, which is an error
 (see [`lang.expressions`]).
 
 ## Commas
 
 A `,` separates the items of a list: Array elements, Map entries, a call's arguments, parameters,
 pattern elements and entries, and `match` arms.
-A line break does not separate items; they need commas even on separate lines.
-The error's help says so, as in "separate Array elements with `,`, even across lines":
+Items need commas even on separate lines; a line break does not separate them:
 
 ```rejected-frost
 [
@@ -633,35 +555,31 @@ def [x, y,] = [1, 2]
     add(x, y,),
     {a: x, b: y,},
     match x { 1 => 'one', _ => 'other', },
-    [1, 2] @ map(fn n -> n * 2,),
+    [1, 2] @ map($($ * 2),),
 ]
 #= {result: [3, {a: 1, b: 2}, 'one', [2, 4]]}
 ```
 
-A trailing comma does not change a function's arity:
+A trailing comma does not change a function's arity.
+Here `one` still takes exactly one argument, so calling it with two raises an error:
 
 ```frost
 defn one(x,) -> x
 one(1, 2)
-#= {raises: 'expects 1 argument'}
+#= {raises: 'expects 1'}
 ```
 
-A trailing comma is an error where no item could follow:
+A trailing comma is an error where no item could follow it:
 
-- after a rest parameter or a rest binding, which comes last;
-- after parameters written without parentheses: the help reads "parameters without parentheses
-  take no trailing comma";
-- alone, with no item before it: `[,]`, `f(,)`, `fn (,) -> 1`, and `xs @ f(,)`, whose threaded
-  value is not written in the list; `{,}` gets the help "an empty Map is written `{}`";
-- doubled, as in `[1, 2,,]`, or leading, as in `[, 1]`;
-- in an index, an interpolation, or an abbreviated lambda's `$(...)` ([`lang.functions`]), each
-  of which holds one expression, not a list;
-- in parentheses around an expression: Frost has no tuples, and the help says to use an Array.
-
-```rejected-frost
-def f = fn x, -> x
-(1,)
-```
+- after a rest parameter or a rest binding, which must come last;
+- after parameters written without parentheses, as in `fn x, -> x`;
+- in a list with no item before it: `[,]`, `{,}` (an empty Map is written `{}`), `f(,)`, and
+  `fn (,) -> 1`;
+- in `xs @ f(,)`, since the threaded value does not count as an item in the list;
+- twice in a row, as in `[1, 2,,]`, or first, as in `[, 1]`;
+- in an index, an interpolation, or an abbreviated lambda's `$(...)` ([`lang.functions`]), since
+  each holds one expression, not a list;
+- in parentheses around an expression, as in `(1,)`: Frost has no tuples, so use an Array.
 
 ## Names
 
@@ -678,24 +596,8 @@ def snake_case_name_9 = 4
 #= {result: [1, 2, 3, 4]}
 ```
 
-A word starting with a digit is a number, not a name: `1x` is the number `1` touching the name `x`,
-which is an error.
-A name holds no other characters:
-
-- A `-` between names is subtraction: `my-name` is `my` minus `name`.
-- `?` and `!` cannot appear in a name; the help reads "Frost names cannot contain `?` or `!`".
-- A name takes no `$` sigil; `$count` gets the help "Frost names have no `$` sigil; write `count`".
-- A non-ASCII letter is an error (see Source text, above).
-
-```frost
-def my = 5
-def name = 2
-my-name
-#= {result: 3}
-```
-
-A name may start with, end with, or contain a keyword: the longest word is read, so `define` is a
-name, not `def` followed by `ine`.
+A name may start with, end with, or contain a keyword.
+The longest word is read, so `define` is a name, not `def` followed by `ine`:
 
 ```frost
 def define = 1
@@ -706,13 +608,28 @@ def not_null = 4
 #= {result: [1, 2, 3, 4]}
 ```
 
-How a name is bound, and where it is visible, is on [`lang.bindings`].
+A name holds no other characters.
+A word that starts with a digit is a number, not a name: `1x` is the number `1` next to the name
+`x`, which is an error.
+A `-` between names is subtraction, so `my-name` is `my` minus `name`:
+
+```frost
+def my = 5
+def name = 2
+my-name
+#= {result: 3}
+```
+
+`?` and `!` cannot appear in a name, and a name has no `$` sigil: write `count`, not `$count`.
+A non-ASCII letter in a name is an error (see Source text, above).
+
+For how a name is bound, and where it is visible, see [`lang.bindings`].
 
 ### The discard `_`
 
 `_` alone is the discard, not a name.
-It cannot be read: `_` as an expression is rejected with "`_` is not defined".
-The discard as a parameter is on [`lang.functions`], and in a pattern on [`lang.patterns`].
+It cannot be read: `_` used as an expression is an error.
+For the discard as a parameter, see [`lang.functions`]; in a pattern, see [`lang.patterns`].
 
 ### Keywords
 
@@ -729,44 +646,37 @@ These words are keywords:
 | `is` | a type constraint in a pattern (see [`lang.patterns`]) |
 | `true`, `false`, `null` | literal values (see [`lang.types`]) |
 
+Keywords are lowercase and case-sensitive.
+`True`, `NULL`, and `None` are ordinary names, and are not defined unless bound.
+
 A keyword is never a name.
-It cannot:
-
-- be bound by a definition or a pattern;
-- name a parameter or a function;
-- follow a `.` as a field name;
-- stand as a shorthand Map entry, or as a Map entry's key or a Map pattern's key written without
-  brackets.
-
-The help reads "`if` is a keyword, so it cannot be a name".
-For a key written before a `:` without brackets, in a Map literal or a Map pattern, the error is
-"expected a name or `[`", with the help "`if` is a keyword; write the key in brackets:
-`["if"]: ...`".
-After a `.`, the help reads "`if` is a keyword; index with brackets instead: `x["if"]`".
+It cannot be bound by a definition or a pattern, or name a parameter or a function.
+It cannot follow a `.` as a field name, or stand as a shorthand Map entry, as `name` does in
+`{name}`.
+It cannot be a Map entry's key or a Map pattern's key written without brackets:
 
 ```rejected-frost
-def if = 1
-{match: 1}
+{if: 1}
 ```
 
-Such a key is written as a computed key, `['if']` (see [`lang.types.collections`] and
-[`lang.patterns`]).
+Write such a key as a computed key, and read it with an index instead of `.`
+(see [`lang.types.collections`] and [`lang.patterns`]):
 
-Keywords are case-sensitive and lowercase.
-`True`, `Null`, and `None` are ordinary names: unless bound, `True` is rejected with "`True` is
-not defined".
-
-Another language's binding word, such as `var`, before a keyword gets help on both habits, as in
-"Frost has no `var`; bind with `def`, and `if` is a keyword, so it cannot be a name".
+```frost
+def m = {['if']: 1}
+m['if']
+#= {result: 1}
+```
 
 ### Type names
 
 The type names `Null`, `Bool`, `Int`, `Float`, `String`, `Bytes`, `Array`, `Map`, `Function`,
 and `Opaque`, and the type category names `Primitive`, `Numeric`, `Structured`, `Flat`, and
-`Nonnull`, are contextual keywords: they have a special meaning only after `is`, in a type
-constraint (see [`lang.patterns`]).
+`Nonnull`, are contextual keywords.
+They have a special meaning only after `is`, in a type constraint (see [`lang.patterns`]).
 
-Elsewhere they are ordinary names, valid but inadvisable as bindings.
+Elsewhere they are ordinary names.
+They are valid as bindings, but a poor choice.
 A pattern that is only a type name binds it: `String => ...` binds the value to the name `String`,
 and tests no type.
 A field name or a Map key that is a type name is ordinary text.
@@ -780,48 +690,49 @@ A field name or a Map key that is a type name is ordinary text.
 #= {result: ['hi', 'a String', 1]}
 ```
 
-Binding a type or category name in any definition position draws the warning "`String` is a
-type name, but here it binds a name", whose help shows the type test `_ is String`
-(see [`lang.errors`] for warnings).
-How a type name must be spelled after `is` is on [`lang.patterns`].
+Binding a type or category name, anywhere a name is bound, gives a warning
+(see [`lang.errors`]).
+To test a type without binding, write `_ is String`.
+For the rules on type names after `is`, see [`lang.patterns`].
 
 ### Words that are ordinary names
 
-Some words that other languages reserve, or that name a statement there, are ordinary names in
-Frost.
-`map`, `filter`, `reduce`, `each`, `import`, and `imported` are globals
+Some words that other languages reserve are ordinary names in Frost.
+`map`, `filter`, `reduce`, `each`, `import`, `imported`, and `const` are globals
 ([`global@map`], [`global@filter`], [`global@reduce`], [`global@each`], [`global@import`],
-[`global@imported`]): names every script has (see [`lang.overview`]), which a binding may shadow
-like any other (see [`lang.bindings`]).
-`foreach`, `init`, and `with` are ordinary names with no meaning of their own.
+[`global@imported`], [`global@const`]).
+A global is a name every script has (see [`lang.overview`]), and a binding may shadow it like any
+other name (see [`lang.bindings`]).
+Here the parameter `map` shadows the global inside `twice` only:
 
 ```frost
-def with = 1
-def foreach = 2
 defn twice(map) -> map * 2
-[with, foreach, twice(3), map([1], fn x -> x + 1)]
-#= {result: [1, 2, 6, [2]]}
+[twice(3), map([1], $($ + 1))]
+#= {result: [6, [2]]}
 ```
 
-So are words other languages reserve for statements and values, such as `let`, `var`, `return`,
-`for`, `while`, `try`, `throw`, `then`, `end`, `in`, `function`, `self`, and `nil`.
-`const` is a global ([`global@const`]).
-Where one of these stands as a statement word, as in `let x = 1` or `return x`, the error's help
-names Frost's form, as in "Frost has no `let`; bind a name with `def`: `def x = ...`"
-(see [`lang.bindings`] and [`lang.functions`]).
+Many words that other languages use for statements and values are ordinary names in Frost, with
+no meaning of their own.
+Among them are `let`, `var`, `return`, `for`, `foreach`, `while`, `with`, `init`, `try`, `throw`,
+`then`, `end`, `in`, `function`, `self`, and `nil`:
 
 ```frost
 def let = 1
-def return = fn x -> x + let
+def with = 2
+def return = fn x -> x + let + with
 return(1)
-#= {result: 2}
+#= {result: 4}
 ```
+
+Used as a statement word, as in `let x = 1` or `return x`, such a word is an error.
+Bind a name with `def` (see [`lang.bindings`]); a function's value is the value of its body
+(see [`lang.functions`]).
 
 ### String prefixes
 
-`x` and `R` are ordinary names, except where a literal starts with them:
-`x` touching a quote begins a Bytes literal, and `R` touching `'(` or `"(` begins a raw String
-(see [`lang.types.text`]).
+`x` and `R` are ordinary names, except where a literal starts with them.
+`x` directly before a quote begins a Bytes literal, and `R` directly before `'(` or `"(` begins a
+raw String (see [`lang.types.text`]).
 So `x'00ff'` is one Bytes literal, even where a name `x` is bound:
 
 ```frost
@@ -833,8 +744,19 @@ def R = 'b'
 
 ### Placeholders
 
-`$`, `$1` to `$9`, and `$$` are placeholders, which exist only inside an abbreviated lambda,
-`$(...)` (see [`lang.functions`]).
+`$`, `$1` to `$9`, and `$$` are placeholders.
+They exist only inside an abbreviated lambda, `$(...)` (see [`lang.functions`]).
+
+A `$` directly before `(` always begins an abbreviated lambda, never a call.
+To call the placeholder `$`, put a space before the `(`:
+
+```frost
+def call_with_1 = $($ (1))
+call_with_1($($ + 1))
+#= {result: 2}
+```
+
+Without the space, `$($(1))` would nest one abbreviated lambda in another, which is an error.
 
 ## Punctuation
 
@@ -858,13 +780,4 @@ Each punctuation mark, and where it is documented:
 | `$( )`, `$`, `$1` to `$9`, `$$` | an abbreviated lambda and its placeholders | [`lang.functions`] |
 | `'`, `"`, `'''`, `"""`, `$'`, `$"`, `R'(`, `R"(`, `x'`, `x"` | String, multiline String, format String, raw String, and Bytes literals | [`lang.types.text`] |
 
-The operators, `.` and `@` among them, are on [`lang.operators`].
-
-## Nesting limits
-
-Source nested too deeply is a compile error.
-Brackets nested past the limit are rejected with "nested too deeply", and an operator chain too
-long, such as `1 + 1 + 1 + ...` with a thousand links, is rejected with "expression too deep",
-though it nests no brackets.
-Ordinary code stays far within the limits: brackets nested 50 deep, or a chain of 200
-operators, compile as shallower code does.
+For the operators, `.` and `@` among them, see [`lang.operators`].

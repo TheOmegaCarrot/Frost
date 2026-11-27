@@ -1,20 +1,13 @@
 # Working through collections
 
 Frost has no loops.
-To do something for every element of a collection, you hand a function to a global that does the walking: `map`, `filter`, `reduce`, or `each`.
-This page teaches those four, the threading operator `@` that strings them into readable pipelines, and a handful of other globals worth knowing early.
+To do something for every element of a collection, you pass a function to a global, and the global calls it for each element: `map`, `filter`, `reduce`, or `each`.
+This page covers those four, the threading operator `@` that chains them into readable pipelines, and a few other globals worth knowing early.
 Along the way, the shop's orders get a total, a few summaries, and a printed receipt.
 
-## No loops
+## Functions instead of loops
 
-There is no `for`, no `while`, and no list comprehension.
-Writing a `for` loop is a compile error, whose help says "Frost has no `for` loop":
-
-```rejected-frost
-for item in items: print(item)
-```
-
-Functions do the iterating instead.
+In Frost, functions do the iterating.
 Here [`global@each`] calls a function once for every element:
 
 ```frost
@@ -24,8 +17,10 @@ each(items, fn item -> print(item))
 #= {result: 'done', printed: ['apple', 'pear']}
 ```
 
-Anything the globals do not cover, recursion does (see [Functions](frost:intro.functions), and [`lang.functions`] for the full story).
-The rule itself is on [`lang.overview`].
+There is no `for` loop, no `while` loop, and no list comprehension.
+Where another language would use a `for` loop, use `each`, as above, or `map` when you want the results.
+For anything the globals do not cover, use recursion (see [Functions](frost:intro.functions), and [`lang.functions`] for the full story).
+[`lang.overview`] explains how Frost repeats work without loops.
 
 ## Map and filter
 
@@ -42,7 +37,7 @@ def orders = [
 ]
 defn line_total(order) -> order.qty * order.price
 def totals = map(orders, line_total)
-[totals, filter(totals, fn total -> total > 5)]
+[totals, filter(totals, $($ > 5))]
 #= {result: [[6, 3, 10], [6, 10]]}
 ```
 
@@ -52,8 +47,8 @@ As always, `orders` itself is unchanged: `map` and `filter` build new Arrays.
 
 [`global@reduce`] combines the elements into one value.
 Its function takes the value so far and the next element, and gives the new value so far.
-Given only a function, `reduce` starts from the first element.
-Given an initial value before the function, it starts from that:
+With only a function, `reduce` starts from the first element.
+Given an initial value as the middle argument, between the collection and the function, it starts from that value:
 
 ```frost
 [
@@ -64,7 +59,8 @@ Given an initial value before the function, it starts from that:
 #= {result: [19, 119, '((6 + 3) + 10)']}
 ```
 
-The third element writes out each step: it starts from `6`, then combines the value so far with each next element.
+The third `reduce` builds a String that shows the steps.
+It starts from `6`, combines it with `3`, and then combines that with `10`.
 
 [`global@plus`], from the previous page, is the function `fn a, b -> a + b`, so `reduce(xs, 0, plus)` adds up `xs`.
 
@@ -103,17 +99,20 @@ The threading operator `@` passes the value on its left as the first argument of
 (It is similar to `|>` in Elixir.)
 
 ```frost
-[[6, 3, 10] @ reduce(0, plus), reduce([6, 3, 10], 0, plus)]
+[
+    [6, 3, 10] @ reduce(0, plus),
+    reduce([6, 3, 10], 0, plus),
+]
 #= {result: [19, 19]}
 ```
 
-Since every collection global takes its collection first, a chain of `@` reads left to right, one step after another.
+The collection globals take their collection first, so a chain of `@` reads left to right, one step after another.
 Here is the shop's total again, from orders to line totals to their sum:
 
 ```frost
 def orders = [
     {item: 'apple', qty: 3, price: 2},
-    {item: 'pear', qty: 1, price: 3, coupon: 'HALF'},
+    {item: 'pear', qty: 1, price: 3},
     {item: 'apple', qty: 5, price: 2},
 ]
 defn line_total(order) -> order.qty * order.price
@@ -121,43 +120,44 @@ orders @ map(line_total) @ reduce(0, plus)
 #= {result: 19}
 ```
 
-The right side of `@` must be a call, with its parentheses, even when there are no other arguments.
-Leaving them off is the compile error "the right side of `@` must be a call":
-
-```rejected-frost
-[6, 3, 10] @ len
-```
-
-The working form:
+The right side of `@` is always a call, so it keeps its parentheses even when there are no other arguments:
 
 ```frost
 [6, 3, 10] @ len()
 #= {result: 3}
 ```
 
+Without them, it is rejected:
+
+```rejected-frost
+[6, 3, 10] @ len
+```
+
 ### Long chains
 
-When a chain grows long, put one step on each line.
-Wrap the whole chain in parentheses, and start each line with `@`:
+A long chain can span several lines.
+A line that starts with `@` continues the line before it, so each step can go on its own line (see [`lang.lexical`]).
+Inside parentheses, line breaks are ignored, so a line may also end with `@`.
+The parentheses also show clearly where the chain begins and ends.
+A tidy layout wraps the chain in parentheses and puts each step on its own line, starting with `@`:
 
 ```frost
 def orders = [
     {item: 'apple', qty: 3, price: 2},
-    {item: 'pear', qty: 1, price: 3, coupon: 'HALF'},
+    {item: 'pear', qty: 1, price: 3},
     {item: 'apple', qty: 5, price: 2},
 ]
 (
     orders
-    @ filter(fn order -> order.item == 'apple')
-    @ map(fn order -> order.qty)
+    @ filter($($.item == 'apple'))
+    @ map($($.qty))
     @ reduce(0, plus)
 )
 #= {result: 8}
 ```
 
-A line starting with `@` continues the line before even without the parentheses (see [`lang.lexical`]).
-It joins the two exactly as if they were one line, though, so `@` threads only the operand just before it.
-After `xs + ys`, a continued `@ sorted()` sorts only `ys`:
+`@` binds more tightly than operators such as `+`, even across a line break.
+So it threads only the operand just before it: in `xs + ys @ sorted()`, only `ys` is sorted.
 
 ```frost
 def xs = [3, 1, 2]
@@ -175,23 +175,24 @@ To thread a whole expression, put it in parentheses first, as the second element
 ### No methods
 
 Frost values have no methods.
-`orders.map(line_total)` is field access, not a call of the global `map`.
-On an Array, it raises an error:
+To apply a global to a value, call the global, or thread the value into it: `orders @ map(line_total)`.
+Writing `orders.map(line_total)` instead is field access, not a call of the global `map`.
+Field access reads a Map's entry, so on an Array it raises an error:
 
 ```frost
 def orders = [{item: 'apple', qty: 3, price: 2}]
 defn line_total(order) -> order.qty * order.price
 orders.map(line_total)
-#= {raises: 'Cannot index value of type Array'}
+#= {raises: 'cannot index'}
 ```
 
-Write `orders @ map(line_total)` instead.
 [`lang.expressions`] covers threading and field access in full.
 
 ## Over a Map
 
-`map`, `filter`, `reduce`, and `each` also walk a Map's entries, in key order.
-For a Map, the function takes the key and the value (for `reduce`, after the value so far):
+`map`, `filter`, `reduce`, and `each` also work on a Map.
+They visit its entries in key order.
+For a Map, the function takes the key and the value:
 
 ```frost
 def prices = {apple: 2, pear: 3, plum: 4}
@@ -199,11 +200,21 @@ prices @ filter(fn item, price -> price > 2)
 #= {result: {pear: 3, plum: 4}}
 ```
 
-Each global's entry has the details: [`global@map`], for one, says what its function must give for a Map.
+`reduce`'s function takes the value so far, then the key and the value.
+Reducing a Map needs an initial value:
+
+```frost
+def prices = {apple: 2, pear: 3, plum: 4}
+prices @ reduce(0, fn total, item, price -> total + price)
+#= {result: 9}
+```
+
+When `map` works on a Map, its function gives a Map for each entry, and `map` merges them into one Map.
+Each global's entry has the details.
 
 ## A few more globals
 
-A handful of globals come up again and again.
+A few more globals come up again and again.
 Each takes its collection first, so each threads with `@`.
 
 [`global@sum`] adds up an Array.
@@ -215,7 +226,7 @@ Like `reduce` without an initial value, it gives `null` for an empty Array:
 ```
 
 [`global@sorted`] sorts an Array, smallest first.
-[`global@sort_by`] sorts the elements by what its function gives for each:
+[`global@sort_by`] sorts the elements by what its function gives for each one:
 
 ```frost
 def orders = [
@@ -232,7 +243,8 @@ defn line_total(order) -> order.qty * order.price
 ```
 
 [`global@find`] gives the first element for which its function is truthy, or `null` when there is none.
-Not every order has a coupon, so this reads the key by indexing, which gives `null` for a missing key:
+Not every order has a coupon.
+`order.coupon` would raise an error on an order without one, but indexing, `order['coupon']`, gives `null` for a missing key:
 
 ```frost
 def orders = [
@@ -241,12 +253,13 @@ def orders = [
 ]
 [
     orders @ find(fn order -> order['coupon']),
-    orders @ find(fn order -> order.qty > 10),
+    orders @ find($($.qty > 10)),
 ]
 #= {result: [{item: 'pear', qty: 1, price: 3, coupon: 'HALF'}, null]}
 ```
 
-[`global@any`] tells whether the function is truthy for some element, and [`global@all`] whether it is for every one:
+[`global@any`] tells whether the function is truthy for at least one element.
+[`global@all`] tells whether it is truthy for every element:
 
 ```frost
 def orders = [
@@ -254,13 +267,13 @@ def orders = [
     {item: 'pear', qty: 1, price: 3},
 ]
 [
-    orders @ any(fn order -> order.qty > 2),
-    orders @ all(fn order -> order.qty > 2),
+    orders @ any($($.qty > 2)),
+    orders @ all($($.qty > 2)),
 ]
 #= {result: [true, false]}
 ```
 
-[`global@group_by`] gathers the elements into a Map, keyed by what its function gives for each.
+[`global@group_by`] gathers the elements into a Map, keyed by what its function gives for each one.
 [`global@count_by`] counts them instead:
 
 ```frost
@@ -270,13 +283,14 @@ def orders = [
     {item: 'apple', qty: 5, price: 2},
 ]
 [
-    orders @ count_by(fn order -> order.item),
-    orders @ group_by(fn order -> order.item) @ map_values(len),
+    orders @ count_by($($.item)),
+    orders @ group_by($($.item)) @ map_values(len),
 ]
 #= {result: [{apple: 2, pear: 1}, {apple: 2, pear: 1}]}
 ```
 
-The second element counts the hard way: it groups the orders, then replaces each group with its length, using `map_values` from the table below.
+The second element counts the hard way.
+It groups the orders, then replaces each group with its length, using [`global@map_values`], which applies a function to each value of a Map.
 
 A few others, each with its own entry:
 
@@ -287,23 +301,22 @@ A few others, each with its own entry:
 | [`global@take`] | the first `n` elements |
 | [`global@drop`] | all but the first `n` elements |
 | [`global@zip`] | pairs up the elements of two Arrays: `[[a1, b1], [a2, b2], ...]` |
-| [`global@unique`] | the elements without repeats, first occurrence kept |
+| [`global@unique`] | the elements without repeats, keeping the first of each |
 | [`global@minimum`] | the smallest element |
 | [`global@maximum`] | the largest element |
-| [`global@map_values`] | a Map with each value replaced by the function's result |
 
 ## Words and lines
 
 A String is not an Array, but a few globals turn text into Arrays and back.
 [`global@split`] breaks a String at a separator.
-[`global@join`] puts an Array of Strings back together, with a separator between each:
+[`global@join`] puts an Array of Strings back together, with a separator between them:
 
 ```frost
 [split('apple,3,2', ','), join(['apple', 'pear'], ' and ')]
 #= {result: [['apple', '3', '2'], 'apple and pear']}
 ```
 
-With those two, every piece of the sentence pipeline from the [welcome page](frost:intro.welcome) is now familiar:
+Now you know every piece of the sentence pipeline from the [welcome page](frost:intro.welcome):
 
 ```frost
 def sentence = 'the quick brown fox jumps over the lazy dog'
@@ -318,7 +331,7 @@ def sentence = 'the quick brown fox jumps over the lazy dog'
 
 [`global@lines`] splits text into its lines.
 [`global@trim`] removes whitespace from both ends of a String.
-[`global@contains`] tells whether a String holds another String, or an Array an element.
+[`global@contains`] tells whether a String contains another String, or whether an Array contains an element.
 In this example, each `\n` in the String is a line break:
 
 ```frost
@@ -326,12 +339,13 @@ def text = '  apple,3,2\npear,1,3\nplum,2,4  '
 (
     trim(text)
     @ lines()
-    @ filter(fn line -> not contains(line, 'pear'))
-    @ map(fn line -> split(line, ','))
+    @ filter($(not contains($, 'pear')))
+    @ map($(split($, ',')))
 )
 #= {result: [['apple', '3', '2'], ['plum', '2', '4']]}
 ```
 
-The numbers are still Strings, such as `'3'`; turning them into Ints waits for [When things go wrong](frost:intro.errors), where bad input gets its due.
+The numbers are still Strings, such as `'3'`.
+Turning them into Ints comes later, in [When things go wrong](frost:intro.errors), together with handling bad input.
 
 Next, [Pattern matching](frost:intro.matching) teaches `match`: telling values apart by their shape.
