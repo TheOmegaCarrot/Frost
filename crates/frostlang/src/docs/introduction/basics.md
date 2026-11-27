@@ -46,13 +46,14 @@ Arrays, Maps, and Functions get pages of their own later in the tour.
 def item = 'apple'
 def qty = 3
 def price = 2
+
 qty * price
 #= {result: 6}
 ```
 
 Once bound, a name cannot be changed.
 There is no assignment: `=` appears only in a `def`.
-So this line, common in other languages, is rejected:
+So the second line below, common in other languages, is rejected:
 
 ```rejected-frost
 def price = 2
@@ -138,6 +139,7 @@ Here is the text for that line item, as a receipt might show it:
 def item = 'apple'
 def qty = 3
 def price = 2
+
 $'${qty} x ${item}: ${qty * price}'
 #= {result: '3 x apple: 6'}
 ```
@@ -157,6 +159,7 @@ Any other value prints the way `to_string` shows it:
 
 ```frost
 def qty = 3
+
 print('apple')
 print(qty)
 print([qty, 'apple'])
@@ -173,6 +176,7 @@ The line appears when `print` runs, and the script's value is still the value of
 ```frost
 def qty = 3
 def price = 2
+
 print($'${qty} x apple: ${qty * price}')
 qty * price
 #= {result: 6, printed: ['3 x apple: 6']}
@@ -201,8 +205,10 @@ This example splits an Array inside its brackets, and continues a line with `@`:
 ```frost
 def prices = [2, 3,
     5, 8]
+
 def count = prices
     @ len()
+
 [prices, count]
 #= {result: [[2, 3, 5, 8], 4]}
 ```

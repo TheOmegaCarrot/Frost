@@ -75,8 +75,17 @@ The pear's coupon halves its price, so it costs `3 * 0.5`, but the shop charges 
 ```frost
 def {round} = import('std.math')
 def {pad_left, pad_right} = import('std.string')
-defn receipt_line(item, amount) -> pad_right(item, 6) + pad_left(to_string(round(amount)), 3)
-[receipt_line('apple', 6), receipt_line('pear', 3 * 0.5), receipt_line('apple', 10)]
+
+defn receipt_line(item, amount) -> {
+    def shown = amount @ round() @ to_string()
+    item @ pad_right(6) + shown @ pad_left(3)
+}
+
+[
+    receipt_line('apple', 6),
+    receipt_line('pear', 3 * 0.5),
+    receipt_line('apple', 10),
+]
 #= {result: ['apple   6', 'pear    2', 'apple  10']}
 ```
 
@@ -93,6 +102,7 @@ In its own script, an export is still an ordinary binding:
 ```frost
 export defn line_total(order) -> order.qty * order.price
 export def free_shipping_over = 20
+
 line_total({item: 'apple', qty: 3, price: 2})
 #= {result: 6}
 ```
@@ -109,6 +119,7 @@ Here are the shop's helpers, moved into `shop.frst`:
 ```frost illustrative
 # shop.frst
 export defn line_total(order) -> order.qty * order.price
+
 export defn describe(order) -> $'${order.qty} x ${order.item}: ${line_total(order)}'
 ```
 
@@ -119,13 +130,17 @@ As on [Working through collections](frost:intro.iteration), [`global@plus`] adds
 ```frost illustrative
 # report.frst
 def shop = import('shop')
+
 def orders = [
     {item: 'apple', qty: 3, price: 2},
     {item: 'pear', qty: 1, price: 3},
     {item: 'apple', qty: 5, price: 2},
 ]
+
 orders @ map(shop.describe) @ each(print)
-print($'total: ${orders @ map(shop.line_total) @ reduce(0, plus)}')
+
+def total = orders @ map(shop.line_total) @ reduce(0, plus)
+print($'total: ${total}')
 ```
 
 Running `frost report.frst` prints `3 x apple: 6`, `1 x pear: 3`, `5 x apple: 10`, and `total: 19`.
@@ -160,6 +175,7 @@ So code under `if not imported():` runs only when the script is run directly:
 
 ```frost
 export defn line_total(order) -> order.qty * order.price
+
 if not imported(): print(line_total({item: 'apple', qty: 3, price: 2}))
 #= {result: null, printed: ['6']}
 ```

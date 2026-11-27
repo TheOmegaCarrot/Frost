@@ -165,7 +165,8 @@ So `0xff or 1` needs its space: in `0xffor 1`, the `o` is read as part of the nu
 
 A space may come before a call's `(` ([`lang.expressions`]) or an index's `[`
 ([`lang.types.collections`]); it is still a call or an index.
-Spaces are also allowed around a `.`:
+Spaces are also allowed around a `.`.
+This example has a space before a call's `(`, before an index's `[`, and around a `.`:
 
 ```frost
 def m = {k: 7}
@@ -223,12 +224,15 @@ def xs = [
 
     3,
 ]
+
 def n = len(
     xs
 )
+
 def ok = (n > 1
     and
     n < 5)
+
 [xs, n, ok]
 #= {result: [[1, 2, 3], 3, true]}
 ```
@@ -289,7 +293,8 @@ print(2)
 
 A line that starts with `.`, `@`, or `->` continues the line before it, as if the two lines were
 joined.
-None of the three can begin an expression, so such a line cannot be a statement of its own:
+None of the three can begin an expression, so such a line cannot be a statement of its own.
+Here `.` and `@` lines continue `m`, and a `->` line continues a lambda's head:
 
 ```frost
 def m = {items: [1, 2, 3, 4]}
@@ -303,12 +308,15 @@ m
 ```frost
 def add = fn x, y
     -> x + y
+
 add(1, 2)
 #= {result: 3}
 ```
 
 Blank lines and comment lines may stand between continued lines.
-Indentation does not matter: a continuation line at the left margin still continues:
+Indentation does not matter: a continuation line at the left margin still continues.
+Here a comment line and a blank line stand inside the chain, and its last line starts at the
+left margin:
 
 ```frost
 def n = [1, 2, 3]
@@ -341,6 +349,7 @@ So here `pick(true)` returns the whole Map, while `pick(false)` returns `2`:
 ```frost
 defn pick(c) -> if c: {k: 1} else: {k: 2}
     .k
+
 [pick(true), pick(false)]
 #= {result: [{k: 1}, 2]}
 ```
@@ -381,11 +390,14 @@ The `{` or `:` then follows on the continued line:
 
 ```frost
 def m = {items: [1, 2]}
+
 def size = if m
     .items
     @ len() > 1: 'many' else: 'few'
+
 def first = match m
     .items { [a, _] => a, _ => null }
+
 [size, first]
 #= {result: ['many', 1]}
 ```
@@ -421,11 +433,16 @@ not index it, and a line that starts with `-` does not subtract from it:
 def f = fn x -> x * 100
 def g = f
 (5)
+
+def c = [7, 8]
+[0]
+
 def a = 10
 def b = a
     - 1
-[g(1), b]
-#= {result: [100, 10]}
+
+[g(1), c, b]
+#= {result: [100, [7, 8], 10]}
 ```
 
 In the same way, a line that starts with a `.` and a digit, such as `.5`, begins a Float, not a
@@ -550,7 +567,9 @@ It adds no item:
 
 ```frost
 defn add(a, b,) -> a + b
+
 def [x, y,] = [1, 2]
+
 [
     add(x, y,),
     {a: x, b: y,},
@@ -565,6 +584,7 @@ Here `one` still takes exactly one argument, so calling it with two raises an er
 
 ```frost
 defn one(x,) -> x
+
 one(1, 2)
 #= {raises: 'expects 1'}
 ```
@@ -707,7 +727,8 @@ Here the parameter `map` shadows the global inside `twice` only:
 
 ```frost
 defn twice(map) -> map * 2
-[twice(3), map([1], $($ + 1))]
+
+[twice(3), [1] @ map($($ + 1))]
 #= {result: [6, [2]]}
 ```
 

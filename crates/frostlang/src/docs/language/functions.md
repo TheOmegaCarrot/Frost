@@ -47,7 +47,12 @@ A lambda with no parameters is written `fn -> ...` or `fn () -> ...`.
 | `fn () -> body` | none, in parentheses |
 
 ```frost
-[(fn -> 1)(), (fn () -> 2)(), (fn x -> x)(3), (fn (x, y) -> y)(0, 4)]
+[
+    (fn -> 1)(),
+    (fn () -> 2)(),
+    (fn x -> x)(3),
+    (fn (x, y) -> y)(0, 4),
+]
 #= {result: [1, 2, 3, 4]}
 ```
 
@@ -98,7 +103,10 @@ This includes a rest parameter and a named lambda's function name (both below).
 The discard `_` may appear any number of times:
 
 ```frost
-[(fn _, _ -> 1)(1, 2), (fn _, _, ..._ -> 2)(1, 2, 3)]
+[
+    (fn _, _ -> 1)(1, 2),
+    (fn _, _, ..._ -> 2)(1, 2, 3),
+]
 #= {result: [1, 2]}
 ```
 
@@ -132,6 +140,7 @@ defn greet(name, options) -> {
     def {greeting?} = options
     $'${greeting or "hello"}, ${name}'
 }
+
 [greet('Ada', {}), greet('Ada', {greeting: 'hi'})]
 #= {result: ['hello, Ada', 'hi, Ada']}
 ```
@@ -139,12 +148,18 @@ defn greet(name, options) -> {
 ### Rest parameters
 
 A rest parameter, `...name`, collects the arguments left over after the other parameters into an Array.
+Any name works, as for other parameters.
 The Array is empty when there are none.
 Each extra argument becomes one element, unchanged: a `null` is kept, and an Array is not spread out.
 
 ```frost
-def f = fn first, ...rest -> [first, rest]
-[f(1), f(1, 2, 3), f(1, null, [2, 3])]
+def f = fn first, ...others -> [first, others]
+
+[
+    f(1),
+    f(1, 2, 3),
+    f(1, null, [2, 3]),
+]
 #= {result: [[1, []], [1, [2, 3]], [1, [null, [2, 3]]]]}
 ```
 
@@ -164,8 +179,10 @@ A call has no spread syntax, so `f(...rest)` is rejected (see [`lang.expressions
 To pass an Array's elements on as separate arguments, use [`global@call`]:
 
 ```frost
-defn total(...xs) -> reduce(xs, 0, fn acc, x -> acc + x)
-defn total_after_first(_, ...rest) -> call(total, rest)
+defn total(...xs) -> xs @ reduce(0, fn (acc, x) -> acc + x)
+
+defn total_after_first(_, ...tail) -> call(total, tail)
+
 total_after_first(100, 1, 2, 3)
 #= {result: 6}
 ```
@@ -182,8 +199,10 @@ So in `fn x -> x + 1`, `fn x -> x == 1`, or `fn x -> x @ inc()`, everything afte
 
 ```frost
 defn inc(x) -> x + 1
+
 def f = fn x -> x @ inc()
 def is_one = fn x -> x == 1
+
 [f(1), is_one(1)]
 #= {result: [2, true]}
 ```
@@ -197,8 +216,10 @@ The `->` may also start a line (see [`lang.lexical`]):
 ```frost
 def f = fn x ->
     x * 2
+
 def g = fn (x)
     -> x + 1
+
 [f(4), g(4)]
 #= {result: [8, 5]}
 ```
@@ -227,6 +248,7 @@ def hypotenuse_squared = fn a, b -> {
     def b2 = b * b
     a2 + b2
 }
+
 hypotenuse_squared(3, 4)
 #= {result: 25}
 ```
@@ -266,6 +288,7 @@ Anything else in braces is a block.
 ```frost
 def name = 'Ada'
 def k = 'id'
+
 [
     (fn -> {})(),
     (fn -> {name})(),
@@ -276,10 +299,15 @@ def k = 'id'
 ```
 
 So a lone name in braces is a Map with one entry, not a block that gives the name's value.
-To give the value, write the name alone as the body, or use `do`:
+To give the value, write the name alone as the body, or use `do`.
+Here the first lambda gives a Map, and the other two give the value:
 
 ```frost
-[(fn x -> { x })(5), (fn x -> x)(5), (fn x -> do { x })(5)]
+[
+    (fn x -> { x })(5),
+    (fn x -> x)(5),
+    (fn x -> do { x })(5),
+]
 #= {result: [{x: 5}, 5, 5]}
 ```
 
@@ -288,7 +316,12 @@ Otherwise they are a block, so `{[k]}` is a block whose value is the Array `[k]`
 
 ```frost
 def k = 'a'
-[(fn -> {[k]: 1})(), (fn -> {[k]})(), (fn -> {[1, 2]})()]
+
+[
+    (fn -> {[k]: 1})(),
+    (fn -> {[k]})(),
+    (fn -> {[1, 2]})(),
+]
 #= {result: [{a: 1}, ['a'], [1, 2]]}
 ```
 
@@ -312,6 +345,7 @@ Each lambda has its own `fn`:
 ```frost
 def add = fn x -> fn y -> x + y
 def add_two = add(2)
+
 [add_two(3), add(10)(1)]
 #= {result: [5, 11]}
 ```
@@ -342,7 +376,7 @@ f(1)
 ```
 
 ```frost
-def f = fn x, ...rest -> rest
+def f = fn x, ...more -> more
 f()
 #= {raises: 'at least 1'}
 ```
@@ -354,15 +388,17 @@ def f = fn x -> {
     print('running')
     x
 }
+
 f(print('argument'), 2)
 #= {raises: 'expects 1', printed: ['argument']}
 ```
 
 The check is the same for every function and every call.
-It applies to a global such as [`global@len`], to a lambda called by a global such as [`global@map`], and to a call made through [`global@call`]:
+It applies to a global such as [`global@len`], to a lambda called by a global such as [`global@map`], and to a call made through [`global@call`].
+Here `map` calls a lambda with one argument, but the lambda takes two:
 
 ```frost
-map([1, 2], fn x, y -> x + y)
+[1, 2] @ map(fn (x, y) -> x + y)
 #= {raises: 'expects 2'}
 ```
 
@@ -392,8 +428,10 @@ Inside it, the function name refers to that new function:
 
 ```frost
 def make = fn -> fn me() -> me
+
 def a = make()
 def b = make()
+
 [a() == a, a() == b]
 #= {result: [true, false]}
 ```
@@ -412,7 +450,8 @@ It binds `name` to a named lambda with the same function name, so the function c
 
 ```frost
 defn fib(n) -> if n <= 1: n else: fib(n - 1) + fib(n - 2)
-map([1, 2, 3, 4, 5, 6], fib)
+
+[1, 2, 3, 4, 5, 6] @ map(fib)
 #= {result: [1, 1, 2, 3, 5, 8]}
 ```
 
@@ -420,22 +459,28 @@ A `defn` takes the same parameters as a lambda, and any kind of body:
 
 ```frost
 defn first(a, _) -> a
-defn rest_of(_, ...rest) -> rest
+
+defn drop_first(_, ...others) -> others
+
 defn shape(x) -> {
     def doubled = x * 2
     {x, doubled}
 }
-[first(1, 2), rest_of(1, 2, 3), shape(4)]
+
+[first(1, 2), drop_first(1, 2, 3), shape(4)]
 #= {result: [1, [2, 3], {x: 4, doubled: 8}]}
 ```
 
-A `defn` may appear wherever a `def` may: at the top level, in a `do` block (including one in an `if` branch), and in a lambda's block body:
+A `defn` may appear wherever a `def` may: at the top level, in a `do` block (including one in an `if` branch), and in a lambda's block body.
+Here one is in a block body:
 
 ```frost
 defn outer(x) -> {
     defn inner(y) -> y * 2
+
     inner(x) + 1
 }
+
 outer(3)
 #= {result: 7}
 ```
@@ -456,6 +501,7 @@ Deep recursion works even when the recursive call is not a tail call (see "Tail 
 
 ```frost
 defn sum_to(n) -> if n == 0: 0 else: n + sum_to(n - 1)
+
 sum_to(10000)
 #= {result: 50005000}
 ```
@@ -473,12 +519,19 @@ Write `defn fact(n) -> ...`, or `def fact = fn fact(n) -> ...`.
 
 A name is bound only from its definition on ([`lang.bindings`]).
 So two `defn`s cannot call each other by name: the first cannot see the second.
-For mutual recursion, pass the functions to each other, or build them with [`global@mutual`]:
+For mutual recursion, pass the functions to each other, or build them with [`global@mutual`].
+Here each function takes the other as an argument:
 
 ```frost
 defn is_even(n, other) -> if n == 0: true else: other(n - 1, is_even)
+
 defn is_odd(n, other) -> if n == 0: false else: other(n - 1, is_odd)
-[is_even(10, is_odd), is_odd(7, is_even), is_even(7, is_odd)]
+
+[
+    is_even(10, is_odd),
+    is_odd(7, is_even),
+    is_even(7, is_odd),
+]
 #= {result: [true, true, false]}
 ```
 
@@ -493,6 +546,7 @@ So tail recursion runs at any depth:
 
 ```frost
 defn count(n, total) -> if n == 0: total else: count(n - 1, total + n)
+
 count(100000, 0)
 #= {result: 5000050000}
 ```
@@ -540,6 +594,7 @@ A function together with what it captured is a closure.
 
 ```frost
 defn make_adder(n) -> fn x -> x + n
+
 def add_five = make_adder(5)
 add_five(3)
 #= {result: 8}
@@ -550,6 +605,7 @@ Captures are lexical: a lambda sees the bindings visible where it is written, no
 ```frost
 def greeting = 'hello'
 def greet = fn -> greeting
+
 do {
     def greeting = 'goodbye'
     [greeting, greet()]
@@ -565,8 +621,9 @@ Values never change and bindings are never reassigned (see [`lang.overview`]), s
 Each evaluation of a lambda captures its own values, so closures kept in an Array or Map each keep their own:
 
 ```frost
-def adders = map([1, 2, 3], fn n -> fn x -> x + n)
-map(adders, fn add -> add(10))
+def adders = [1, 2, 3] @ map(fn n -> fn x -> x + n)
+
+adders @ map(fn add -> add(10))
 #= {result: [11, 12, 13]}
 ```
 
@@ -622,7 +679,7 @@ An abbreviated lambda, `$(expr)`, is a short lambda.
 Its parameters are placeholders in its body:
 
 ```frost
-map([1, 2, 3], $($ * 2))
+[1, 2, 3] @ map($($ * 2))
 #= {result: [2, 4, 6]}
 ```
 
@@ -633,7 +690,12 @@ map([1, 2, 3], $($ * 2))
 | `$$` | the arguments after the highest other placeholder, as an Array (like a rest parameter) |
 
 ```frost
-[$($ + $1)(5), $($2 - $1)(1, 10), $([$1, $$])(1, 2, 3), $($$)()]
+[
+    $($ + $1)(5),
+    $($2 - $1)(1, 10),
+    $([$1, $$])(1, 2, 3),
+    $($$)(),
+]
 #= {result: [10, 9, [1, [2, 3]], []]}
 ```
 
@@ -642,7 +704,10 @@ It has no function name, so it cannot call itself through the name its `def` bin
 Inside a named lambda or `defn`, it can call the outer function by its function name:
 
 ```frost
-defn tree_sum(t) -> if is_array(t): reduce(t, 0, $($1 + tree_sum($2))) else: t
+defn tree_sum(t) ->
+    if is_array(t): t @ reduce(0, $($1 + tree_sum($2)))
+    else: t
+
 tree_sum([1, [2, 3], [[4]]])
 #= {result: 10}
 ```
@@ -674,14 +739,22 @@ For a block, use `do`.
 
 ```frost
 def x = 5
-[$({})(), $({x})(), $({[$]: 1})('k')]
+
+[
+    $({})(),
+    $({x})(),
+    $({[$]: 1})('k'),
+]
 #= {result: [{}, {x: 5}, {k: 1}]}
 ```
 
 A `$` inside a format String's interpolation is a placeholder; a `$` in its literal text is not (see [`lang.types.text`]):
 
 ```frost
-[$($'${$} items')(3), $($'costs $5')()]
+[
+    $($'${$} items')(3),
+    $($'costs $5')(),
+]
 #= {result: ['3 items', 'costs $5']}
 ```
 
@@ -710,6 +783,7 @@ Its body runs only when it is called:
 ```frost
 def later = $(error('not yet'))
 def answer = $(42)
+
 [is_function(later), answer()]
 #= {result: [true, 42]}
 ```
@@ -721,7 +795,8 @@ The inner one may be abbreviated:
 
 ```frost
 def scale_all = fn factor -> $($ * factor)
-map([1, 2], scale_all(3))
+
+[1, 2] @ map(scale_all(3))
 #= {result: [3, 6]}
 ```
 
@@ -766,6 +841,11 @@ def lookup = $(do {
     def {[$1]: found} = $2
     found
 })
-[same_as_first(1, 1), same_as_first(1, 2), lookup('a', {a: 7})]
+
+[
+    same_as_first(1, 1),
+    same_as_first(1, 2),
+    lookup('a', {a: 7}),
+]
 #= {result: ['same', 'different', 7]}
 ```

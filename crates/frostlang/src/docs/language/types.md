@@ -78,7 +78,9 @@ a global function such as `len`, and a function that a module provides or that a
 
 ```frost
 defn named(x) -> x
+
 defn adder(n) -> fn x -> x + n
+
 [
     type(fn x -> x),
     type(fn f(x) -> x),
@@ -106,13 +108,16 @@ such as one from the module or host that made it.
 There is no Opaque literal: a script gets an Opaque only from a function that makes one.
 
 For example, a Float is always finite, so `std.math` represents infinity and NaN as Opaques.
-[`std.math.special_float`] returns one for a name such as `'inf'`:
+[`std.math.special_float`] returns one for a name such as `'inf'`.
+This example gets one, stores it in a Map and an Array, and returns it from a function:
 
 ```frost
 def math = import('std.math')
 def inf = math.special_float('inf')
+
 def held = {value: inf, list: [inf, inf]}
 def give = fn -> inf
+
 [type(inf), is_opaque(inf), type(held.value), len(held.list), type(give())]
 #= {result: ['Opaque', true, 'Opaque', 2, 'Opaque']}
 ```
@@ -126,7 +131,7 @@ Arithmetic, concatenation, negation, and ordering raise an error when an operand
 An Opaque is never a Map key:
 building a Map with one as a key, or looking one up as a key, raises an error.
 A function that does not accept an Opaque, such as [`std.math.sqrt`], raises an error when given one.
-For example:
+For example, adding to an Opaque raises an error:
 
 ```frost
 def inf = import('std.math').special_float('inf')
@@ -153,14 +158,21 @@ There is one for each type:
 | Opaque | [`global@is_opaque`] |
 
 ```frost
-[is_int(1), is_int(1.0), is_float(1.0), is_string(x'61'), is_bytes(x'61'), is_function(len)]
+[
+    is_int(1),
+    is_int(1.0),
+    is_float(1.0),
+    is_string(x'61'),
+    is_bytes(x'61'),
+    is_function(len),
+]
 #= {result: [true, false, true, false, true, true]}
 ```
 
 Each type category also has a predicate; see "Type categories" below.
 
 A predicate tests only the value it is given, not what that value contains.
-An Array of Nulls is an Array, not Null:
+An Array is an Array, whatever its elements are:
 
 ```frost
 [is_null([null]), is_function([len]), is_string(['a']), is_array([null])]
@@ -206,14 +218,26 @@ A Function or an Opaque is in no category except Nonnull.
 A category's predicate returns `true` for a value of one of its types:
 
 ```frost
-[is_primitive(x''), is_numeric(1.5), is_structured({}), is_flat('a'), is_nonnull(false)]
+[
+    is_primitive(x''),
+    is_numeric(1.5),
+    is_structured({}),
+    is_flat('a'),
+    is_nonnull(false),
+]
 #= {result: [true, true, true, true, true]}
 ```
 
 It returns `false` for any other value:
 
 ```frost
-[is_primitive(len), is_primitive([]), is_numeric(true), is_flat([]), is_nonnull(null)]
+[
+    is_primitive(len),
+    is_primitive([]),
+    is_numeric(true),
+    is_flat([]),
+    is_nonnull(null),
+]
 #= {result: [false, false, false, false, false]}
 ```
 
@@ -228,6 +252,7 @@ A format String's interpolation and [`global@print`] render values the same way
 ```frost
 def xs = [1, 'a', null]
 print(xs)
+
 [to_string(42), to_string(null), to_string(xs) == $'${xs}']
 #= {result: ['42', 'null', true], printed: ['[ 1, "a", null ]']}
 ```
@@ -238,7 +263,13 @@ A Function and an Opaque render in angle brackets:
 
 ```frost
 def inf = import('std.math').special_float('inf')
-[to_string('hi'), to_string(['hi', 2.0]), to_string(len), to_string(inf)]
+
+[
+    to_string('hi'),
+    to_string(['hi', 2.0]),
+    to_string(len),
+    to_string(inf),
+]
 #= {result: ['hi', '[ "hi", 2.0 ]', '<Function>', '<SpecialFloat: inf>']}
 ```
 
@@ -258,7 +289,14 @@ These four functions follow the same rule.
 If the value has an accepted type but its content cannot be converted, the result is `null`:
 
 ```frost
-[to_int('42'), to_int('4x'), to_float('1.5'), to_bytes('hi'), from_utf8(x'6869'), from_utf8(x'ff')]
+[
+    to_int('42'),
+    to_int('4x'),
+    to_float('1.5'),
+    to_bytes('hi'),
+    from_utf8(x'6869'),
+    from_utf8(x'ff'),
+]
 #= {result: [42, null, 1.5, x'6869', 'hi', null]}
 ```
 
@@ -274,6 +312,7 @@ and [`global@from_entries`] builds a Map from such an Array:
 
 ```frost
 def entries = to_entries({b: 2, a: 1})
+
 [entries, from_entries(entries)]
 #= {result: [[{key: 'a', value: 1}, {key: 'b', value: 2}], {a: 1, b: 2}]}
 ```
@@ -312,6 +351,7 @@ def a = [1, 2]
 def b = a
 def c = b + [3]
 def d = b + [4]
+
 [a, b, c, d]
 #= {result: [[1, 2], [1, 2], [1, 2, 3], [1, 2, 4]]}
 ```
@@ -321,8 +361,10 @@ Whatever a function builds from a parameter, the caller's value stays the same:
 
 ```frost
 defn push(xs, x) -> xs + [x]
+
 def base = [1]
 def grown = push(base, 2)
+
 [grown, base]
 #= {result: [[1, 2], [1]]}
 ```
@@ -335,7 +377,9 @@ Building a new value from `base` after the lambda is made does not change what t
 def base = [1]
 def push = fn x -> base + [x]
 def peek = fn -> base
+
 def later = base + [9]
+
 [push(2), peek(), push(3), peek(), later]
 #= {result: [[1, 2], [1], [1, 3], [1], [1, 9]]}
 ```
@@ -346,9 +390,11 @@ So does the collection given to [`global@map`], [`global@filter`], [`global@redu
 
 ```frost
 def xs = [1, 2]
-def doubled = map(xs, $($ * 2))
+def doubled = xs @ map($($ * 2))
+
 def m = {k: 1}
 def merged = m + {k: 2}
+
 [xs, doubled, m, merged]
 #= {result: [[1, 2], [2, 4], {k: 1}, {k: 2}]}
 ```
@@ -360,6 +406,7 @@ Building from one leaves the other unchanged:
 def inner = [1]
 def outer = [inner, inner]
 def grown = outer[0] + [2]
+
 [outer, grown, inner]
 #= {result: [[[1], [1]], [1, 2], [1]]}
 ```
@@ -373,6 +420,7 @@ Two identical literals make two independent values:
 def a = [1]
 def b = [1]
 def c = a + [2]
+
 [a, b, c]
 #= {result: [[1], [1], [1, 2]]}
 ```
@@ -385,6 +433,7 @@ defn fresh(x) -> {
     def base = [0]
     base + [x]
 }
+
 [fresh(1), fresh(2), fresh(1)]
 #= {result: [[0, 1], [0, 2], [0, 1]]}
 ```
@@ -398,6 +447,7 @@ It returns a Map whose `ok` entry is `false` when the function raised an error:
 ```frost
 def xs = [1]
 def r = try_call(fn -> xs + 5)
+
 [r.ok, xs]
 #= {result: [false, [1]]}
 ```
@@ -411,8 +461,10 @@ defn attempt(xs, fail) -> {
     def grown = xs + [2]
     if fail: error('failed') else: grown + ['done']
 }
+
 def base = [1]
 def first = try_call(attempt, [base, true])
+
 [first.ok, base, attempt(base, false)]
 #= {result: [false, [1], [1, 2, 'done']]}
 ```
@@ -426,7 +478,8 @@ Values with equal contents are equal, no matter how each was built:
 ```frost
 def a = [1] + [2] + [3]
 def b = [1, 2] + [3]
-def c = reduce([2, 3], [1], fn acc, x -> acc + [x])
+def c = [2, 3] @ reduce([1], fn (acc, x) -> acc + [x])
+
 [a == b, b == c, a == [1, 2, 3]]
 #= {result: [true, true, true]}
 ```
@@ -445,7 +498,13 @@ To update a structure, build an updated value and bind it to a new name.
 ```frost
 def xs = [1, 2, 3]
 def m = {k: 1, list: [1, 2]}
-[xs + [4], dig_set(xs, 20, 1), m + {k: 2}, dig_set(m, 9, 'list', 0)]
+
+[
+    xs + [4],
+    dig_set(xs, 20, 1),
+    m + {k: 2},
+    dig_set(m, 9, 'list', 0),
+]
 #= {result: [[1, 2, 3, 4], [1, 20, 3], {k: 2, list: [1, 2]}, {k: 1, list: [9, 2]}]}
 ```
 

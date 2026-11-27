@@ -24,6 +24,7 @@ An exported name is an ordinary binding for the rest of the script:
 ```frost
 export def base = 10
 export defn add_base(n) -> n + base
+
 add_base(5)
 #= {result: 15}
 ```
@@ -35,6 +36,7 @@ For example, a name is still bound only once in a scope.
 
 ```frost
 export defn fact(n) -> if n <= 1: 1 else: n * fact(n - 1)
+
 fact(5)
 #= {result: 120}
 ```
@@ -92,17 +94,18 @@ What each part exports:
 | A name, alone or with a type constraint | that name |
 | A shorthand Map entry, `{host}` | the key's name, `host` |
 | An explicit Map entry, `{port: p}` | the name it binds, `p`, not the key |
-| A rest binding, `...rest` | `rest` |
+| A rest binding, such as `...others` | the name after `...`, `others` |
 | `as whole` | `whole` |
 | An optional Map entry, `{k?}` or `{k?: p}` | each name under it, even when the key is absent |
 | Alternatives, `{a} \| [a]` | each name once, bound by whichever alternative matched |
 | A discard `_`, a literal, or a value pattern `(expr)` | nothing, since it binds no name |
 
-This exports `host`, `p`, `first`, and `rest`:
+This exports `host`, `p`, `first`, and `more`:
 
 ```frost
-export def {host, port: p, tags: [first, ...rest]} = {host: 'h', port: 80, tags: ['a']}
-[host, p, first, rest]
+export def {host, port: p, tags: [first, ...more]} = {host: 'h', port: 80, tags: ['a']}
+
+[host, p, first, more]
 #= {result: ['h', 80, 'a', []]}
 ```
 
@@ -281,6 +284,7 @@ For example, here is a module `greet.frst`:
 def punctuation = '!'
 export def greeting = 'hello'
 export defn greet(name) -> $'${greeting}, ${name}${punctuation}'
+
 'the value of greet.frst'
 ```
 
@@ -288,7 +292,8 @@ And a script that imports it:
 
 ```frost illustrative
 def greeter = import('greet')
-keys(greeter)                         # ['greet', 'greeting']
+greeter @ keys()                      # ['greet', 'greeting']
+
 def {greet} = greeter
 greet('world')                        # 'hello, world!'
 ```
@@ -372,6 +377,7 @@ Run directly, this script prints a greeting; imported, it only exports `greet`:
 
 ```frost
 export defn greet(name) -> $'hello, ${name}'
+
 if not imported(): print(greet('world'))
 #= {result: null, printed: ['hello, world']}
 ```

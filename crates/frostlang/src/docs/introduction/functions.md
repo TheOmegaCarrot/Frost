@@ -15,6 +15,7 @@ Call a function by writing its arguments in parentheses after it:
 def add_one = fn x -> x + 1
 def add = fn x, y -> x + y
 def answer = fn -> 42
+
 [add_one(1), add(2, 3), answer()]
 #= {result: [2, 5, 42]}
 ```
@@ -32,6 +33,7 @@ Most named functions are written with `defn`:
 
 ```frost
 defn line_total(order) -> order.qty * order.price
+
 line_total({item: 'apple', qty: 3, price: 2})
 #= {result: 6}
 ```
@@ -64,6 +66,7 @@ defn describe(order) -> {
     def total = order.qty * order.price
     $'${order.qty} x ${order.item}: ${total}'
 }
+
 describe({item: 'apple', qty: 3, price: 2})
 #= {result: '3 x apple: 6'}
 ```
@@ -86,7 +89,8 @@ To give different values in different cases, make the last expression an `if` or
 One catch: braces after `->` can also be a Map literal.
 They are a Map when they are empty, or when they start with a name followed by `:`, `,`, or `}`.
 So `fn x -> { x }` returns the Map `{x: x}`, not the value of `x`.
-To return a single value, leave the braces off:
+To return a single value, leave the braces off.
+Here are the two forms side by side:
 
 ```frost
 [(fn x -> { x })(5), (fn x -> x)(5)]
@@ -102,6 +106,7 @@ Here is the classic example:
 
 ```frost
 defn factorial(n) -> if n <= 1: 1 else: n * factorial(n - 1)
+
 factorial(5)
 #= {result: 120}
 ```
@@ -120,6 +125,7 @@ A lambda with a function name is called a named lambda:
 
 ```frost
 def factorial = fn factorial(n) -> if n <= 1: 1 else: n * factorial(n - 1)
+
 factorial(5)
 #= {result: 120}
 ```
@@ -132,6 +138,7 @@ A lambda whose body is another lambda takes its arguments one call at a time:
 ```frost
 def add = fn x -> fn y -> x + y
 def add_two = add(2)
+
 [add_two(3), add(10)(1)]
 #= {result: [5, 11]}
 ```
@@ -144,8 +151,10 @@ A function together with the bindings it captured is called a closure:
 
 ```frost
 defn with_tax(percent) -> fn price -> price + price * percent / 100
+
 def add_vat = with_tax(20)
 def add_sales_tax = with_tax(5)
+
 [add_vat(50), add_sales_tax(40)]
 #= {result: [60, 42]}
 ```
@@ -161,6 +170,7 @@ More or fewer arguments raise an error:
 
 ```frost
 defn line_total(order) -> order.qty * order.price
+
 line_total({item: 'apple', qty: 3, price: 2}, 'extra')
 #= {raises: 'expects 1 argument'}
 ```
@@ -169,11 +179,14 @@ A rest parameter, in the next section, lets a lambda take extra arguments.
 
 ## Rest parameters
 
-A rest parameter, `...name`, gathers any extra arguments into an Array.
-It must be the last parameter:
+A rest parameter gathers any extra arguments into an Array.
+Write it as `...` followed by a name of your choice.
+It must be the last parameter.
+Here the rest parameter is `...items`:
 
 ```frost
-def tag = fn label, ...items -> map(items, fn item -> $'[${label}] ${item}')
+def tag = fn label, ...items -> items @ map(fn item -> $'[${label}] ${item}')
+
 tag('good', 'cheese', 'cats')
 #= {result: ['[good] cheese', '[good] cats']}
 ```
@@ -189,13 +202,20 @@ The other parameters still need one argument each, so `tag` needs at least one a
 For a short throwaway function, `$(...)` saves some typing.
 Inside it, `$` is the first argument.
 `$1` to `$9` are the arguments by position, so `$1` is the same as `$`.
-`$$` gathers the arguments after the highest-numbered placeholder used into an Array, like a rest parameter:
+`$$` gathers the arguments after the highest-numbered placeholder used into an Array, like a rest parameter.
+Here are all three in use:
 
 ```frost
 def double = $($ * 2)
 def subtract = $($1 - $2)
 def first_and_rest = $([$1, $$])
-[double(21), subtract(10, 3), first_and_rest(1, 2, 3), map([1, 2, 3], $($ * $))]
+
+[
+    double(21),
+    subtract(10, 3),
+    first_and_rest(1, 2, 3),
+    [1, 2, 3] @ map($($ * $)),
+]
 #= {result: [42, 7, [1, [2, 3]], [1, 4, 9]]}
 ```
 
@@ -213,13 +233,13 @@ The globals are functions like the ones you write, so you can pass them around.
 
 ```frost
 def items = ['apple', 'pear']
-[map(items, to_upper), map(items, len)]
+[items @ map(to_upper), items @ map(len)]
 #= {result: [['APPLE', 'PEAR'], [5, 4]]}
 ```
 
 Each binary operator except `and` and `or` has a matching global, which you can pass wherever a function is wanted.
 (Those two short-circuit, which a function cannot do, so they have none.)
-[`global@plus`] is `fn a, b -> a + b`, [`global@times`] multiplies, and so on; [`lang.operators`] lists them:
+[`global@plus`] is `fn (a, b) -> a + b`, [`global@times`] multiplies, and so on; [`lang.operators`] lists them:
 
 ```frost
 [plus(2, 3), times(4, 5)]
@@ -241,7 +261,8 @@ Together with rest parameters, `call` makes it easy to write small higher-order 
 This one fixes a function's first arguments and leaves the rest for later:
 
 ```frost
-def fix_first = fn f, ...outer -> fn ...inner -> call(f, outer + inner)
+defn fix_first(f, ...outer) -> fn (...inner) -> call(f, outer + inner)
+
 def add_ten = fix_first(plus, 10)
 add_ten(5)
 #= {result: 15}

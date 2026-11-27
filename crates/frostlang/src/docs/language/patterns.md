@@ -46,7 +46,7 @@ A lambda's parameters are plain names, not patterns (see [`lang.functions`]).
 | Format String | `$'id-${n}'` | a String equal to the formatted String | nothing |
 | Value pattern | `(limit)`, `(a + 1)` | a value equal to the expression's value | nothing |
 | Array pattern | `[a, b]`, `[]` | an Array of exactly that many elements, each matching | the names its elements bind |
-| Rest binding | `[a, ...rest]` | an Array with at least as many elements as come before the rest binding | the remaining elements, as an Array |
+| Rest binding | `[a, ...others]` | an Array with at least as many elements as come before the rest binding | the remaining elements, as an Array |
 | Map pattern | `{name, age: a}`, `{[k]: v}` | a Map holding every key named, each value matching | the names its entries bind |
 | Optional Map key | `{nick?}`, `{port?: p}` | a Map, with or without that key | the value, or `null` when the key is absent |
 | Whole-value binding | `[a, b] as pair`, `{name} as person` | what the Array or Map pattern matches | the whole value too |
@@ -98,10 +98,12 @@ second
 
 A bare name in a pattern always binds a new name.
 It never compares the value with an existing binding of the same name.
-To compare with an existing binding, write a value pattern, `(name)`:
+To compare with an existing binding, write a value pattern, `(name)`.
+Below, the bare name `expected` binds `'guest'`, while the value pattern `(expected)` compares `'guest'` with `'admin'`:
 
 ```frost
 def expected = 'admin'
+
 [
     match 'guest' { expected => ['bound', expected] },
     match 'guest' { (expected) => 'equal', _ => 'not equal' },
@@ -117,7 +119,8 @@ To test the type, write a type constraint, such as `v is String`.
 
 A pattern binds each name at most once, counting nested parts, the rest binding, and the `as` name.
 Repeating a name is rejected.
-It does not test that the two parts are equal:
+It does not test that the two parts are equal.
+For example, this is rejected:
 
 ```rejected-frost
 match [1, [2]] {
@@ -128,7 +131,7 @@ match [1, [2]] {
 To require two parts to be equal, write the second one as a value pattern, `(a)`:
 
 ```frost
-map([[1, [1]], [1, [2]]], fn v -> match v {
+[[1, [1]], [1, [2]]] @ map(fn v -> match v {
     [a, [(a)]] => 'same',
     _ => 'different',
 })
@@ -150,6 +153,7 @@ defn describe(v) -> match v {
     _ is Nonnull => 'something else',
     null => 'nothing',
 }
+
 [describe(7), describe('hi'), describe([1]), describe(null)]
 #= {result: ['Int 7', 'some String', 'something else', 'nothing']}
 ```
@@ -172,7 +176,7 @@ A type constraint tests the type, not [truthiness](frost:lang.expressions).
 So `Nonnull` matches `false`, even though `false` is falsy:
 
 ```frost
-map([null, false, 0, 1.5, 'a'], fn v -> match v {
+[null, false, 0, 1.5, 'a'] @ map(fn v -> match v {
     _ is Nonnull => 'nonnull',
     _ => 'null',
 })
@@ -238,8 +242,10 @@ Every kind of literal can be a pattern:
 - Bytes literals: `x'00ff'`
 - `null`, `true`, and `false`
 
+This example matches Int literals written in several forms:
+
 ```frost
-map([0, -1, 255, 1000000], fn n -> match n {
+[0, -1, 255, 1000000] @ map(fn n -> match n {
     0 => 'zero',
     -1 => 'minus one',
     0xff => 'hex',
@@ -252,7 +258,8 @@ Because the comparison is `==`, a literal matches only a value of its own type.
 `1` does not match `1.0`.
 `'hi'` does not match Bytes with the same text.
 `-0.0` does not match `0.0`.
-`false` does not match `null`:
+`false` does not match `null`.
+Each line below shows one of these cases:
 
 ```frost
 [
@@ -319,11 +326,13 @@ Its most common use is to compare the value with an existing binding, where a ba
 
 The expression can be anything: a call, arithmetic, an Array or Map, or a function.
 Arrays and Maps compare deeply, so a Map value pattern matches only a Map with exactly the same entries.
-Functions compare by identity, so a value pattern holding a function matches only that same function:
+Functions compare by identity, so a value pattern holding a function matches only that same function.
+Below, the first match uses arithmetic, the second a Map, and the third functions:
 
 ```frost
 def f = fn x -> x
 def g = fn x -> x
+
 [
     match 6 { (2 * 3) => 'six', _ => 'other' },
     match {a: 1, b: 2} { ({a: 1}) => 'exact', _ => 'other' },
@@ -340,6 +349,7 @@ defn note(n) -> {
     print(to_string(n))
     n
 }
+
 match [1, 2] {
     [(note(9)), (note(2))] => 'first',
     [(note(1)), (note(2))] => 'second',
@@ -368,7 +378,7 @@ Each element must match the pattern in the same position.
 A value that is not an Array does not match, even a String or Bytes.
 
 ```frost
-map([[], [1], [1, 2], [1, 2, 3]], fn xs -> match xs {
+[[], [1], [1, 2], [1, 2, 3]] @ map(fn xs -> match xs {
     [] => 'empty',
     [a] => a,
     [a, b] => a + b,
@@ -387,6 +397,7 @@ defn classify(a, b) -> match [a, b] {
     [0, _] | [_, 0] => 'on an axis',
     _ => 'elsewhere',
 }
+
 [classify(0, 0), classify(0, 3), classify(2, 5)]
 #= {result: ['origin', 'on an axis', 'elsewhere']}
 ```
@@ -394,14 +405,15 @@ defn classify(a, b) -> match [a, b] {
 ### Rest bindings
 
 A rest binding, `...name`, at the end of an Array pattern matches all the remaining elements.
+Any name works, such as `...rest`, `...others`, or `...more`.
 The pattern then matches an Array with at least as many elements as come before the rest binding.
 The rest binding binds the remaining elements, in order, as a new Array.
-That Array may be empty:
+That Array may be empty, as in the second match below:
 
 ```frost
 [
-    match [1, 2, 3, 4] { [a, b, ...rest] => [a, b, rest] },
-    match [1] { [a, ...rest] => [a, rest] },
+    match [1, 2, 3, 4] { [a, b, ...others] => [a, b, others] },
+    match [1] { [a, ...more] => [a, more] },
     match [] { [_, ..._] => 'nonempty', _ => 'empty' },
 ]
 #= {result: [[1, 2, [3, 4]], [1, []], 'empty']}
@@ -446,10 +458,12 @@ def {name, age is Int} = {name: 'Ada', age: 36}
 
 In a computed key, `[expr]`, the expression can be anything.
 Its value is the key to look up.
-It is evaluated when matching reaches it:
+It is evaluated when matching reaches it.
+Here, one computed key reads a binding, and the other is an Int:
 
 ```frost
 def field = 'id'
+
 def {[field]: value, [1]: one} = {id: 7, [1]: 'first'}
 [value, one]
 #= {result: [7, 'first']}
@@ -468,6 +482,7 @@ So `[1.0]`, `[true]`, and `['1']` do not find the key `1`:
 
 ```frost
 def m = {[1]: 'Int key'}
+
 [
     match m { {[1.0]: v} => v, _ => 'no Float key' },
     match m { {[true]: v} => v, _ => 'no Bool key' },
@@ -484,7 +499,7 @@ A missing key does not match.
 Keys the pattern does not name are ignored, so `{}` matches any Map.
 
 ```frost
-map([{name: 'Ada', role: 'admin'}, {role: 'guest'}], fn m -> match m {
+[{name: 'Ada', role: 'admin'}, {role: 'guest'}] @ map(fn m -> match m {
     {name} => name,
     _ => 'anonymous',
 })
@@ -529,6 +544,7 @@ When the key is absent, the entry still matches, and every name its pattern woul
 defn greet(user) -> match user {
     {name, nick?} => [name, nick],
 }
+
 [greet({name: 'Ada'}), greet({name: 'Ada', nick: 'A'})]
 #= {result: [['Ada', null], ['Ada', 'A']]}
 ```
@@ -545,7 +561,7 @@ When the key is present, its value must match the entry's pattern, as for any en
 This is true even when the value is `null`:
 
 ```frost
-map([{}, {n: 1}, {n: 'one'}, {n: null}], fn m -> match m {
+[{}, {n: 1}, {n: 'one'}, {n: null}] @ map(fn m -> match m {
     {n? is Int} => n,
     _ => 'not an Int',
 })
@@ -558,6 +574,7 @@ Together with `or`, an optional key gives a default value (see [`lang.operators`
 defn port(config) -> match config {
     {port?} => port or 8080,
 }
+
 [port({}), port({port: 9000})]
 #= {result: [8080, 9000]}
 ```
@@ -628,7 +645,7 @@ The branches are tried from left to right.
 The first branch that matches is the one that binds:
 
 ```frost
-map([200, 204, 302, 404], fn code -> match code {
+[200, 204, 302, 404] @ map(fn code -> match code {
     200 | 201 | 204 => 'success',
     301 | 302 => 'redirect',
     _ => 'other',
@@ -651,7 +668,7 @@ That way, the arm can use them whichever branch matched.
 The branches may bind the names in different positions:
 
 ```frost
-map([[1, 2], {first: 3}, 'neither'], fn v -> match v {
+[[1, 2], {first: 3}, 'neither'] @ map(fn v -> match v {
     [first, ..._] | {first} => first,
     _ => null,
 })
@@ -668,7 +685,7 @@ The later branches are never tried, even if a later part of the pattern then doe
 That mismatch passes outward: to the next branch of an enclosing alternative, if there is one, or else to the next arm.
 
 ```frost
-map([[[1, 2], 2], [[1, 2], 1]], fn v -> match v {
+[[[1, 2], 2], [[1, 2], 1]] @ map(fn v -> match v {
     [[x, _] | [_, x], (x)] => x,
     _ => 'none',
 })
@@ -717,7 +734,7 @@ The arm is taken only if the guard is truthy (see [`lang.expressions`] for truth
 If the guard is falsy, the next arm is tried.
 
 ```frost
-map([5, 500, -5], fn n -> match n {
+[5, 500, -5] @ map(fn n -> match n {
     x if: x > 0 and x < 100 => 'small positive',
     x if: x >= 100 => 'large',
     _ => 'non-positive',
@@ -764,6 +781,7 @@ defn note(n) -> {
     print(to_string(n))
     n
 }
+
 match [1, [2, 3], 4] {
     [(note(1)), [(note(2)), (note(3))], (note(4))] => 'matched',
 }
@@ -778,6 +796,7 @@ defn key(k) -> {
     print(k)
     k
 }
+
 match [1] {
     {[key('a')]: x} => x,
     _ => 'not a Map',
@@ -800,10 +819,12 @@ In this example, a [`do` block](frost:lang.expressions) gives the inner `def` it
 
 ```frost
 def label = 'k'
+
 def result = do {
     def {[label]: label} = {k: 1}
     label
 }
+
 [result, label]
 #= {result: [1, 'k']}
 ```

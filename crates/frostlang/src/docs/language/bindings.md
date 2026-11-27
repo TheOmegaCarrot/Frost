@@ -85,11 +85,14 @@ def a = do {
     print('one')
     1
 }
+
 print('two')
+
 def b = do {
     print('three')
     2
 }
+
 a + b
 #= {result: 3, printed: ['one', 'two', 'three']}
 ```
@@ -148,7 +151,9 @@ A named function is defined with `defn`, or with `def` and a lambda:
 
 ```frost
 defn add(x, y) -> x + y
+
 def mul = fn x, y -> x * y
+
 [add(1, 2), mul(2, 3)]
 #= {result: [3, 6]}
 ```
@@ -246,6 +251,7 @@ def get = do {
     def secret = 'inner'
     fn -> secret
 }
+
 get()
 #= {result: 'inner'}
 ```
@@ -293,6 +299,7 @@ def x = do {
     def x = 5
     x + 1
 }
+
 x
 #= {result: 6}
 ```
@@ -331,6 +338,7 @@ def f = fn x -> do {
     def x = x + 1
     x
 }
+
 f(1)
 #= {result: 2}
 ```
@@ -344,6 +352,7 @@ defn bump(v) -> match v {
         x
     },
 }
+
 bump(3)
 #= {result: 4}
 ```
@@ -356,10 +365,12 @@ def a = do {
     def y = 1
     y
 }
+
 def b = do {
     def y = 2
     y
 }
+
 a + b
 #= {result: 3}
 ```
@@ -381,6 +392,7 @@ def inner = do {
     }
     [x, deeper]
 }
+
 [inner, x]
 #= {result: [['one', null], 1]}
 ```
@@ -409,6 +421,7 @@ def outer = fn -> {
     def x = 2
     [inner(), x]
 }
+
 outer()
 #= {result: [1, 2]}
 ```
@@ -423,6 +436,7 @@ def h = fn x() -> type(x)
 def r = match 'arm' {
     x => x,
 }
+
 [f('param'), g(1, 2), h(), r, x]
 #= {result: ['param', [1, 2], 'Function', 'arm', 'outer']}
 ```
@@ -438,6 +452,7 @@ def inner = do {
     def type = 5
     type + 1
 }
+
 [inner, type(1)]
 #= {result: [6, 'Int']}
 ```
@@ -446,6 +461,7 @@ A shadow's value may read the global it shadows:
 
 ```frost
 def len = fn xs -> len(xs) * 2
+
 len([1, 2, 3])
 #= {result: 6}
 ```
@@ -457,6 +473,7 @@ So a shadowed [`global@print`] does not print:
 
 ```frost
 def print = $('kept: ' + $)
+
 print('hello')
 #= {result: 'kept: hello', printed: []}
 ```
@@ -467,8 +484,9 @@ The globals keep their behavior too, even one that calls another global.
 For example, [`global@curry`] calls [`global@call`], and it works the same when a script shadows `call`:
 
 ```frost
-def call = fn ...rest -> 'mine'
+def call = fn ...ignored -> 'mine'
 def add1 = curry($($1 + $2), 1)
+
 [add1(2), call(1)]
 #= {result: [3, 'mine']}
 ```

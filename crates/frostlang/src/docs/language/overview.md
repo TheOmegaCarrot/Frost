@@ -67,13 +67,14 @@ If such a statement raises an error, the error still ends the script (see [`lang
 
 The script's value may be any value, including a Function, which the host can then call (see the last section of this page).
 
-If the last statement is a definition, the script's value is `null`.
-This holds for every kind of definition, including a `def` that takes a value apart with a pattern ([`lang.patterns`]):
+If the last statement is a definition, the script's value is `null`:
 
 ```frost
 def answer = 42
 #= {result: null}
 ```
+
+This holds for every kind of definition, including a `def` that takes a value apart with a pattern ([`lang.patterns`]).
 
 Only the last statement counts.
 An earlier expression does not become the script's value, even when only a definition follows it:
@@ -159,6 +160,7 @@ Any other repetition uses recursion (see [`lang.functions`]):
 
 ```frost
 defn countdown(n) -> if n == 0: [] else: [n] + countdown(n - 1)
+
 countdown(3)
 #= {result: [3, 2, 1]}
 ```
@@ -177,8 +179,9 @@ Write `[1, 2, 3] @ each(print)` instead, or use another of the functions above.
 The globals are functions that every script can use without importing them, such as [`global@len`], [`global@type`], and [`global@print`]:
 
 ```frost
-[len('frost'), type(1.5)]
-#= {result: [5, 'Float']}
+print(type(1.5))
+len('frost')
+#= {result: 5, printed: ['Float']}
 ```
 
 The set of globals is the same in every script; a host cannot add to it.
@@ -189,12 +192,14 @@ A global's name is an ordinary name, not a keyword.
 A script may bind the same name, which shadows the global (see [`lang.bindings`]).
 
 Frost values have no methods.
-To apply a global to a value, pass the value as an argument: write `map(xs, f)`, or `xs @ map(f)` with the threading operator.
+To apply a global to a value, pass the value as an argument: write `map(xs, f)`.
+The threading operator `@` does the same and reads like a method call: `xs @ map(f)` is `map(xs, f)`.
 A global usually takes the value it works on as its first argument, which is where `@` puts it.
 
 `xs.map(f)` is [field access](frost:lang.expressions) followed by a call: it reads the entry named `map` from `xs`, and calls that entry with `f`.
 It does not call the global [`global@map`].
-Field access on an Array raises an error, and so does field access on a Map with no `map` entry:
+Field access on a Map with no `map` entry raises an error.
+So does field access on an Array:
 
 ```frost
 def xs = [1, 2]
@@ -220,7 +225,7 @@ The `frost` command is one host.
 It does not show the script's value, so a script run with it prints what it needs to show.
 It pre-binds one name, `args`, unless it is run with `--no-args`.
 `args` is an Array of Strings: first the script's name exactly as written on the command line, then the arguments after it.
-For `frost greet.frst Ada`, `args` is `['greet.frst', 'Ada']`:
+For `frost greet.frst Ada`, `args` is `['greet.frst', 'Ada']`, so this script prints `hello, Ada`:
 
 ```frost illustrative
 # greet.frst

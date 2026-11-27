@@ -38,7 +38,7 @@ def n = 4
 Inside the brackets, a line break may come before or after any element or comma.
 A trailing comma after the last element is allowed.
 [`lang.lexical`] has the full rules for line breaks and commas.
-For example, a long Array is often written with one element per line:
+For example, an Array is often written with each element on its own line and a trailing comma after the last:
 
 ```frost
 [
@@ -75,7 +75,8 @@ If one raises an error, the elements after it are not evaluated:
 
 A Map literal is a list of entries, separated by commas, inside `{}` braces.
 Each entry is a key, a colon, and a value.
-An empty Map is written `{}`:
+An empty Map is written `{}`.
+Here is a Map with two entries, and an empty Map:
 
 ```frost
 def point = {x: 1, y: 2}
@@ -127,6 +128,7 @@ def m = {
     ['my-key']: 'dashed',
     ['if']: 'keyword',
 }
+
 [m[2], m[true], m['my-key'], m['if']]
 #= {result: ['two', 'yes', 'dashed', 'keyword']}
 ```
@@ -185,11 +187,12 @@ def a = 'shorthand'
 
 An entry whose value is `null` is still in the Map.
 It is not the same as a missing key, although indexing gives `null` for both.
-[`global@has`] tells them apart:
+[`global@has`], called here with `@` threading ([`lang.expressions`]), tells them apart:
 
 ```frost
 def m = {a: null}
-[len(m), m['a'], m['b'], has(m, 'a'), has(m, 'b')]
+
+[len(m), m['a'], m['b'], m @ has('a'), m @ has('b')]
 #= {result: [1, null, null, true, false]}
 ```
 
@@ -203,6 +206,7 @@ defn note(label, v) -> {
     print(label)
     v
 }
+
 {
     [note('key 1', 1)]: [note('x', 'x'), note('y', 'y')],
     [note('key 2', 2)]: note('z', 'z'),
@@ -269,6 +273,7 @@ def m = {
     ['s']: 'String',
     [x'00']: 'Bytes',
 }
+
 [m[true], m[1], m[1.5], m['s'], m[x'00']]
 #= {result: ['Bool', 'Int', 'Float', 'String', 'Bytes']}
 ```
@@ -331,6 +336,7 @@ def m = {
     ['1']: 'String',
     [x'31']: 'Bytes',
 }
+
 [len(m), m[1], m[1.0], m['1']]
 #= {result: [5, 'Int', 'Float', 'String']}
 ```
@@ -349,7 +355,7 @@ The order in which entries were written or added does not matter.
 Two Maps with the same entries are equal, and they display and iterate in the same order:
 
 ```frost
-[keys({c: 3, a: 1, b: 2}), {b: 1, a: 2} == {a: 2, b: 1}]
+[{c: 3, a: 1, b: 2} @ keys(), {b: 1, a: 2} == {a: 2, b: 1}]
 #= {result: [['a', 'b', 'c'], true]}
 ```
 
@@ -364,7 +370,7 @@ Keys sort first by type, then by value within each type:
 | 5 | Bytes | octet by octet, unsigned: the empty Bytes first, a Bytes before longer ones that start with it, `x'ff'` last |
 
 ```frost
-keys({
+def m = {
     ['b']: 1,
     [x'00']: 2,
     [2]: 3,
@@ -373,7 +379,9 @@ keys({
     [false]: 6,
     ['a']: 7,
     [-3]: 8,
-})
+}
+
+m @ keys()
 #= {result: [false, true, -3, 2, 1.5, 'a', 'b', x'00']}
 ```
 
@@ -381,7 +389,8 @@ Every Int key comes before every Float key, whatever their values.
 This holds even though `<` compares an Int with a Float by value ([`lang.operators`]):
 
 ```frost
-[keys({[0.5]: 'a', [100]: 'b', [-7.5]: 'c', [-5]: 'd'}), 100 < 0.5]
+def m = {[0.5]: 'a', [100]: 'b', [-7.5]: 'c', [-5]: 'd'}
+[m @ keys(), 100 < 0.5]
 #= {result: [[-5, 100, -7.5, 0.5], false]}
 ```
 
@@ -389,14 +398,14 @@ The two zeros are different keys, and `-0.0` comes first:
 
 ```frost
 def m = {[0.0]: 'positive', [-0.0]: 'negative'}
-[len(m), keys(m), m[-0.0]]
+[len(m), m @ keys(), m[-0.0]]
 #= {result: [2, [-0.0, 0.0], 'negative']}
 ```
 
 String keys sort by code point, not alphabetically:
 
 ```frost
-keys({['b']: 1, ['B']: 2, ['ab']: 3, ['a']: 4, ['']: 5, ['\u{e9}']: 6})
+{['b']: 1, ['B']: 2, ['ab']: 3, ['a']: 4, ['']: 5, ['\u{e9}']: 6} @ keys()
 #= {result: ['', 'B', 'a', 'ab', 'b', '\u{e9}']}
 ```
 
@@ -407,7 +416,7 @@ and the display by [`global@to_string`], which interpolation and [`global@print`
 
 ```frost
 def merged = {[3]: 'c', [1]: 'a'} + {[4]: 'd', [2]: 'b'}
-[values(merged), to_string({b: 1, a: 2})]
+[merged @ values(), to_string({b: 1, a: 2})]
 #= {result: [['a', 'b', 'c', 'd'], '{ ["a"]: 2, ["b"]: 1 }']}
 ```
 
@@ -527,7 +536,7 @@ To take part of an Array, use the globals [`global@slice`], [`global@take`], and
 
 ```frost
 def xs = [1, 2, 3, 4]
-[slice(xs, 1, 3), take(xs, 2), drop(xs, 2)]
+[xs @ slice(1, 3), xs @ take(2), xs @ drop(2)]
 #= {result: [[2, 3], [1, 2], [3, 4]]}
 ```
 
@@ -570,6 +579,7 @@ For example, using `@` threading ([`lang.expressions`]) and abbreviated lambdas 
 ```frost
 def xs = [1, 2, 3]
 def m = {a: 1}
+
 [[0] + xs, m + {b: 2}, xs @ filter($($ > 1)) @ map($($ * 2))]
 #= {result: [[0, 1, 2, 3], {a: 1, b: 2}, [4, 6]]}
 ```

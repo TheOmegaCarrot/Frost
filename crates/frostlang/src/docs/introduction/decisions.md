@@ -29,6 +29,7 @@ def subtotal = 12
 def shipping = if subtotal >= 25: 0
     elif subtotal >= 10: 3
     else: 5
+
 shipping
 #= {result: 3}
 ```
@@ -70,7 +71,8 @@ def subtotal = 30
 
 `if` switches on truthiness, not only on Bools.
 Every value is truthy, except for `false` and `null`.
-Even `0`, `''`, `[]`, and `{}` are truthy:
+Even `0`, `''`, `[]`, and `{}` are truthy.
+Below, only the last two tests take their `else`:
 
 ```frost
 [
@@ -99,15 +101,17 @@ The comparison operators are `==`, `!=`, `<`, `<=`, `>`, and `>=`, and each give
 `<`, `<=`, `>`, and `>=` put values in order.
 They work on numbers, Strings, Bytes, and Arrays.
 Other types have no order.
-Strings compare character by character:
+Strings compare character by character.
+Each of these comparisons is true:
 
 ```frost
 [12 >= 10, 3 != 4, 'apple' < 'pear']
 #= {result: [true, true, true]}
 ```
 
-Values of different types are never equal by `==`, not even an Int and a Float: `3 == 3.0` is `false`.
-But `<`, `<=`, `>`, and `>=` do compare an Int with a Float:
+Values of different types are never equal by `==`, not even an Int and a Float.
+But `<`, `<=`, `>`, and `>=` do compare an Int with a Float.
+Here `3 == 3.0` is `false`, while `3 == 3` and `3 < 3.5` are both `true`:
 
 ```frost
 [3 == 3.0, 3 == 3, 3 < 3.5]
@@ -194,6 +198,7 @@ def shipping = if subtotal >= 25: 0
         def rush = if express: 4 else: 0
         base + rush
     }
+
 shipping
 #= {result: 9}
 ```
@@ -210,6 +215,7 @@ Here `express` is `false`, so `rush` is `null`, but the `print` still runs:
 def express = false
 def rush = if express: 4
     print('adding a rush fee')
+
 rush
 #= {result: null, printed: ['adding a rush fee']}
 ```

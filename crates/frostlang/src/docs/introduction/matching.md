@@ -18,6 +18,7 @@ defn shelf(item) -> match item {
     'pear' => 'back',
     _ => 'ask at the counter',
 }
+
 [shelf('apple'), shelf('pear'), shelf('kiwi')]
 #= {result: ['front', 'back', 'ask at the counter']}
 ```
@@ -53,6 +54,7 @@ defn aisle(item) -> match item {
     null => 'nothing to find',
     _ => 'ask at the counter',
 }
+
 [aisle('pear'), aisle('leek'), aisle(null)]
 #= {result: ['fruit', 'vegetables', 'nothing to find']}
 ```
@@ -69,6 +71,7 @@ Here is the difference:
 
 ```frost
 def wanted = 'pear'
+
 [
     match 'apple' {
         wanted => $'bound ${wanted}',
@@ -102,6 +105,7 @@ defn kind(v) -> match v {
     _ is Numeric => 'some other number',
     _ => 'something else',
 }
+
 [kind(3), kind('three'), kind(3.0), kind(null)]
 #= {result: ['the Int 3', 'the String three', 'some other number', 'something else']}
 ```
@@ -113,8 +117,8 @@ defn kind(v) -> match v {
 An Array pattern lists a pattern for each element.
 It matches an Array with exactly that many elements, where each element matches the pattern in its place.
 `[]` matches the empty Array.
-To allow more elements, end the pattern with a rest binding, `...rest`.
-It gathers the remaining elements into an Array, so `[first, ...rest]` matches any Array with at least one element.
+To allow more elements, end the pattern with a rest binding: `...` followed by a name, such as `...rest` or `...others`.
+It gathers the remaining elements into an Array, so `[first, ...others]` matches any Array with at least one element.
 To allow more elements without naming them, write `..._`:
 
 ```frost
@@ -123,7 +127,12 @@ defn first_two(xs) -> match xs {
     [only] => $'just ${only}',
     [a, b, ..._] => $'${a}, then ${b}',
 }
-[first_two([]), first_two(['apple']), first_two(['apple', 'pear', 'kale'])]
+
+[
+    first_two([]),
+    first_two(['apple']),
+    first_two(['apple', 'pear', 'kale']),
+]
 #= {result: ['empty', 'just apple', 'apple, then pear']}
 ```
 
@@ -139,7 +148,12 @@ defn label(order) -> match order {
     {item} => item,
     _ => 'not an order',
 }
-[label({item: 'apple', qty: 3, price: 2}), label({item: 'pear'}), label('apple')]
+
+[
+    label({item: 'apple', qty: 3, price: 2}),
+    label({item: 'pear'}),
+    label('apple'),
+]
 #= {result: ['3 x apple', 'pear', 'not an order']}
 ```
 
@@ -152,6 +166,7 @@ defn coupon_of(order) -> match order {
     {item, coupon?} => $'${item}, coupon: ${coupon or 'none'}',
     _ => 'not an order',
 }
+
 [
     coupon_of({item: 'apple', qty: 3}),
     coupon_of({item: 'pear', qty: 1, coupon: 'HALF'}),
@@ -175,6 +190,7 @@ defn sign(n) -> match n {
     x if: x < 0 => 'negative',
     _ => 'zero',
 }
+
 [sign(5), sign(-2), sign(0)]
 #= {result: ['positive', 'negative', 'zero']}
 ```
@@ -207,6 +223,7 @@ defn describe(order) -> match order {
     {refund: amount} => $'refund of ${amount}',
     _ => 'not an order',
 }
+
 [
     describe({item: 'apple', qty: 3, price: 2}),
     describe({item: 'pear', qty: 1, price: 3, coupon: 'HALF'}),
@@ -227,10 +244,12 @@ This one adds up each order's line total, one element at a time:
 
 ```frost
 defn line_total(order) -> order.qty * order.price
+
 defn total(orders) -> match orders {
     [] => 0,
-    [first, ...rest] => line_total(first) + total(rest),
+    [order, ...remaining] => line_total(order) + total(remaining),
 }
+
 total([
     {item: 'apple', qty: 3, price: 2},
     {item: 'pear', qty: 1, price: 3},
@@ -240,7 +259,7 @@ total([
 ```
 
 In everyday code, [`global@reduce`] does this job (see [Working through collections](frost:intro.iteration)).
-But the shape `[]` then `[first, ...rest]` is worth knowing.
+But this pair of arms, `[]` and then `[order, ...remaining]`, is worth knowing.
 
 ## Several statements in an arm
 
@@ -255,6 +274,7 @@ defn check(order) -> match order {
     },
     {qty} => $'${qty} ordered',
 }
+
 [check({qty: 12}), check({qty: 2})]
 #= {result: ['bulk order, 2 over the limit', '2 ordered']}
 ```
@@ -265,6 +285,7 @@ defn check(order) -> match order {
 
 ```frost
 def order = {item: 'pear', qty: 1, price: 3, coupon: 'HALF'}
+
 match order {
     {coupon: 'HALF'} as half_off => half_off + {price: half_off.price * 0.5},
     _ => order,
@@ -280,13 +301,14 @@ Other patterns do not need it, because a name already binds the whole value.
 ## Patterns in `def`
 
 The same patterns work in `def`.
-You saw this in [Arrays and Maps](frost:intro.collections), where `def` took orders apart:
+You saw this in [Arrays and Maps](frost:intro.collections), where `def` took Maps and Arrays apart:
 
 ```frost
 def order = {item: 'apple', qty: 3, price: 2}
 def {item, qty: n} = order
-def [first, ...rest] = ['apple', 'pear', 'kale']
-[item, n, first, rest]
+def [first, ...others] = ['apple', 'pear', 'kale']
+
+[item, n, first, others]
 #= {result: ['apple', 3, 'apple', ['pear', 'kale']]}
 ```
 

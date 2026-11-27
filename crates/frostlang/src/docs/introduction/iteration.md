@@ -35,7 +35,9 @@ def orders = [
     {item: 'pear', qty: 1, price: 3},
     {item: 'apple', qty: 5, price: 2},
 ]
+
 defn line_total(order) -> order.qty * order.price
+
 def totals = map(orders, line_total)
 [totals, filter(totals, $($ > 5))]
 #= {result: [[6, 3, 10], [6, 10]]}
@@ -52,13 +54,14 @@ Given an initial value as the middle argument, between the collection and the fu
 
 ```frost
 [
-    reduce([6, 3, 10], fn total, x -> total + x),
-    reduce([6, 3, 10], 100, fn total, x -> total + x),
-    reduce([6, 3, 10], fn so_far, x -> $'(${so_far} + ${x})'),
+    reduce([6, 3, 10], fn (total, x) -> total + x),
+    reduce([6, 3, 10], 100, fn (total, x) -> total + x),
+    reduce([6, 3, 10], fn (so_far, x) -> $'(${so_far} + ${x})'),
 ]
 #= {result: [19, 119, '((6 + 3) + 10)']}
 ```
 
+(The parentheses around each lambda's parameters are optional, but among all those commas they make it easier to read.)
 The third `reduce` builds a String that shows the steps.
 It starts from `6`, combines it with `3`, and then combines that with `10`.
 
@@ -83,7 +86,9 @@ def orders = [
     {item: 'apple', qty: 3, price: 2},
     {item: 'pear', qty: 1, price: 3},
 ]
+
 defn line_total(order) -> order.qty * order.price
+
 each(orders, fn order -> print($'${order.qty} x ${order.item}: ${line_total(order)}'))
 reduce(map(orders, line_total), 0, plus)
 #= {result: 9, printed: ['3 x apple: 6', '1 x pear: 3']}
@@ -115,7 +120,9 @@ def orders = [
     {item: 'pear', qty: 1, price: 3},
     {item: 'apple', qty: 5, price: 2},
 ]
+
 defn line_total(order) -> order.qty * order.price
+
 orders @ map(line_total) @ reduce(0, plus)
 #= {result: 19}
 ```
@@ -137,9 +144,7 @@ Without them, it is rejected:
 
 A long chain can span several lines.
 A line that starts with `@` continues the line before it, so each step can go on its own line (see [`lang.lexical`]).
-Inside parentheses, line breaks are ignored, so a line may also end with `@`.
-The parentheses also show clearly where the chain begins and ends.
-A tidy layout wraps the chain in parentheses and puts each step on its own line, starting with `@`:
+Here each step is on its own line, starting with `@`:
 
 ```frost
 def orders = [
@@ -147,14 +152,15 @@ def orders = [
     {item: 'pear', qty: 1, price: 3},
     {item: 'apple', qty: 5, price: 2},
 ]
-(
-    orders
+
+orders
     @ filter($($.item == 'apple'))
     @ map($($.qty))
     @ reduce(0, plus)
-)
 #= {result: 8}
 ```
+
+Inside parentheses, line breaks are ignored, so a line inside them may also end with `@`.
 
 `@` binds more tightly than operators such as `+`, even across a line break.
 So it threads only the operand just before it: in `xs + ys @ sorted()`, only `ys` is sorted.
@@ -181,7 +187,9 @@ Field access reads a Map's entry, so on an Array it raises an error:
 
 ```frost
 def orders = [{item: 'apple', qty: 3, price: 2}]
+
 defn line_total(order) -> order.qty * order.price
+
 orders.map(line_total)
 #= {raises: 'cannot index'}
 ```
@@ -205,7 +213,7 @@ Reducing a Map needs an initial value:
 
 ```frost
 def prices = {apple: 2, pear: 3, plum: 4}
-prices @ reduce(0, fn total, item, price -> total + price)
+prices @ reduce(0, fn (total, item, price) -> total + price)
 #= {result: 9}
 ```
 
@@ -234,7 +242,9 @@ def orders = [
     {item: 'pear', qty: 1, price: 3},
     {item: 'apple', qty: 5, price: 2},
 ]
+
 defn line_total(order) -> order.qty * order.price
+
 [
     sorted(['pear', 'apple', 'plum']),
     orders @ sort_by(line_total) @ map(line_total),
@@ -251,6 +261,7 @@ def orders = [
     {item: 'apple', qty: 3, price: 2},
     {item: 'pear', qty: 1, price: 3, coupon: 'HALF'},
 ]
+
 [
     orders @ find(fn order -> order['coupon']),
     orders @ find($($.qty > 10)),
@@ -312,7 +323,10 @@ A String is not an Array, but a few globals turn text into Arrays and back.
 [`global@join`] puts an Array of Strings back together, with a separator between them:
 
 ```frost
-[split('apple,3,2', ','), join(['apple', 'pear'], ' and ')]
+def line = 'apple,3,2'
+def items = ['apple', 'pear']
+
+[line @ split(','), items @ join(' and ')]
 #= {result: [['apple', '3', '2'], 'apple and pear']}
 ```
 
@@ -320,12 +334,12 @@ Now you know every piece of the sentence pipeline from the [welcome page](frost:
 
 ```frost
 def sentence = 'the quick brown fox jumps over the lazy dog'
-(
-    split(sentence, ' ')
+
+sentence
+    @ split(' ')
     @ filter(fn w -> len(w) > 3)
     @ map(to_upper)
     @ join(', ')
-)
 #= {result: 'QUICK, BROWN, JUMPS, OVER, LAZY'}
 ```
 
@@ -336,12 +350,12 @@ In this example, each `\n` in the String is a line break:
 
 ```frost
 def text = '  apple,3,2\npear,1,3\nplum,2,4  '
-(
-    trim(text)
+
+text
+    @ trim()
     @ lines()
-    @ filter($(not contains($, 'pear')))
-    @ map($(split($, ',')))
-)
+    @ filter($(not $ @ contains('pear')))
+    @ map($($ @ split(',')))
 #= {result: [['apple', '3', '2'], ['plum', '2', '4']]}
 ```
 

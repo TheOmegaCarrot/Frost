@@ -69,10 +69,14 @@ not 1 + 1
 To negate a comparison, put it in parentheses, as in `not (a == b)`, or write `a != b`.
 
 A lambda's body (see [`lang.functions`]) and the last branch of an `if` expression (see [`lang.expressions`]) reach as far right as they can.
-Every operator after them belongs to that body or branch:
+Every operator after them belongs to that body or branch.
+Here, `+ 10` belongs to the `else` branch, unless the `if` expression is in parentheses:
 
 ```frost
-[if true: 1 else: 2 + 10, (if true: 1 else: 2) + 10]
+[
+    if true: 1 else: 2 + 10,
+    (if true: 1 else: 2) + 10,
+]
 #= {result: [1, 11]}
 ```
 
@@ -98,12 +102,13 @@ The arithmetic operators take Int and Float operands:
 
 Two Int operands give an Int.
 If either operand of `+`, `-`, `*`, or `/` is a Float, the result is a Float: the Int operand is converted to a Float first.
-[`lang.types.numbers`] says how that conversion rounds and what a Float can hold.
 
 ```frost
 [1 + 2, 2 * 1.5, 3 - 1.0, 7.0 / 2, 6 / 3.0]
 #= {result: [3, 3.0, 2.0, 3.5, 2.0]}
 ```
+
+[`lang.types.numbers`] says how that conversion rounds and what a Float can hold.
 
 Int arithmetic never wraps around: a result outside the Int range raises an error.
 A Float is always finite, so a Float result that would be infinite raises an error too.
@@ -132,7 +137,13 @@ Dividing by zero raises an error, whether the zero is `0`, `0.0`, or `-0.0`:
 The remainder has the sign of the left operand, so `(a / b) * b + a % b` always equals `a`:
 
 ```frost
-[7 % 3, -7 % 3, 7 % -3, 2 % 5, (-7 / 2) * 2 + -7 % 2]
+[
+    7 % 3,
+    -7 % 3,
+    7 % -3,
+    2 % 5,
+    (-7 / 2) * 2 + -7 % 2,
+]
 #= {result: [1, -1, 1, 2, -7]}
 ```
 
@@ -267,7 +278,7 @@ As with every operator, neither operand changes (see [`lang.types`]).
 [`global@tile`] repeats the contents of a String, Bytes, or Array, and [`global@repeat`] makes an Array of copies of one value:
 
 ```frost
-[tile('ab', 2), tile([1, 2], 2), repeat([1], 2)]
+['ab' @ tile(2), [1, 2] @ tile(2), repeat([1], 2)]
 #= {result: ['abab', [1, 2, 1, 2], [[1], [1]]]}
 ```
 
@@ -295,6 +306,8 @@ Elements and Map values are compared with this same equality, at every depth.
 A Map entry whose value is `null` is still an entry, so `{a: null}` and `{}` are not equal.
 Keys of different types are different keys ([`lang.types.collections`]), so `{[1]: 'a'} != {[1.0]: 'a'}`.
 
+Each comparison below shows one of these rules:
+
 ```frost
 [
     3 == 3.0,
@@ -304,8 +317,9 @@ Keys of different types are different keys ([`lang.types.collections`]), so `{[1
     [] == {},
     {a: 1, b: 2} == {b: 2, a: 1},
     {a: null} == {},
+    {[1]: 'a'} == {[1.0]: 'a'},
 ]
-#= {result: [false, false, true, false, false, true, false]}
+#= {result: [false, false, true, false, false, true, false, false]}
 ```
 
 A single `=` is not a comparison: it appears only in `def`.
@@ -321,23 +335,32 @@ Write `if x == 1: 'one'` instead.
 ### Function equality
 
 A Function equals itself, and no other Function.
-It equals itself however it is reached: through another name, an Array element, a Map entry, or a call that returns it.
+It equals itself however it is reached: through another name, an Array element, a Map entry, or a call that returns it:
+
+```frost
+def f = fn x -> x + 1
+def g = f
+defn pick() -> f
+
+[
+    f == g,
+    [f] == [g],
+    {k: f}.k == f,
+    pick() == f,
+    len == len,
+]
+#= {result: [true, true, true, true, true]}
+```
+
 Each time a lambda is evaluated, it makes a new Function.
 That Function is unequal to every other, even one with the same code and the same captured values:
 
 ```frost
 def f = fn x -> x + 1
-def g = f
 defn make() -> fn x -> x
-[
-    f == g,
-    [f] == [g],
-    {k: f}.k == f,
-    f == (fn x -> x + 1),
-    make() == make(),
-    len == len,
-]
-#= {result: [true, true, true, false, false, true]}
+
+[f == (fn x -> x + 1), make() == make()]
+#= {result: [false, false]}
 ```
 
 [`lang.functions`] covers lambdas and what they capture.
@@ -446,17 +469,24 @@ If both run out together, they order as equal.
     [1, 'x'] < [1.0, 'y'],
     [[1, 2], 3] < [[1, 3], 0],
     [[1], 'x'] < [[1.0], 'y'],
+    [1, 2] <= [1, 2.0],
 ]
-#= {result: [true, true, true, true, true]}
+#= {result: [true, true, true, true, true, true]}
 ```
 
 Only the deciding pair needs an order.
-Pairs before it are skipped when they are equal, even if their type has no order, such as two `null`s.
+Pairs before it are skipped when they are equal, even if their type has no order, such as two `null`s:
+
+```frost
+[[null, 1] < [null, 2], [{a: 1}] <= [{a: 1}]]
+#= {result: [true, true]}
+```
+
 Elements after the deciding pair are never compared:
 
 ```frost
-[[null, 1] < [null, 2], [{a: 1}] <= [{a: 1}], [1, null] < [2, 'x']]
-#= {result: [true, true, true]}
+[1, null] < [2, 'x']
+#= {result: true}
 ```
 
 If the deciding pair has no order, comparing the Arrays raises an error:
@@ -528,6 +558,8 @@ So an error in a right operand that is not evaluated is never raised:
 #= {result: [null, 1]}
 ```
 
+When the right operand is evaluated, its error is raised:
+
 ```frost
 true and 1 / 0
 #= {raises: 'by zero'}
@@ -536,21 +568,27 @@ true and 1 / 0
 A right operand that is not evaluated is still compiled, so every name in it must be defined (see [`lang.bindings`]).
 
 A chain stops at the first operand that decides it: an `and` chain at its first falsy operand, an `or` chain at its first truthy one.
-If no operand decides it, the chain gives its last operand.
-How a chain of one operator is grouped does not change its result: `(a and b) and c` and `a and (b and c)` give the same value, and so do `(a or b) or c` and `a or (b or c)`.
+If no operand decides it, the chain gives its last operand:
 
 ```frost
 [1 and null and 3, 1 and 2 and 3, null or false or 7, null or false]
 #= {result: [null, 3, 7, false]}
 ```
 
+How a chain of one operator is grouped does not change its result: `(a and b) and c` and `a and (b and c)` give the same value, and so do `(a or b) or c` and `a or (b or c)`.
+
 `and` binds tighter than `or`, and both bind looser than comparison.
 So a condition can join comparisons without parentheses.
-Below, the second and third items differ only in their parentheses:
+In the example below, the second and third conditions differ only in their parentheses:
 
 ```frost
 def n = 5
-[n > 0 and n < 10, n > 3 or n < 0 and n == 0, (n > 3 or n < 0) and n == 0]
+
+[
+    n > 0 and n < 10,
+    n > 3 or n < 0 and n == 0,
+    (n > 3 or n < 0) and n == 0,
+]
 #= {result: [true, true, false]}
 ```
 
@@ -559,11 +597,17 @@ It gives the default when `x` is `false`, too.
 
 `c and a or b` works like a conditional: it gives `a` if `c` is truthy, and `b` otherwise.
 This works only when `a` is truthy, because a falsy `a` falls through to `b`.
-An `if` expression does not have this problem (see [`lang.expressions`]):
+An `if` expression does not have this problem (see [`lang.expressions`]).
+Here, `c and false or 'no'` gives `'no'`, but the `if` expression gives `false`:
 
 ```frost
 def c = true
-[c and 'yes' or 'no', c and false or 'no', if c: false else: 'no']
+
+[
+    c and 'yes' or 'no',
+    c and false or 'no',
+    if c: false else: 'no',
+]
 #= {result: ['yes', 'no', false]}
 ```
 
@@ -577,7 +621,7 @@ It takes a value of any type, and always gives a Bool:
 #= {result: [true, true, false, false, false, true]}
 ```
 
-[`global@inv`] makes a function that gives `not` of another function's result, as in `filter(xs, inv(is_null))`.
+[`global@inv`] makes a function that gives `not` of another function's result, as in `xs @ filter(inv(is_null))`.
 
 `not` cannot negate a pattern or a type constraint ([`lang.patterns`] shows how to exclude a type).
 
@@ -601,7 +645,7 @@ Each binary operator except `and` and `or` has a global function that gives the 
 | `>=` | [`global@greater_than_or_equal`] |
 
 ```frost
-[reduce([1, 2, 3], plus), 2 @ times(3), less_than_or_equal(1, 1.0)]
+[[1, 2, 3] @ reduce(plus), 2 @ times(3), less_than_or_equal(1, 1.0)]
 #= {result: [6, 6, true]}
 ```
 
@@ -649,7 +693,7 @@ The logical operators are the words `and`, `or`, and `not`; there is no `&&`, `|
 There is no `??` or `?:` either: `a or b` already gives `b` when `a` is `null` or `false`.
 
 There is no infix `not`, such as `a not in b` or `a is not b`.
-Put `not` before the whole expression, as in `not contains(xs, x)`.
+Put `not` before the whole expression, as in `not xs @ contains(x)`.
 
 There is no `in` operator.
 [`global@contains`] tests membership in an Array, String, or Bytes, and [`global@has`] tests whether a Map has a key.

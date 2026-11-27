@@ -49,12 +49,12 @@ This script takes a sentence, keeps its long words, and shouts them:
 
 ```frost
 def sentence = 'the quick brown fox jumps over the lazy dog'
-(
-    split(sentence, ' ')
+
+sentence
+    @ split(' ')
     @ filter(fn w -> len(w) > 3)
     @ map(to_upper)
     @ join(', ')
-)
 #= {result: 'QUICK, BROWN, JUMPS, OVER, LAZY'}
 ```
 
@@ -65,7 +65,7 @@ def sentence = 'the quick brown fox jumps over the lazy dog'
 These functions are globals: every script can use them without importing anything.
 The threading operator, `@`, passes the value on its left to the call on its right, as the first argument.
 So the words flow from one step to the next.
-Inside the parentheses, a line break does not end the expression, so each step can have its own line.
+A line that starts with `@` continues the line before it, so each step can have its own line.
 The fox and the dog have only three letters each, so they do not make the cut.
 
 Do not worry about the details yet: each piece has its own page later in the tour.

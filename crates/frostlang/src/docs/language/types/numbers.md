@@ -240,16 +240,22 @@ a point or an exponent:
 ```
 
 The greatest finite Float, `1.7976931348623157e308`, and the smallest positive Float,
-`5e-324`, can both be written. A Float literal too large to be finite is a compile error, even
-in code that never runs. So `1e400` and `-1e400` are errors, and so is `1.8e308`, which rounds
-to infinity.
+`5e-324`, can both be written:
+
+```frost
+[1.7976931348623157e308, 5e-324]
+#= {result: [1.7976931348623157e308, 5e-324]}
+```
+
+A Float literal too large to be finite is a compile error, even in code that never runs. So
+`1e400` and `-1e400` are errors, and so is `1.8e308`, which rounds to infinity.
 
 A Float literal too small to represent rounds to `0.0` without an error. A zero with a huge
 exponent, such as `0e400`, is also `0.0`:
 
 ```frost
-[1.7976931348623157e308 > 1e308, 5e-324 > 0.0, 1e-400, 0e400]
-#= {result: [true, true, 0.0, 0.0]}
+[1e-400, 0e400]
+#= {result: [0.0, 0.0]}
 ```
 
 Literals in patterns ([`lang.patterns`]) follow the same rules. A malformed literal, an
@@ -301,6 +307,7 @@ it to a name first:
 
 ```frost
 def least = -9223372036854775808
+
 [(-9223372036854775808) @ to_string(), least @ to_string()]
 #= {result: ['-9223372036854775808', '-9223372036854775808']}
 ```
@@ -326,13 +333,14 @@ The exception is a point followed by an exponent, as in `1.e3` or `1.e+5`. That 
 malformed Float, not a field access (see "Float literals" above).
 
 A point followed by a digit always starts a Float, even after a name. So `xs.1` does not get
-an element: it is the name `xs` followed by the Float `.1`, which is an error. To get an
-element, index with brackets, as in `xs[1]`:
+an element: it is the name `xs` followed by the Float `.1`, which is an error:
 
 ```rejected-frost
 def xs = [10, 20]
 xs.1
 ```
+
+To get an element, index with brackets, as in `xs[1]`.
 
 ## Int overflow
 
@@ -348,44 +356,53 @@ For example, a factorial fits in an Int up to `20`, and overflows at `21`:
 
 ```frost
 defn factorial(n) -> if n <= 1: 1 else: n * factorial(n - 1)
+
 factorial(20)
 #= {result: 2432902008176640000}
 ```
 
 ```frost
 defn factorial(n) -> if n <= 1: 1 else: n * factorial(n - 1)
+
 factorial(21)
 #= {raises: 'overflow'}
 ```
 
 Addition, subtraction, and multiplication overflow whenever the exact result is outside the
-range. Negation overflows only for the least Int. Division overflows only for the least Int
-divided by `-1`. The remainder `%` never overflows: `n % -1` is `0` for every Int `n`,
-including the least Int. (The operators themselves, including how `/` and `%` round, are on
-[`lang.operators`].)
+range. A result inside the range is fine, even right at an end. The remainder `%` never
+overflows: `n % -1` is `0` for every Int `n`, including the least Int:
 
 ```frost
 def least = -9223372036854775808
+
 [least % -1, least + 1, 9223372036854775806 + 1]
 #= {result: [0, -9223372036854775807, 9223372036854775807]}
 ```
 
+Negation overflows only for the least Int:
+
 ```frost
 def least = -9223372036854775808
+
 -least
 #= {raises: 'overflow'}
 ```
+
+Division overflows only for the least Int divided by `-1`:
 
 ```frost
 -9223372036854775808 / -1
 #= {raises: 'overflow'}
 ```
 
+The operators themselves, including how `/` and `%` round, are on [`lang.operators`].
+
 An overflow raises an error at the step where it happens. A later step that would bring the
 value back into range never runs:
 
 ```frost
 def greatest = 9223372036854775807
+
 greatest + 1 - 1
 #= {raises: 'overflow'}
 ```
@@ -467,6 +484,7 @@ the smallest normal Float is kept as a subnormal value, not flushed to zero:
 ```frost
 def smallest = 5e-324
 def smallest_normal = 2.2250738585072014e-308
+
 [smallest / 2.0, smallest_normal / 4.0, smallest_normal / 4.0 * 4.0]
 #= {result: [0.0, 5.562684646268003e-309, 2.2250738585072014e-308]}
 ```
@@ -509,6 +527,7 @@ shows the sign:
 ```frost
 def zeros = [0.0, -0.0]
 def m = {zero: -0.0}
+
 [to_string(zeros[0]), to_string(zeros[1]), to_string(m.zero), to_string(-0.0)]
 #= {result: ['0.0', '-0.0', '-0.0', '-0.0']}
 ```
@@ -536,30 +555,41 @@ change its value, and the result can compare as less than or greater than the In
 
 ```frost
 def past_exact = 9007199254740993
+
 [past_exact + 0.0, past_exact + 0.0 < past_exact, past_exact + 0.5]
 #= {result: [9007199254740992.0, true, 9007199254740992.0]}
 ```
 
-Mixed arithmetic is Float arithmetic, so it never overflows the Int range: the greatest Int
-plus `1.0` is a Float past it.
+Mixed arithmetic is Float arithmetic, so it never overflows the Int range. The greatest Int
+plus `1.0` is a Float past it:
+
+```frost
+def greatest = 9223372036854775807
+
+greatest + 1.0
+#= {result: 9223372036854775808.0}
+```
 
 Each operation's result type depends only on its own two operands. A Float elsewhere in the
 expression does not matter. Operators of equal precedence group left to right, so in
-`greatest + 1 + 0.5`, the Int sum `greatest + 1` overflows before the Float is added.
-Parenthesizing so the Float is added first, as in `greatest + (1 + 0.5)`, avoids the overflow.
-In the same way, `7 / 2 * 1.0` divides two Ints, rounding toward zero, before the Float is
-used:
+`greatest + 1 + 0.5`, the Int sum `greatest + 1` overflows before the Float is added:
 
 ```frost
 def greatest = 9223372036854775807
-[greatest + 1.0, greatest + (1 + 0.5), 7 / 2 * 1.0, 7 * 1.0 / 2]
-#= {result: [9223372036854775808.0, 9223372036854775808.0, 3.0, 3.5]}
-```
 
-```frost
-def greatest = 9223372036854775807
 greatest + 1 + 0.5
 #= {raises: 'overflow'}
+```
+
+Parenthesizing so the Float is added first, as in `greatest + (1 + 0.5)`, avoids the overflow.
+In the same way, `7 / 2 * 1.0` divides two Ints, rounding toward zero, before the Float is
+used. In `7 * 1.0 / 2`, the Float comes first, so the fraction is kept:
+
+```frost
+def greatest = 9223372036854775807
+
+[greatest + (1 + 0.5), 7 / 2 * 1.0, 7 * 1.0 / 2]
+#= {result: [9223372036854775808.0, 3.0, 3.5]}
 ```
 
 [`global@to_int`] and [`global@to_float`] convert between the two types ([`lang.types`]).

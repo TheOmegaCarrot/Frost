@@ -30,6 +30,7 @@ defn noisy(label, v) -> {
     print(label)
     v
 }
+
 noisy('a', 1) + noisy('b', 2) * noisy('c', 3)
 #= {result: 7, printed: ['a', 'b', 'c']}
 ```
@@ -47,14 +48,16 @@ When a construct needs a yes or no answer, it tests the truthiness of a value.
 Only `null` and `false` are falsy.
 Every other value is truthy, including `0`, `0.0`, `-0.0`, the empty String, empty Bytes, the empty Array, the empty Map, every Function, and every [Opaque](frost:lang.types) value.
 
-Keeping only the falsy values of a list leaves just `null` and `false`.
-Here `$(not $)` is an abbreviated lambda, a short form of `fn v -> not v` ([`lang.functions`]):
+Here an Array holds values of every kind.
+Keeping only its falsy values leaves just `null` and `false`.
+`$(not $)` is an abbreviated lambda, a short form of `fn v -> not v` ([`lang.functions`]):
 
 ```frost
 # an Opaque value from the standard library
 def opaque = import('std.math').special_float('NaN')
 def values = [null, false, true, 0, 0.0, -0.0, '', x'', [], {}, fn -> null, opaque]
-filter(values, $(not $))
+
+values @ filter($(not $))
 #= {result: [null, false]}
 ```
 
@@ -84,6 +87,7 @@ Each branch is one expression.
 defn size(n) -> if n < 10: 'small'
     elif n < 100: 'medium'
     else: 'large'
+
 [size(5), size(50), size(500)]
 #= {result: ['small', 'medium', 'large']}
 ```
@@ -107,6 +111,7 @@ defn noisy(label, v) -> {
     print(label)
     v
 }
+
 if noisy('first', false): 1
 elif noisy('second', true): 2
 elif noisy('third', true): 3
@@ -127,12 +132,17 @@ This is true with `elif` too:
 An `if` is an expression, so it can be used anywhere an expression can (think C's ternary `?:` operator).
 It can be an argument, an operand, an element, a computed key, an interpolation, or a condition.
 In parentheses, it can also be a callee.
-Here it chooses between the functions [`global@minus`] and [`global@plus`]:
+This example uses an `if` as a computed key, in an interpolation, and as a callee that chooses between the functions [`global@minus`] and [`global@plus`]:
 
 ```frost
 def n = 4
 def parity = {[if n % 2 == 0: 'even' else: 'odd']: n}
-[parity, $'${if n > 3: 'big' else: 'little'}', (if n > 3: minus else: plus)(n, 1)]
+
+[
+    parity,
+    $'${if n > 3: 'big' else: 'little'}',
+    (if n > 3: minus else: plus)(n, 1),
+]
 #= {result: [{even: 4}, 'big', 3]}
 ```
 
@@ -163,6 +173,7 @@ When an `if` is inside a branch, the `elif` and `else` that follow belong to the
 
 ```frost
 defn f(a, b) -> if a: if b: 'both' else: 'a only'
+
 [f(true, true), f(true, false), f(false, true)]
 #= {result: ['both', 'a only', null]}
 ```
@@ -173,15 +184,18 @@ If the lambda's body is itself an `if`, that inner `if` takes the first `else`, 
 ```frost
 defn f(c) -> if c: fn x -> x * 2 else: 3
 defn g(c) -> if c: fn x -> if x: 1 else: 2 else: 3
+
 [f(true)(4), f(false), g(true)(false), g(false)]
 #= {result: [8, 3, 2, 3]}
 ```
 
 A closing brace, bracket, or parenthesis ends any `if` inside it.
-So an `else` after a `do` block, a lambda's block body, or a `match` belongs to the `if` outside it:
+So an `else` after a `do` block, a lambda's block body, or a `match` belongs to the `if` outside it.
+Here the `else` follows a `do` block:
 
 ```frost
 defn f(a, b) -> if a: do { if b: 'both' } else: 'not a'
+
 [f(true, true), f(true, false), f(false, true)]
 #= {result: ['both', null, 'not a']}
 ```
@@ -269,6 +283,7 @@ area
 
 Statements in a block are separated by line breaks or `;`, as at the top level.
 Blank lines and comments may appear between them.
+With `;`, a short block fits on one line:
 
 ```frost
 do { def a = 1; def b = 2; a + b }
@@ -281,7 +296,11 @@ A block is an expression, so it can be used anywhere an expression can: as an op
 Calls, indexes, and field accesses written after its closing brace apply to its value:
 
 ```frost
-[do { 1 } + do { 2 }, do { $($ * 2) }(5), do { [10, 20] }[1]]
+[
+    do { 1 } + do { 2 },
+    do { $($ * 2) }(5),
+    do { [10, 20] }[1],
+]
 #= {result: [3, 10, 20]}
 ```
 
@@ -315,6 +334,7 @@ defn name(n) -> match n {
     2 => 'two',
     _ => 'many',
 }
+
 [name(1), name(2), name(3)]
 #= {result: ['one', 'two', 'many']}
 ```
@@ -338,6 +358,7 @@ defn noisy(label, v) -> {
     print(label)
     v
 }
+
 match noisy('value', 2) {
     1 => error('never evaluated'),
     2 => 'two',
@@ -386,7 +407,7 @@ It has no guard, and its pattern is one of these:
 - an alternative ([`lang.patterns`]) with one of those as an option, such as `0 | _`.
 
 An arm after a catch-all arm can never be reached, so it is a compile error.
-Put the catch-all arm last:
+In this `match`, the `3` arm comes after a catch-all arm, so it is rejected:
 
 ```rejected-frost
 def v = 3
@@ -395,6 +416,8 @@ match v {
     3 => 'three',
 }
 ```
+
+Put the catch-all arm last instead.
 
 A guarded `_` or bare-name arm is not a catch-all, so the arms after it can still be reached:
 
@@ -410,17 +433,26 @@ match 3 {
 ### Where a `match` may appear
 
 A `match` is an expression, so it can be used anywhere an expression can: as an operand, an argument, a threaded value, a condition, a computed key, or the value another `match` matches.
+Here one `match` is a threaded value and another is an operand:
 
 ```frost
 def n = 2
-[match n { 1 => 'one', _ => 'more' } @ to_upper(), match n { 1 => 10, _ => 20 } + 1]
+
+[
+    match n { 1 => 'one', _ => 'more' } @ to_upper(),
+    match n { 1 => 10, _ => 20 } + 1,
+]
 #= {result: ['MORE', 21]}
 ```
 
 Calls, indexes, and field accesses written after its closing brace apply to its value:
 
 ```frost
-[match 1 { _ => [5, 6] }[1], match 1 { _ => $($ * 3) }(3), match 1 { _ => {a: 7} }.a]
+[
+    match 1 { _ => [5, 6] }[1],
+    match 1 { _ => $($ * 3) }(3),
+    match 1 { _ => {a: 7} }.a,
+]
 #= {result: [6, 9, 7]}
 ```
 
@@ -462,17 +494,26 @@ defn noisy(label, v) -> {
     print(label)
     v
 }
+
 noisy('callee', plus)(noisy('first', 1), noisy('second', 2))
 #= {result: 3, printed: ['callee', 'first', 'second']}
 ```
 
 The callee may be any expression: a name, a field access, an indexed element, the result of another call, a block, a `match`, an abbreviated lambda, and so on.
-A lambda written with `fn`, an `if`, or an expression with an operator must be wrapped in parentheses to be a callee, as in `(fn x -> x * 2)(21)`:
+A lambda written with `fn`, an `if`, or an expression with an operator must be wrapped in parentheses to be a callee, as in `(fn x -> x * 2)(21)`.
+This example calls the result of another call, a field access, an indexed element, and a lambda in parentheses:
 
 ```frost
 defn adder(a) -> fn b -> a + b
+
 def m = {inc: fn x -> x + 1}
-[adder(1)(2), m.inc(1), [m.inc][0](2), (fn x -> x * 2)(21)]
+
+[
+    adder(1)(2),
+    m.inc(1),
+    [m.inc][0](2),
+    (fn x -> x * 2)(21),
+]
 #= {result: [3, 2, 3, 42]}
 ```
 
@@ -488,6 +529,7 @@ So an error in an argument is raised before either check:
 
 ```frost
 defn f(a) -> a
+
 f(1, error('from the argument'))
 #= {raises: 'from the argument'}
 ```
@@ -506,15 +548,17 @@ Values have no methods: write `len(xs)`, or `xs @ len()` with threading (see "Th
 ## Field access
 
 A field access, `m.name`, reads the value at the String key `name` of the Map `m`.
-Field accesses can be chained, and can follow calls and indexes.
-A function read by field access is called like any other callee: `m.f(x)`.
+Field accesses can be chained, and can follow calls and indexes:
 
 ```frost
 def user = {name: 'Ada', langs: [{name: 'Frost'}]}
 defn get() -> user
+
 [user.name, user.langs[0].name, get().name]
 #= {result: ['Ada', 'Frost', 'Ada']}
 ```
+
+A function read by field access is called like any other callee: `m.f(x)`.
 
 If the key is missing, a field access raises an error (a key that is present with the value `null` gives `null`):
 
@@ -537,6 +581,7 @@ A field name is not a binding: `m.name` reads the key `"name"`, whatever the nam
 ```frost
 def name = 'unrelated'
 def m = {a_1: 1, _: 2, map: 3, Int: 4, name: 5}
+
 [m.a_1, m._, m.map, m.Int, m.name, name]
 #= {result: [1, 2, 3, 4, 5, 'unrelated']}
 ```
@@ -607,6 +652,7 @@ defn noisy(label, v) -> {
     print(label)
     v
 }
+
 noisy('threaded', 10) @ (noisy('callee', minus))(noisy('written', 3))
 #= {result: 7, printed: ['callee', 'threaded', 'written']}
 ```
@@ -644,12 +690,20 @@ xs
 ### Callees
 
 The callee of a threaded call may be a name, a field access, an indexed element, a block, a `match`, an abbreviated lambda, or any expression in parentheses.
-As in any call (see "Calls" above), a lambda written with `fn`, an `if`, or an expression with an operator must be in parentheses:
+As in any call (see "Calls" above), a lambda written with `fn`, an `if`, or an expression with an operator must be in parentheses.
+This example threads into a field access, an indexed element, a lambda in parentheses, an abbreviated lambda, and a block:
 
 ```frost
 def m = {inc: $($ + 1)}
 def fs = [$($ * 2)]
-[1 @ m.inc(), 1 @ fs[0](), 1 @ (fn x -> x - 1)(), 1 @ $($ + 10)(), 1 @ do { plus }(2)]
+
+[
+    1 @ m.inc(),
+    1 @ fs[0](),
+    1 @ (fn x -> x - 1)(),
+    1 @ $($ + 10)(),
+    1 @ do { plus }(2),
+]
 #= {result: [2, 2, 0, 11, 3]}
 ```
 
@@ -659,6 +713,7 @@ To thread into the function that a call returns, wrap that call in parentheses: 
 ```frost
 defn adder(k) -> fn x -> x + k
 defn subtract(k) -> fn x -> x - k
+
 [5 @ adder()(10), 10 @ (subtract(3))()]
 #= {result: [15, 7]}
 ```
@@ -668,6 +723,7 @@ So `5 @ f(1)` passes two arguments, and a function `f` of one parameter raises a
 
 ```frost
 defn f(a) -> a
+
 5 @ f(1)
 #= {raises: 'called with 2'}
 ```
@@ -676,6 +732,7 @@ For a function `g` of two parameters, write exactly one argument in the parenthe
 
 ```frost
 defn g(a, b) -> a
+
 5 @ g()
 #= {raises: 'called with 1'}
 ```
@@ -687,7 +744,13 @@ defn g(a, b) -> a
 
 ```frost
 defn inc(x) -> x + 1
-[-3 @ inc(), (-3) @ inc(), 1 + 2 @ times(10), (1 + 2) @ times(10)]
+
+[
+    -3 @ inc(),
+    (-3) @ inc(),
+    1 + 2 @ times(10),
+    (1 + 2) @ times(10),
+]
 #= {result: [-4, -2, 21, 30]}
 ```
 
@@ -698,8 +761,10 @@ One written after the threaded call applies to its result: `xs @ f()[0]` is `f(x
 
 ```frost
 defn inc(x) -> x + 1
-defn tens(ys) -> map(ys, $($ * 10))
+defn tens(ys) -> ys @ map($($ * 10))
+
 def m = {k: 5}
+
 [m.k @ inc(), [1, 2] @ tens()[1]]
 #= {result: [6, 20]}
 ```

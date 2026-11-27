@@ -37,7 +37,9 @@ Here the error raised by `check` passes up through `reduce`:
 
 ```frost
 defn check(n) -> if n < 0: error('negative') else: n
-defn total(xs) -> reduce(xs, 0, $($1 + check($2)))
+
+defn total(xs) -> reduce(xs, 0, fn (sum, x) -> sum + check(x))
+
 total([1, -2, 3])
 #= {raises: 'negative'}
 ```
@@ -47,12 +49,18 @@ A branch that is not taken, an operand that `and` or `or` skips, and a function 
 
 ```frost
 defn never_called() -> error('never')
-[if false: error('if') else: 'safe', false and error('and'), true or error('or')]
+
+[
+    if false: error('if') else: 'safe',
+    false and error('and'),
+    true or error('or'),
+]
 #= {result: ['safe', false, true]}
 ```
 
 Code still runs, and can still raise, when its value is not used.
-This includes an expression statement whose value is discarded ([`lang.overview`]) and a `def` whose name is never read ([`lang.bindings`]):
+This includes an expression statement whose value is discarded ([`lang.overview`]) and a `def` whose name is never read ([`lang.bindings`]).
+Here the value of `1 / 0` is discarded, but the division still runs and raises:
 
 ```frost
 1 / 0
@@ -110,6 +118,7 @@ Its argument, which may be of any type, becomes the error's payload:
 
 ```frost
 defn safe_divide(a, b) -> if b == 0: error('cannot divide by zero') else: a / b
+
 safe_divide(10, 0)
 #= {raises: 'cannot divide by zero'}
 ```
@@ -170,6 +179,7 @@ try {
 
 ```frost
 defn risky() -> error('failed')
+
 def outcome = try_call(risky)
 if outcome.ok: outcome.value else: 0
 #= {result: 0}
@@ -239,7 +249,9 @@ A script calls it when it cannot continue.
 Unlike an error, it cannot be caught: `try_call` does not stop it, not even when `fatal` is called from a callback:
 
 ```frost
-def outcome = try_call(fn -> map([1, 2, 3], fn x -> if x == 2: fatal('bad element') else: x))
+defn check(x) -> if x == 2: fatal('bad element') else: x
+
+def outcome = try_call(fn -> [1, 2, 3] @ map(check))
 [outcome.ok, 'unreached']
 #= {raises: 'bad element'}
 ```

@@ -26,7 +26,8 @@ All four forms make the same kind of String:
 def multiline = '''
     x
     '''
-map([multiline, R'(x)', $'${1}', 'x'], type)
+
+[multiline, R'(x)', $'${1}', 'x'] @ map(type)
 #= {result: ['String', 'String', 'String', 'String']}
 ```
 
@@ -91,15 +92,17 @@ Here `name` is not defined, and the text stays as written:
 A backslash at the end of a line does not continue a String onto the next line.
 A backslash before the closing quote escapes it, so to end a String with a backslash, write `\\` or use a raw String.
 
-To write a long String across several lines, join its parts with `+` inside parentheses or other brackets, where line breaks are allowed ([`lang.lexical`]).
-A multiline String is another way.
+To write a long String across several lines, join its parts with `+` inside parentheses or other brackets, where line breaks are allowed ([`lang.lexical`]):
 
 ```frost
 def text = ('first part, '
     + 'second part')
+
 text
 #= {result: 'first part, second part'}
 ```
+
+A multiline String is another way.
 
 Two Strings written side by side do not join, even on separate lines inside brackets.
 This is rejected:
@@ -121,7 +124,11 @@ An escape is a backslash followed by one or more characters, and stands for one 
 Quoted, format, and multiline Strings take escapes; a raw String has none.
 
 ```frost
-[len('a\tb'), 'back\\slash' == R'(back\slash)', '\u{41}\u{42}' == 'AB']
+[
+    len('a\tb'),
+    'back\\slash' == R'(back\slash)',
+    '\u{41}\u{42}' == 'AB',
+]
 #= {result: [3, true, true]}
 ```
 
@@ -159,7 +166,11 @@ A Unicode escape is `\u` followed by 1 to 6 hex digits in braces.
 The digits may be uppercase or lowercase, but the `u` must be lowercase:
 
 ```frost
-['\u{41}' == '\u{000041}', '\u{3a9}' == '\u{3A9}', len('\u{10FFFF}')]
+[
+    '\u{41}' == '\u{000041}',
+    '\u{3a9}' == '\u{3A9}',
+    len('\u{10FFFF}'),
+]
 #= {result: [true, true, 1]}
 ```
 
@@ -180,24 +191,32 @@ There is no `\x` escape:
 def newline = '\x0a'
 ```
 
-Write the character as `\u{...}` instead, or use a Bytes literal for binary data:
+Write the character as `\u{...}` instead:
 
 ```frost
 '\u{a}' == '\n'
 #= {result: true}
 ```
 
+For binary data, use a Bytes literal.
+
 ## Raw Strings
 
 A raw String takes its text exactly as written.
 It is written `R'(`, then the text, then `)'`; or `R"(`, the text, and `)"`.
 It has no escapes, so a backslash is text.
-It never interpolates.
+It never interpolates, so `${` is text too:
+
+```frost
+[len(R'(\n)'), R'(${x} text)']
+#= {result: [2, '${x} text']}
+```
+
 This suits text full of backslashes, such as Windows paths:
 
 ```frost
-[R'(C:\new\temp)' == 'C:\\new\\temp', len(R'(\n)'), R'(${x} text)']
-#= {result: [true, 2, '${x} text']}
+R'(C:\new\temp)' == 'C:\\new\\temp'
+#= {result: true}
 ```
 
 A raw String ends at the first `)` followed by its own quote.
@@ -237,6 +256,7 @@ def query = '''
     FROM users
       WHERE active
     '''
+
 query
 #= {result: 'SELECT name\nFROM users\n  WHERE active'}
 ```
@@ -251,10 +271,12 @@ So a multiline String with no lines between its delimiters is empty, and one wit
 ```frost
 def empty = '''
 '''
+
 def blank = '''
 
 
 '''
+
 [empty, blank]
 #= {result: ['', '\n']}
 ```
@@ -266,6 +288,7 @@ def text = '''
     a
 
     '''
+
 text
 #= {result: 'a\n'}
 ```
@@ -277,6 +300,7 @@ The whole String is then an operand, as here of `+`:
 def shout = '''
     hey
     ''' + '!'
+
 shout
 #= {result: 'hey!'}
 ```
@@ -293,6 +317,7 @@ Only the String's own delimiter ends it:
 def text = '''
     say "hi", or even """hi"""
     '''
+
 text
 #= {result: 'say "hi", or even """hi"""'}
 ```
@@ -303,6 +328,7 @@ To write the delimiter itself as text, escape any one of its quotes, as `\'''`:
 def text = '''
     it\'''s
     '''
+
 text
 #= {result: "it'''s"}
 ```
@@ -323,6 +349,7 @@ def text = '''
     a
       b
 '''
+
 text
 #= {result: '    a\n      b'}
 ```
@@ -345,6 +372,7 @@ def text = '''
 
     b
     '''
+
 text
 #= {result: 'a\n\nb'}
 ```
@@ -357,6 +385,7 @@ def text = '''
     padded\u{20}
     tabbed\t
     '''
+
 text
 #= {result: 'padded \ntabbed\t'}
 ```
@@ -375,6 +404,7 @@ A `\u{...}` escape may still name a line break character:
 def text = '''
     a\u{a}b
     '''
+
 text
 #= {result: 'a\nb'}
 ```
@@ -394,6 +424,7 @@ The result is a String:
 
 ```frost
 def name = 'world'
+
 [$'hello, ${name}', $"1 + 2 = ${1 + 2}"]
 #= {result: ['hello, world', '1 + 2 = 3']}
 ```
@@ -406,6 +437,7 @@ A `$` not followed by `{` is text.
 
 ```frost
 def x = 7
+
 [$'price: $5', $'$${x}', $'\${x}']
 #= {result: ['price: $5', '$7', '${x}']}
 ```
@@ -421,6 +453,7 @@ A brace that is not part of an interpolation is text, and so is a `}` right afte
 
 ```frost
 def x = 7
+
 $'{${x}} {}'
 #= {result: '{7} {}'}
 ```
@@ -449,8 +482,13 @@ It may be a name, a call, operators, `@` threading ([`lang.expressions`]), `if`,
 
 ```frost
 def xs = [1, 2, 3]
-$'${len(xs)} items, total ${xs @ reduce($($1 + $2))}, ${if len(xs) > 2: 'many' else: 'few'}'
-#= {result: '3 items, total 6, many'}
+
+[
+    $'${len(xs)} items',
+    $'total ${xs @ reduce($($1 + $2))}',
+    $'that is ${if len(xs) > 2: 'many' else: 'few'}',
+]
+#= {result: ['3 items', 'total 6', 'that is many']}
 ```
 
 For statements, use a `do` expression ([`lang.expressions`]):
@@ -502,7 +540,13 @@ Each value is rendered as [`global@to_string`] renders it ([`lang.types`]):
 
 ```frost
 def s = 'say "hi"'
-[$'${s}', $'${null}', $'${true} ${1.5} ${x'00ff'}', $'${[1, 'a']}']
+
+[
+    $'${s}',
+    $'${null}',
+    $'${true} ${1.5} ${x'00ff'}',
+    $'${[1, 'a']}',
+]
 #= {result: ['say "hi"', 'null', "true 1.5 x'00ff'", '[ 1, "a" ]']}
 ```
 
@@ -513,6 +557,7 @@ A rendered value is never interpolated again, even when it supplies a `$` before
 
 ```frost
 def dollar = '$'
+
 $'${dollar}{x}'
 #= {result: '${x}'}
 ```
@@ -522,7 +567,8 @@ To format a value, call a library function inside the interpolation, such as [`s
 
 ```frost
 def enc = import('std.encoding')
-$'pi is ${enc.fmt_fixed(3.14159, 2)}'
+
+$'pi is ${3.14159 @ enc.fmt_fixed(2)}'
 #= {result: 'pi is 3.14'}
 ```
 
@@ -539,6 +585,7 @@ It evaluates them again every time the format String itself is evaluated:
 
 ```frost
 defn wrap(v) -> $'<${v}>'
+
 [wrap(1), wrap(2)]
 #= {result: ['<1>', '<2>']}
 ```
@@ -559,7 +606,7 @@ In an abbreviated lambda, a placeholder inside an interpolation belongs to the l
 Here the `$` after `cost: ` is text, and `${$}` interpolates the lambda's argument:
 
 ```frost
-map([1, 2], $($'cost: $${$}'))
+[1, 2] @ map($($'cost: $${$}'))
 #= {result: ['cost: $1', 'cost: $2']}
 ```
 
@@ -573,7 +620,12 @@ Each pair is one octet, and its digits may be uppercase or lowercase.
 [`global@len`] counts octets:
 
 ```frost
-[x'6869' == x"6869", x'DEADbeef' == x'deadbeef', len(x'00ff80'), len(x'')]
+[
+    x'6869' == x"6869",
+    x'DEADbeef' == x'deadbeef',
+    len(x'00ff80'),
+    len(x''),
+]
 #= {result: [true, true, 3, 0]}
 ```
 
@@ -603,6 +655,7 @@ Here the key is Bytes, so `m.a` finds nothing:
 
 ```frost
 def m = {[to_bytes('a')]: 1}
+
 m.a
 #= {raises: 'no value'}
 ```

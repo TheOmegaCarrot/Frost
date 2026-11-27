@@ -49,14 +49,16 @@ Indexing a Map with a key it does not have is one: `order['qyt']` gives `null`, 
 The conversions from text are another.
 [`global@to_int`] reads an Int from a String.
 It gives `null` when the String does not hold an Int.
-[`global@to_float`] does the same for a Float:
+[`global@to_float`] does the same for a Float.
+Here are both, given good text and bad:
 
 ```frost
 [to_int('3'), to_int('x'), to_float('2.5'), to_float('x')]
 #= {result: [3, null, 2.5, null]}
 ```
 
-So pair a conversion with `or` to supply a default, or check the result before you use it:
+So check the result before you use it.
+Or, to supply a default, pair the conversion with `or`:
 
 ```frost
 to_int('lots') or 1
@@ -70,6 +72,7 @@ Usually that value is a String message:
 
 ```frost
 defn check_qty(qty) -> if qty < 1: error('a quantity must be at least 1') else: qty
+
 check_qty(0)
 #= {raises: 'at least 1'}
 ```
@@ -83,13 +86,14 @@ Then it converts the numbers with `to_int`, and raises an error for any number i
 
 ```frost
 defn parse_line(line) -> {
-    def [item, qty_text, price_text] = split(line, ',')
+    def [item, qty_text, price_text] = line @ split(',')
     {
         item,
         qty: to_int(qty_text) or error($'bad quantity: ${qty_text}'),
         price: to_int(price_text) or error($'bad price: ${price_text}'),
     }
 }
+
 [parse_line('apple,3,2'), parse_line('pear,1,3')]
 #= {
 #=     result: [
@@ -136,8 +140,9 @@ It gives a Map:
 - when it raises, `ok` is `false` and `error` is the value the error carries.
 
 ```frost
-def fine = try_call(fn a, b -> a / b, [10, 2])
-def broken = try_call(fn a, b -> a / b, [10, 0])
+def fine = try_call(fn (a, b) -> a / b, [10, 2])
+def broken = try_call(fn (a, b) -> a / b, [10, 0])
+
 [fine.ok, fine.value, broken.ok]
 #= {result: [true, 5, false]}
 ```
@@ -149,6 +154,7 @@ An error raised with a Map arrives as that Map, ready to read:
 
 ```frost
 def outcome = try_call(fn -> error({code: 404, reason: 'not found'}))
+
 outcome.error.code
 #= {result: 404}
 ```
@@ -164,18 +170,23 @@ The failures are counted with [`global@len`] and reported with [`global@print`],
 ```frost
 # parse_line, as above
 defn parse_line(line) -> {
-    def [item, qty_text, price_text] = split(line, ',')
+    def [item, qty_text, price_text] = line @ split(',')
     {
         item,
         qty: to_int(qty_text) or error($'bad quantity: ${qty_text}'),
         price: to_int(price_text) or error($'bad price: ${price_text}'),
     }
 }
+
 def input = ['apple,3,2', 'pear,x,3', 'apple,5', 'pear,1,3']
 def results = input @ map($(try_call(parse_line, [$])))
+
 def failures = results @ filter($(not $.ok))
 print($'skipped ${len(failures)} of ${len(input)} lines')
-results @ filter($($.ok)) @ map($($.value))
+
+results
+    @ filter($($.ok))
+    @ map($($.value))
 #= {
 #=     result: [
 #=         {item: 'apple', qty: 3, price: 2},

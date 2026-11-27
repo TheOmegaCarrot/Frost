@@ -16,6 +16,7 @@ The elements may be any values, in any mix, and an Array may hold other Arrays.
 ```frost
 def prices = [2, 3, 2]
 def mixed = ['apple', 3, 2.5, null, [1, 2]]
+
 [len(prices), len(mixed)]
 #= {result: [3, 5]}
 ```
@@ -36,9 +37,13 @@ A comma after the last element is allowed, which helps when each element has its
 
 ```frost
 def primes = [
-    2, 3, 5,
-    7, 11,
+    2,
+    3,
+    5,
+    7,
+    11,
 ]
+
 len(primes)
 #= {result: 5}
 ```
@@ -64,6 +69,7 @@ Here the keys are a String that is not a name, a number, a Bool, and the value o
 ```frost
 def field = 'price'
 def m = {['my-key']: 1, [1]: 'one', [true]: 'yes', [field]: 2}
+
 [m['my-key'], m[1], m[true], m['price']]
 #= {result: [1, 'one', 'yes', 2]}
 ```
@@ -73,6 +79,7 @@ A name alone is a shorthand entry: `{item, qty}` is the same as `{item: item, qt
 ```frost
 def item = 'pear'
 def qty = 1
+
 {item, qty, price: 3}
 #= {result: {item: 'pear', price: 3, qty: 1}}
 ```
@@ -85,6 +92,7 @@ def order = {
     qty: 3,
     price: 2,
 }
+
 order['item']
 #= {result: 'apple'}
 ```
@@ -113,6 +121,7 @@ When the key is present, both give the same value:
 ```frost
 def order = {item: 'apple', qty: 3, price: 2}
 def field = 'price'
+
 [order.qty, order['qty'], order[field]]
 #= {result: [3, 3, 2]}
 ```
@@ -141,13 +150,14 @@ Use indexing when the key may be missing.
 
 ## Key order
 
-A Map keeps its entries sorted by key, whatever order you write them in.
+A Map keeps its entries sorted by key, regardless of the order you write them in.
 [`global@keys`] and [`global@values`] list a Map's keys and values in that order.
 Printing a Map shows its entries in that order too.
 
 ```frost
 def order = {qty: 3, item: 'apple', price: 2}
-[keys(order), values(order)]
+
+[order @ keys(), order @ values()]
 #= {result: [['item', 'price', 'qty'], ['apple', 2, 3]]}
 ```
 
@@ -175,6 +185,7 @@ So `order + {qty: 4}` is a new order with a different quantity, and `order` itse
 ```frost
 def order = {item: 'apple', qty: 3, price: 2}
 def bigger = order + {qty: 4}
+
 [bigger, order]
 #= {result: [{item: 'apple', price: 2, qty: 4}, {item: 'apple', price: 2, qty: 3}]}
 ```
@@ -200,11 +211,14 @@ Write `def bigger = order + {qty: 4}` instead, and use the new name from then on
 
 A `def` can take a collection apart and bind several names at once.
 This is called destructuring.
-An Array pattern binds elements by position, and `...rest` collects the remaining elements into an Array:
+An Array pattern binds elements by position.
+A rest binding, `...` and a name, collects the remaining elements into an Array.
+You choose the name; here it is `others`:
 
 ```frost
-def [first, second, ...rest] = [2, 3, 5, 7, 11]
-[first, second, rest]
+def [first, second, ...others] = [2, 3, 5, 7, 11]
+
+[first, second, others]
 #= {result: [2, 3, [5, 7, 11]]}
 ```
 
@@ -215,6 +229,7 @@ A Map pattern binds entries by key.
 ```frost
 def order = {item: 'apple', qty: 3, price: 2}
 def {item, qty: n} = order
+
 $'${n} x ${item}'
 #= {result: '3 x apple'}
 ```
@@ -223,8 +238,8 @@ A Map pattern does not need to name every key.
 Every key it names must be present, though.
 To make a key optional, mark it with `?`, as in `{coupon?}`; if the key is missing, the name is bound to `null`.
 
-An Array pattern without `...rest` needs exactly as many elements as it names.
-With `...rest`, it needs at least that many.
+An Array pattern without a rest binding needs exactly as many elements as it names.
+With one, such as `...tail`, it needs at least that many.
 If a `def`'s pattern does not match, the `def` raises an error:
 
 ```frost
@@ -244,7 +259,9 @@ Unlike indexing, it can tell a missing key from an entry whose value is `null`:
 
 ```frost
 def order = {item: 'pear', coupon: null}
-[has(order, 'coupon'), has(order, 'qty'), has(['a', 'b'], 1), has(['a', 'b'], 2)]
+def letters = ['a', 'b']
+
+[order @ has('coupon'), order @ has('qty'), letters @ has(1), letters @ has(2)]
 #= {result: [true, false, true, false]}
 ```
 
@@ -253,7 +270,12 @@ It gives `null` if any step is missing:
 
 ```frost
 def shop = {orders: [{item: 'apple'}, {item: 'pear', coupon: 'HALF'}]}
-[dig(shop, 'orders', 1, 'coupon'), dig(shop, 'orders', 0, 'coupon'), dig(shop, 'refunds', 0)]
+
+[
+    shop @ dig('orders', 1, 'coupon'),
+    shop @ dig('orders', 0, 'coupon'),
+    shop @ dig('refunds', 0),
+]
 #= {result: ['HALF', null, null]}
 ```
 
@@ -280,8 +302,15 @@ def orders = [
     {item: 'pear', qty: 1, price: 3, coupon: 'HALF'},
     {item: 'apple', qty: 5, price: 2},
 ]
+
 def {item, qty} = orders[1]
-[len(orders), $'${qty} x ${item}', orders[1]['coupon'], orders[0]['coupon'] or 'none']
+
+[
+    len(orders),
+    $'${qty} x ${item}',
+    orders[1]['coupon'],
+    orders[0]['coupon'] or 'none',
+]
 #= {result: [3, '1 x pear', 'HALF', 'none']}
 ```
 
