@@ -247,21 +247,35 @@ pub fn globals() -> Docs {
 /// A page's name is its path among these pages: `basics`, or `functions.closures` for a page under `functions`.
 /// A page under another comes after it, and before any page outside it.
 pub fn introduction() -> &'static [Docs] {
-    static PAGES: [Docs; 1] = [crate::frost_docs!(
-        "welcome",
-        file = "docs/introduction/welcome.md"
-    )];
+    static PAGES: [Docs; 9] = [
+        crate::frost_docs!("welcome", file = "docs/introduction/welcome.md"),
+        crate::frost_docs!("basics", file = "docs/introduction/basics.md"),
+        crate::frost_docs!("decisions", file = "docs/introduction/decisions.md"),
+        crate::frost_docs!("collections", file = "docs/introduction/collections.md"),
+        crate::frost_docs!("functions", file = "docs/introduction/functions.md"),
+        crate::frost_docs!("iteration", file = "docs/introduction/iteration.md"),
+        crate::frost_docs!("matching", file = "docs/introduction/matching.md"),
+        crate::frost_docs!("errors", file = "docs/introduction/errors.md"),
+        crate::frost_docs!("modules", file = "docs/introduction/modules.md"),
+    ];
     &PAGES
 }
 
 /// The pages of the language's reference, in reading order, named as the [`introduction`]'s pages are.
 pub fn language() -> &'static [Docs] {
-    static PAGES: [Docs; 9] = [
+    static PAGES: [Docs; 13] = [
         crate::frost_docs!("overview", file = "docs/language/overview.md"),
         crate::frost_docs!("lexical", file = "docs/language/lexical.md"),
         crate::frost_docs!("types", file = "docs/language/types.md"),
+        crate::frost_docs!("types.numbers", file = "docs/language/types/numbers.md"),
+        crate::frost_docs!("types.text", file = "docs/language/types/text.md"),
+        crate::frost_docs!(
+            "types.collections",
+            file = "docs/language/types/collections.md"
+        ),
         crate::frost_docs!("expressions", file = "docs/language/expressions.md"),
         crate::frost_docs!("operators", file = "docs/language/operators.md"),
+        crate::frost_docs!("errors", file = "docs/language/errors.md"),
         crate::frost_docs!("bindings", file = "docs/language/bindings.md"),
         crate::frost_docs!("functions", file = "docs/language/functions.md"),
         crate::frost_docs!("patterns", file = "docs/language/patterns.md"),
