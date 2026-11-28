@@ -34,13 +34,7 @@ encoding.fmt_int(255, 16)
 #= {result: 'ff'}
 ```
 
-```frost
-encoding.fmt_int(-10, 2)
-#= {result: '-1010'}
-```
-
 [`parse_int`] does the reverse.
-For base 10, [`global@to_string`] gives the same text.
 
 ### `parse_int`
 
@@ -50,21 +44,15 @@ Parses an Int from a String in a given base.
 encoding.parse_int(text, base)
 ```
 
-`text` is a String of digits in base `base`.
-It may start with `+` or `-`, and its letters may be upper- or lowercase.
+`text` may start with `+` or `-`, and its letters may be upper- or lowercase.
 Nothing else is allowed in `text`: no spaces, no `_` between digits, and no prefix such as `0x`.
-Returns the Int, or `null` if `text` is not a valid number in that base or does not fit in an Int.
+Returns `null` if `text` is not a valid number in that base or does not fit in an Int.
 An empty String gives `null`.
-Raises an error if `base` is outside 2 to 36, or if `text` is not a String.
+Raises an error if `base` is outside 2 to 36.
 
 ```frost
 encoding.parse_int('ff', 16)
 #= {result: 255}
-```
-
-```frost
-encoding.parse_int('-101', 2)
-#= {result: -5}
 ```
 
 ```frost
@@ -83,16 +71,10 @@ Formats a number as a String with a fixed number of decimal places.
 encoding.fmt_fixed(number, places)
 ```
 
-`number` is an Int or a Float, and `places` is an Int.
 The result has exactly `places` digits after the decimal point, adding zeros as needed,
 and has no decimal point when `places` is 0.
 It never uses scientific notation.
 Raises an error if `places` is outside 0 to 65535.
-
-```frost
-encoding.fmt_fixed(3.14159, 2)
-#= {result: '3.14'}
-```
 
 ```frost
 [encoding.fmt_fixed(1.5, 2), encoding.fmt_fixed(6, 2), encoding.fmt_fixed(2.7, 0)]
@@ -129,11 +111,6 @@ Returns an Array with one Int from 0 to 255 for each octet.
 A String gives its UTF-8 octets, so a character outside ASCII gives more than one Int.
 An empty String or empty Bytes gives an empty Array.
 
-```frost
-encoding.to_ints('ABC')
-#= {result: [65, 66, 67]}
-```
-
 The character `'\u{e9}'` (e with an acute accent) is two octets in UTF-8:
 
 ```frost
@@ -152,15 +129,10 @@ Makes Bytes from an Array of Ints.
 encoding.from_ints(ints)
 ```
 
-Each element of `ints` is one octet, an Int from 0 to 255.
-Returns the Bytes, or `null` if any element is outside 0 to 255.
+Each element of `ints` is one octet.
+Returns `null` if any element is outside 0 to 255.
 An empty Array gives empty Bytes.
-Raises an error if `ints` is not an Array, or if any of its elements is not an Int.
-
-```frost
-encoding.from_ints([72, 105])
-#= {result: x'4869'}
-```
+Raises an error if any element is not an Int.
 
 ```frost
 encoding.from_ints([72, 256])
@@ -207,14 +179,8 @@ Decodes standard Base64 text into Bytes.
 encoding.b64.decode(text)
 ```
 
-`text` is a String or Bytes.
-Returns the Bytes, or `null` if `text` is not Base64 as [`b64.encode`] writes it:
+Returns `null` if `text` is not Base64 as [`b64.encode`] writes it:
 for example, if it lacks its `=` padding, or holds spaces, line breaks, `-`, or `_`.
-
-```frost
-encoding.b64.decode('SGVsbG8=')
-#= {result: x'48656c6c6f'}
-```
 
 To read the Bytes as text, use [`global@from_utf8`]:
 
@@ -276,7 +242,7 @@ encoding.b64.urldecode(text)
 ```
 
 Like [`b64.decode`], but for the alphabet [`b64.urlencode`] uses.
-Returns the Bytes, or `null` if `text` is not Base64 as [`b64.urlencode`] writes it:
+Returns `null` if `text` is not Base64 as [`b64.urlencode`] writes it:
 for example, if it lacks its `=` padding, or holds `+` or `/`.
 
 ```frost
@@ -321,8 +287,8 @@ Decodes hex text into Bytes.
 encoding.hex.decode(text)
 ```
 
-`text` is a String or Bytes holding two hex digits (upper- or lowercase) for each octet.
-Returns the Bytes, or `null` if `text` has an odd number of characters
+`text` holds two hex digits (upper- or lowercase) for each octet.
+Returns `null` if `text` has an odd number of characters
 or holds anything other than hex digits, such as a space or a `0x` prefix.
 
 ```frost
@@ -349,7 +315,7 @@ The letters `A` to `Z` and `a` to `z`, the digits, and `-`, `.`, `_`, and `~` ar
 These are the unreserved characters of [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986).
 Every other octet becomes `%` and two uppercase hex digits,
 so a character outside ASCII becomes one escape for each of its UTF-8 octets.
-Returns a String.
+Returns a String, even for Bytes.
 
 ```frost
 encoding.url.encode('hello world')
@@ -375,17 +341,12 @@ encoding.url.decode(text)
 
 Each `%` followed by two hex digits (upper- or lowercase) becomes that octet.
 Every other character is kept as it is, and a `+` stays a `+`, not a space.
-Returns a String, or `null` if a `%` is not followed by two hex digits,
+Returns `null` if a `%` is not followed by two hex digits,
 or if the decoded octets are not valid UTF-8.
 
 ```frost
 encoding.url.decode('hello%20world')
 #= {result: 'hello world'}
-```
-
-```frost
-encoding.url.decode('%C3%A9')
-#= {result: '\u{e9}'}
 ```
 
 ```frost

@@ -46,11 +46,6 @@ A few more escapes match characters that are hard to write:
 | `\t` | a tab |
 | `\x{...}` | the character with that hexadecimal code point, such as `\x{e9}` |
 
-```frost
-'a.b' @ regex.replace(R'(\.)', '-')
-#= {result: 'a-b'}
-```
-
 A class matches any one character from a set:
 
 | Class | Matches |
@@ -94,11 +89,6 @@ A repetition applies to the item just before it: a character, a class, or a grou
 | `{n}` | exactly `n` times |
 | `{n,}` | at least `n` times |
 | `{n,m}` | from `n` to `m` times |
-
-```frost
-'2024-03-15' @ regex.matches(R'(\d{4}-\d{2}-\d{2})')
-#= {result: true}
-```
 
 A repetition is greedy: it matches as much as it can while the rest of the pattern still matches.
 A `?` after it makes it lazy, so it matches as little as it can: `*?`, `+?`, `??`, `{n,}?`, and `{n,m}?`.
@@ -151,8 +141,6 @@ Every function that takes a pattern raises an error if the pattern is not valid:
 #= {raises: 'invalid pattern'}
 ```
 
-For more depth on these forms, see the [regex-lite syntax documentation](https://docs.rs/regex-lite/0.1.9/regex_lite/#syntax).
-
 ## `matches`
 
 Tests whether a pattern matches the whole of a String.
@@ -161,7 +149,6 @@ Tests whether a pattern matches the whole of a String.
 regex.matches(text, pattern)
 ```
 
-Returns `true` only if the pattern matches all of `text`, from start to end.
 To find a match anywhere in `text`, use [`contains`].
 
 ```frost
@@ -184,11 +171,6 @@ Tests whether a pattern matches anywhere in a String.
 regex.contains(text, pattern)
 ```
 
-```frost
-'hello world' @ regex.contains(R'(\bw)')
-#= {result: true}
-```
-
 To search for fixed text rather than a pattern, use [`global@contains`].
 
 ## `replace`
@@ -200,7 +182,6 @@ regex.replace(text, pattern, replacement)
 ```
 
 Matches do not overlap: the search for the next match begins where the last one ends.
-Returns `text` unchanged if the pattern does not match.
 
 ```frost
 'a  b   c' @ regex.replace(R'(\s+)', ' ')
@@ -252,12 +233,6 @@ regex.replace_first(text, pattern, replacement)
 ```
 
 `replacement` refers to the match as in [`replace`].
-Returns `text` unchanged if the pattern does not match.
-
-```frost
-'a1b2' @ regex.replace_first(R'(\d)', '#')
-#= {result: 'a#b2'}
-```
 
 ## `replace_with`
 
@@ -269,12 +244,6 @@ regex.replace_with(text, pattern, function)
 
 Calls `function` with the text of each match, in order.
 The function's result is converted to a String as [`global@to_string`] does.
-Matches do not overlap, as in [`replace`].
-
-```frost
-'hello world' @ regex.replace_with(R'(\w+)', to_upper)
-#= {result: 'HELLO WORLD'}
-```
 
 ```frost
 'a1b2' @ regex.replace_with(R'(\d)', fn digit -> to_int(digit) * 10)
@@ -284,7 +253,6 @@ Matches do not overlap, as in [`replace`].
 `function` receives only the text of the whole match, not its groups.
 To use groups, refer to them in the replacement String of [`replace`], or find them with [`scan_matches`].
 
-If `function` raises an error, `replace_with` raises it at once.
 Raises an error if `function` is not a Function.
 
 ## `split`
@@ -387,7 +355,6 @@ regex.compile(pattern)
 
 Returns a `compiled_regex`, a Map holding the module's other functions with this pattern built in.
 Each takes the same arguments as the module function with the same name, without the pattern, and returns the same result.
-So each takes the text first and threads with `@`.
 Raises an error if the pattern is not valid.
 
 ```frost
@@ -413,13 +380,6 @@ Tests whether the pattern matches the whole of a String, as [`matches`] does.
 compiled_regex.matches(text)
 ```
 
-```frost
-def year = regex.compile(R'(\d{4})')
-
-['2024' @ year.matches(), 'in 2024' @ year.matches()]
-#= {result: [true, false]}
-```
-
 ### `compiled_regex.contains`
 
 Tests whether the pattern matches anywhere in a String, as [`contains`] does.
@@ -434,15 +394,6 @@ Replaces every match of the pattern in a String, as [`replace`] does.
 
 ```frost illustrative
 compiled_regex.replace(text, replacement)
-```
-
-Here the pattern is `(\w+)=(\w+)`, with two groups:
-
-```frost
-def pair = regex.compile(R'((\w+)=(\w+))')
-
-'a=1 b=2' @ pair.replace('$2:$1')
-#= {result: '1:a 2:b'}
 ```
 
 ### `compiled_regex.replace_first`

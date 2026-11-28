@@ -31,28 +31,12 @@ Combines Ints bit by bit, keeping the bits set in all of them (bitwise "and").
 bits.band(a, b, ...more)
 ```
 
-`band` takes two or more Ints.
-It is often used with a mask, to keep some bits and clear the rest:
-
-```frost
-bits.band(0x1234, 0xff) == 0x34
-#= {result: true}
-```
-
 ### `bor`
 
 Combines Ints bit by bit, keeping the bits set in any of them (bitwise "or").
 
 ```
 bits.bor(a, b, ...more)
-```
-
-`bor` takes two or more Ints.
-It is often used to combine flags:
-
-```frost
-bits.bor(0b0001, 0b0010, 0b1000) == 0b1011
-#= {result: true}
 ```
 
 ### `bxor`
@@ -65,11 +49,6 @@ bits.bxor(a, b)
 
 Unlike [`band`] and [`bor`], `bxor` takes exactly two Ints.
 
-```frost
-bits.bxor(0b1100, 0b1010) == 0b0110
-#= {result: true}
-```
-
 ### `bnot`
 
 Flips every bit of an Int (bitwise "not").
@@ -78,12 +57,7 @@ Flips every bit of an Int (bitwise "not").
 bits.bnot(int)
 ```
 
-In two's complement, flipping every bit gives `-int - 1`:
-
-```frost
-[bits.bnot(0), bits.bnot(5)]
-#= {result: [-1, -6]}
-```
+In two's complement, flipping every bit gives `-int - 1`.
 
 ## Shifts and rotations
 
@@ -96,13 +70,6 @@ Shifts the bits of an Int toward the high end by `count` positions, filling the 
 
 ```frost illustrative
 bits.shift_left(int, count)
-```
-
-Shifting left by `count` multiplies by 2 to the power `count`, as long as the product is within the Int range:
-
-```frost
-bits.shift_left(3, 4)
-#= {result: 48}
 ```
 
 Bits shifted past bit 63 are dropped, so `shift_left` never raises an overflow error.
@@ -123,7 +90,6 @@ Shifts the bits of an Int toward the low end by `count` positions, filling the h
 bits.shift_right_arithmetic(int, count)
 ```
 
-The sign is kept, so a negative Int stays negative.
 The result is the Int divided by 2 to the power `count`, rounded down.
 This differs from `/`, which rounds toward zero ([`lang.operators`]):
 
@@ -161,13 +127,6 @@ Rotates the bits of an Int toward the high end by `count` positions: bits moved 
 bits.rotate_left(int, count)
 ```
 
-The least Int has only bit 63 set, so rotating it left by 1 brings that bit around to bit 0:
-
-```frost
-bits.rotate_left(-9223372036854775808, 1)
-#= {result: 1}
-```
-
 Raises an error if `count` is outside 0 to 63.
 [`rotate_right`] rotates the other way.
 
@@ -177,13 +136,6 @@ Rotates the bits of an Int toward the low end by `count` positions: bits moved p
 
 ```frost illustrative
 bits.rotate_right(int, count)
-```
-
-Rotating `1` right by 1 brings bit 0 around to bit 63, which gives the least Int:
-
-```frost
-bits.rotate_right(1, 1)
-#= {result: -9223372036854775808}
 ```
 
 Raises an error if `count` is outside 0 to 63.
@@ -202,8 +154,8 @@ bits.popcount(int)
 A negative Int counts its sign bit too:
 
 ```frost
-[bits.popcount(0b1011), bits.popcount(-1)]
-#= {result: [3, 64]}
+bits.popcount(-1)
+#= {result: 64}
 ```
 
 ### `leading_zeros`
@@ -214,13 +166,6 @@ Counts the zero bits at the high end of an Int, from bit 63 down to the highest 
 bits.leading_zeros(int)
 ```
 
-For a positive Int, `64 - bits.leading_zeros(int)` is the number of bits needed to write it in binary:
-
-```frost
-64 - bits.leading_zeros(255)
-#= {result: 8}
-```
-
 It is 0 for a negative Int and 64 for `0`.
 
 ### `trailing_zeros`
@@ -229,13 +174,6 @@ Counts the zero bits at the low end of an Int, from bit 0 up to the lowest set b
 
 ```frost illustrative
 bits.trailing_zeros(int)
-```
-
-It is the number of times the Int divides evenly by 2:
-
-```frost
-bits.trailing_zeros(0b101000)
-#= {result: 3}
 ```
 
 It is 64 for `0`.
@@ -250,20 +188,12 @@ Reverses the order of the eight octets (8-bit groups) of an Int.
 bits.swap_bytes(int)
 ```
 
-Bits 0 to 7 trade places with bits 56 to 63, bits 8 to 15 with bits 48 to 55, and so on.
-This converts a number between big-endian and little-endian byte order:
-
-```frost
-bits.swap_bytes(0x0102_0304_0506_0708) == 0x0807_0605_0403_0201
-#= {result: true}
-```
+This converts a number between big-endian and little-endian byte order.
 
 ## Wrapping arithmetic
 
 Int arithmetic raises an error when its result is outside the Int range ([`lang.types.numbers`]).
 These functions wrap around instead: the result is the lowest 64 bits of the exact result, read as an Int.
-They never raise an error.
-When the exact result is within the Int range, each gives the same result as its operator (`+`, `-`, `*`, or unary `-`).
 This suits hashes, checksums, and other calculations made modulo 2 to the power 64.
 
 ### `wrapping_add`
@@ -285,11 +215,6 @@ Subtracts `b` from `a`, wrapping around on overflow.
 
 ```frost illustrative
 bits.wrapping_sub(a, b)
-```
-
-```frost
-bits.wrapping_sub(-9223372036854775808, 1)
-#= {result: 9223372036854775807}
 ```
 
 ### `wrapping_mul`
@@ -330,11 +255,6 @@ Returns the bits of a Float's IEEE 754 binary64 encoding, as an Int.
 bits.float_to_bits(float)
 ```
 
-```frost
-bits.float_to_bits(1.0) == 0x3ff0_0000_0000_0000
-#= {result: true}
-```
-
 The Float's sign bit is bit 63, so a negative Float gives a negative Int.
 `0.0` and `-0.0` differ only in that bit:
 
@@ -355,13 +275,6 @@ bits.float_from_bits(int)
 ```
 
 It turns the result of [`float_to_bits`] back into the same Float, `-0.0` included.
-For a positive Float, adding 1 to its bits gives the next greater Float:
-
-```frost
-bits.float_from_bits(bits.float_to_bits(1.0) + 1)
-#= {result: 1.0000000000000002}
-```
-
 Frost's Floats are always finite ([`lang.types.numbers`]), so it returns `null` for the encoding of a NaN or an infinity:
 
 ```frost

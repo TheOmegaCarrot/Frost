@@ -66,7 +66,6 @@ fs.stem(path)
 
 Only the last extension is removed.
 A filename whose only `.` is its first character, such as `'.bashrc'`, has no extension; its stem is the whole filename.
-The stem followed by the [`extension`] gives back the [`filename`].
 
 ```frost
 [fs.stem('/home/ana/notes.txt'), fs.stem('archive.tar.gz'), fs.stem('.bashrc')]
@@ -119,10 +118,6 @@ A `.` component is dropped.
 Neither symlinks nor `..` are resolved against the file system; to resolve both, use [`canonical`].
 `absolute` raises an error if `path` is empty.
 
-```frost illustrative
-fs.absolute('notes.txt')   # '/home/ana/notes.txt', with /home/ana as the working directory
-```
-
 ### `canonical`
 
 Returns the absolute path of an existing file, with every symlink, `.`, and `..` resolved.
@@ -132,10 +127,6 @@ fs.canonical(path)
 ```
 
 `canonical` raises an error if nothing exists at `path`, including when `path` is a symlink to nothing.
-
-```frost illustrative
-fs.canonical('./notes/../notes.txt')   # '/home/ana/notes.txt', with /home/ana as the working directory, holding a notes directory
-```
 
 ### `cwd`
 
@@ -184,8 +175,6 @@ Tests whether a path is a symlink, even one to nothing.
 ```frost illustrative
 fs.is_symlink(path)
 ```
-
-The symlink itself is checked, not what it points to.
 
 ### `is_block`
 
@@ -285,11 +274,6 @@ The target need not exist.
 A path that is not a symlink is returned as it is.
 `read_link` raises an error if nothing exists at `path`.
 
-```frost illustrative
-fs.symlink('notes.txt', 'latest')
-fs.read_link('latest')   # 'notes.txt'
-```
-
 ## Finding files
 
 These functions list what a directory holds, or find the paths that match a pattern.
@@ -310,11 +294,7 @@ The result includes names that start with a `.`, and does not include `.` or `..
 fs.list('photos')   # ['photos/beach.jpg', 'photos/old', 'photos/snow.jpg']
 ```
 
-To list only some files, filter the result with [`global@filter`], or use [`glob`]:
-
-```frost illustrative
-fs.list('photos') @ filter($(fs.extension($) == '.jpg'))
-```
+[`glob`] finds only the paths that match a pattern.
 
 ### `list_recursively`
 
@@ -400,11 +380,7 @@ Reads a whole file as a String.
 fs.read(path)
 ```
 
-`read` raises an error if the file does not exist or cannot be read, or if its content is not valid UTF-8; [`read_bytes`] reads any file.
-
-```frost illustrative
-fs.read('notes.txt') @ lines()
-```
+`read` raises an error if the file's content is not valid UTF-8; [`read_bytes`] reads any file.
 
 ### `read_bytes`
 
@@ -413,8 +389,6 @@ Reads a whole file as Bytes.
 ```frost illustrative
 fs.read_bytes(path)
 ```
-
-`read_bytes` raises an error if the file does not exist or cannot be read.
 
 ### `write`
 
@@ -427,10 +401,6 @@ fs.write(path, text)
 `write` creates the file if it does not exist, and returns `null`.
 Raises an error if the file cannot be written, such as when its directory does not exist.
 
-```frost illustrative
-fs.write('notes.txt', 'Buy milk\n')
-```
-
 ### `append`
 
 Adds a String or Bytes to the end of a file.
@@ -442,10 +412,6 @@ fs.append(path, text)
 `append` creates the file if it does not exist, and returns `null`.
 Raises an error if the file cannot be written, such as when its directory does not exist.
 
-```frost illustrative
-fs.append('log.txt', 'started\n')
-```
-
 ### `open_read`
 
 Opens a file for reading, returning a `reader` stream.
@@ -453,9 +419,6 @@ Opens a file for reading, returning a `reader` stream.
 ```frost illustrative
 fs.open_read(path)
 ```
-
-The reader starts at the beginning of the file.
-`open_read` raises an error if the file does not exist or cannot be opened.
 
 ```frost illustrative
 def input = fs.open_read('data.csv')
@@ -491,14 +454,7 @@ fs.open_append(path)
 ```
 
 `open_append` keeps what the file holds, and creates it if it does not exist.
-Every write goes to the end of the file.
 Raises an error if the file cannot be opened, such as when its directory does not exist.
-
-```frost illustrative
-def log = fs.open_append('log.txt')
-log.writeln('started')
-log.close()
-```
 
 ## Changing files and directories
 
@@ -514,10 +470,6 @@ fs.mkdir(path)
 
 `mkdir` returns `true` if it created the directory, and `false` if a directory was already there.
 Raises an error if something other than a directory is in the way, at `path` or above it.
-
-```frost illustrative
-fs.mkdir('build/cache')   # true the first time, false after
-```
 
 ### `copy`
 
@@ -539,11 +491,6 @@ Copying a file onto an existing directory raises an error; name the file's new p
 If `source` is a symlink, what it points to is copied; a symlink inside a copied directory is copied as a symlink.
 `copy` returns `null`.
 
-```frost illustrative
-fs.copy('notes.txt', 'notes-backup.txt')
-fs.copy('site', 'site-backup')
-```
-
 ### `move`
 
 Moves or renames a file or directory.
@@ -557,12 +504,7 @@ If `source` is a file, a file already at `destination` is replaced.
 To move a file into a directory, name its new path in full, as in `fs.move('notes.txt', 'archive/notes.txt')`.
 
 `move` raises an error if `source` and `destination` are on different file systems (such as two disks); use [`copy`] then [`remove_recursively`] instead.
-Also raises an error if `source` does not exist or cannot be moved.
 `move` returns `null`.
-
-```frost illustrative
-fs.move('draft.txt', 'final.txt')
-```
 
 ### `symlink`
 
@@ -591,10 +533,6 @@ fs.remove(path)
 Removing a symlink removes the link, not what it points to.
 `remove` raises an error if `path` is a directory that is not empty; [`remove_recursively`] removes it.
 
-```frost illustrative
-fs.remove('notes-backup.txt')   # true, then false once it is gone
-```
-
 ### `remove_recursively`
 
 Removes a file or a directory and everything in it, returning how many files and directories it removed.
@@ -606,10 +544,6 @@ fs.remove_recursively(path)
 The count includes `path` itself and every file, directory, and symlink inside it.
 It is `0` if nothing was at `path`.
 A symlink is removed, never followed, so nothing outside `path` is removed.
-
-```frost illustrative
-fs.remove_recursively('build')   # 12, for example; 0 once it is gone
-```
 
 ## `reader` {.type}
 
@@ -705,7 +639,6 @@ Moves the reader to `position`.
 reader.seek(position)
 ```
 
-`seek(0)` goes back to the start.
 A position past the end is allowed; reading there finds nothing.
 `seek` returns `null`, and raises an error if `position` is negative.
 

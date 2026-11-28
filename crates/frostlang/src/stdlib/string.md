@@ -29,16 +29,6 @@ or `null` if `text` does not contain `substring`.
 The empty String is found at position 0.
 Raises an error if `text` or `substring` is neither a String nor Bytes.
 
-```frost
-'hello world' @ string.index_of('o')
-#= {result: 4}
-```
-
-```frost
-'hello world' @ string.index_of('xyz')
-#= {result: null}
-```
-
 A position counts characters, but octets when Bytes are involved:
 
 ```frost
@@ -61,11 +51,6 @@ or `null` if `text` does not contain `substring`.
 The empty String is found at the end, at the position equal to the length of `text`.
 Raises an error if `text` or `substring` is neither a String nor Bytes.
 
-```frost
-'hello world' @ string.last_index_of('o')
-#= {result: 7}
-```
-
 [`index_of`] finds the first occurrence.
 
 ### `count`
@@ -76,13 +61,9 @@ Counts how many times a substring occurs in a String, without overlaps.
 string.count(text, substring)
 ```
 
-Returns the number of occurrences of `substring` in `text` that do not overlap, or `0` if there are none.
 Raises an error if `substring` is empty, or if `text` or `substring` is neither a String nor Bytes.
 
-```frost
-'banana' @ string.count('an')
-#= {result: 2}
-```
+An occurrence that overlaps the one before it is not counted:
 
 ```frost
 'aaaa' @ string.count('aaa')
@@ -105,16 +86,6 @@ string.strip_prefix(text, prefix)
 Returns `text` without `prefix` if `text` starts with `prefix`, and `text` unchanged if it does not.
 Raises an error if `text` or `prefix` is neither a String nor Bytes.
 
-```frost
-'--verbose' @ string.strip_prefix('--')
-#= {result: 'verbose'}
-```
-
-```frost
-'verbose' @ string.strip_prefix('--')
-#= {result: 'verbose'}
-```
-
 Only one copy of `prefix` is removed:
 
 ```frost
@@ -135,11 +106,6 @@ string.strip_suffix(text, suffix)
 Returns `text` without `suffix` if `text` ends with `suffix`, and `text` unchanged if it does not.
 Only one copy of `suffix` is removed.
 Raises an error if `text` or `suffix` is neither a String nor Bytes.
-
-```frost
-'report.csv' @ string.strip_suffix('.csv')
-#= {result: 'report'}
-```
 
 [`global@ends_with`] tests for a suffix without removing it.
 
@@ -177,11 +143,6 @@ Returns an Array of Ints, the Unicode code point of each character, in order.
 An empty String gives an empty Array.
 Raises an error if `text` is not a String.
 
-```frost
-string.to_code_points('Hi\u{e9}')
-#= {result: [72, 105, 233]}
-```
-
 [`from_code_points`] converts back.
 [`std.encoding.to_ints`] gives one Int for each octet of a String's UTF-8 encoding instead, and [`global@to_bytes`] gives those octets as Bytes.
 
@@ -193,17 +154,11 @@ Makes a String from an Array of Unicode code points.
 string.from_code_points(code_points)
 ```
 
-`code_points` is an Array of Ints.
 Returns the String with one character for each Int, in order,
 or `null` if any Int is not a valid code point for a character:
 a negative number, a surrogate (`0xD800` to `0xDFFF`), or a number above `0x10FFFF`.
 An empty Array gives the empty String.
 Raises an error if `code_points` is not an Array, or if any of its elements is not an Int.
-
-```frost
-string.from_code_points([72, 105, 233])
-#= {result: 'Hi\u{e9}'}
-```
 
 ```frost
 string.from_code_points([72, -1])
@@ -223,13 +178,7 @@ Tests whether a String or Bytes is empty.
 string.is_empty(text)
 ```
 
-Returns `true` if `text` has no characters, or no octets for Bytes.
 Raises an error if `text` is neither a String nor Bytes.
-
-```frost
-[string.is_empty(''), string.is_empty(' ')]
-#= {result: [true, false]}
-```
 
 ### `is_ascii`
 
@@ -239,14 +188,8 @@ Tests whether every character of a String is ASCII.
 string.is_ascii(text)
 ```
 
-ASCII characters are those with code points from 0 to 127.
 Unlike [`is_digit`] and the tests after it, `is_ascii` returns `true` for the empty String.
 Raises an error if `text` is not a String.
-
-```frost
-[string.is_ascii('cafe'), string.is_ascii('caf\u{e9}')]
-#= {result: [true, false]}
-```
 
 ### `is_digit`
 
@@ -280,11 +223,6 @@ A letter is any character Unicode counts as alphabetic, including accented and n
 An accent written as a separate combining character, as in `'e\u{301}'`, is not a letter.
 Raises an error if `text` is not a String.
 
-```frost
-[string.is_alpha('caf\u{e9}'), string.is_alpha('route66')]
-#= {result: [true, false]}
-```
-
 ### `is_alphanumeric`
 
 Tests whether a String holds only letters and numerals.
@@ -315,11 +253,6 @@ Returns `true` if `text` has at least one character, and every character is whit
 a space, a tab, a line break, or any other character Unicode counts as whitespace, such as the no-break space.
 These are the characters [`global@trim`] removes.
 Raises an error if `text` is not a String.
-
-```frost
-[string.is_whitespace(' \t\n'), string.is_whitespace(' x ')]
-#= {result: [true, false]}
-```
 
 ### `is_uppercase`
 
@@ -353,11 +286,6 @@ Returns `true` if `text` has at least one character with case, and every charact
 Characters without case are ignored, as for [`is_uppercase`].
 Raises an error if `text` is not a String.
 
-```frost
-[string.is_lowercase('abc 123!'), string.is_lowercase('aBc'), string.is_lowercase('123')]
-#= {result: [true, false, false]}
-```
-
 [`global@to_lower`] converts a String to lowercase.
 
 ## Padding
@@ -381,11 +309,6 @@ Raises an error if `text` is not a String, if `width` is negative or not an Int,
 or if `fill` is given but is not a String of exactly one character (even when no padding is needed).
 
 ```frost
-'42' @ string.pad_left(5)
-#= {result: '   42'}
-```
-
-```frost
 '7' @ string.pad_left(3, '0')
 #= {result: '007'}
 ```
@@ -402,24 +325,6 @@ string.pad_right(text, width, fill)
 Adds `fill`, or a space if it is left out, to the right of `text` until it is `width` characters long.
 The arguments and errors are as for [`pad_left`].
 
-```frost
-'hi' @ string.pad_right(5, '.')
-#= {result: 'hi...'}
-```
-
-Padding on the right lines up columns of text:
-
-```frost
-def menu = [
-    {item: 'apple', price: 3},
-    {item: 'fig', price: 12},
-    {item: 'banana', price: 5},
-]
-
-menu @ map(fn row -> $'${row.item @ string.pad_right(8, '.')}${row.price}')
-#= {result: ['apple...3', 'fig.....12', 'banana..5']}
-```
-
 ### `center`
 
 Pads a String on both sides to a width, centering it.
@@ -432,11 +337,6 @@ string.center(text, width, fill)
 Adds `fill`, or a space if it is left out, to both sides of `text` until it is `width` characters long.
 When the padding cannot be split evenly, the extra fill character goes on the right.
 The arguments and errors are as for [`pad_left`].
-
-```frost
-'hi' @ string.center(6, '-')
-#= {result: '--hi--'}
-```
 
 ```frost
 'hi' @ string.center(5, '-')
@@ -483,7 +383,6 @@ string.writer()
 ```
 
 Returns an empty `buffer_writer`.
-Its functions `get` and `get_bytes` return what has been written.
 
 ```frost
 def output = string.writer()

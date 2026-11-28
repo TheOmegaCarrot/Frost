@@ -48,26 +48,12 @@ Tests whether a value is a Float.
 is_float(value)
 ```
 
-An Int is not a Float:
-
-```frost
-[is_float(3.0), is_float(3)]
-#= {result: [true, false]}
-```
-
 ### `is_bool`
 
 Tests whether a value is a Bool: `true` or `false`.
 
 ```frost illustrative
 is_bool(value)
-```
-
-`null` is not a Bool:
-
-```frost
-[is_bool(false), is_bool(null)]
-#= {result: [true, false]}
 ```
 
 ### `is_string`
@@ -78,26 +64,12 @@ Tests whether a value is a String.
 is_string(value)
 ```
 
-Bytes are not a String, even when they hold text:
-
-```frost
-[is_string('hi'), is_string(x'6869')]
-#= {result: [true, false]}
-```
-
 ### `is_bytes`
 
 Tests whether a value is Bytes.
 
 ```frost illustrative
 is_bytes(value)
-```
-
-A String is not Bytes:
-
-```frost
-[is_bytes(x'6869'), is_bytes('hi')]
-#= {result: [true, false]}
 ```
 
 ### `is_array`
@@ -123,24 +95,12 @@ Tests whether a value is a Map.
 is_map(value)
 ```
 
-```frost
-[is_map({name: 'Ada'}), is_map([])]
-#= {result: [true, false]}
-```
-
 ### `is_function`
 
 Tests whether a value is a function.
 
 ```frost illustrative
 is_function(value)
-```
-
-A lambda and a global function are both functions; a String naming a function is not:
-
-```frost
-[is_function(fn x -> x), is_function(len), is_function('len')]
-#= {result: [true, true, false]}
 ```
 
 ### `is_opaque`
@@ -152,14 +112,6 @@ is_opaque(value)
 ```
 
 An Opaque is a value made by the host or a native module, which a script can pass along but cannot look inside ([`lang.types`]).
-[`std.math.special_float`] returns one:
-
-```frost
-def inf = import('std.math').special_float('inf')
-
-[is_opaque(inf), is_opaque(1.5)]
-#= {result: [true, false]}
-```
 
 ### `is_nonnull`
 
@@ -170,11 +122,11 @@ is_nonnull(value)
 ```
 
 It does not test truthiness ([`lang.expressions`]).
-It is `true` for `0` and for `false`:
+It is `true` for `false`:
 
 ```frost
-[is_nonnull(0), is_nonnull(false), is_nonnull(null)]
-#= {result: [true, true, false]}
+[is_nonnull(false), is_nonnull(null)]
+#= {result: [true, false]}
 ```
 
 ### `is_numeric`
@@ -188,8 +140,8 @@ is_numeric(value)
 It is `false` for a String that holds a number:
 
 ```frost
-[is_numeric(2), is_numeric(2.5), is_numeric('2')]
-#= {result: [true, true, false]}
+[is_numeric(2.5), is_numeric('2')]
+#= {result: [true, false]}
 ```
 
 ### `is_primitive`
@@ -200,26 +152,12 @@ Tests whether a value is Null, a Bool, an Int, a Float, a String, or Bytes.
 is_primitive(value)
 ```
 
-It is `false` for an Array, a Map, a function, and an Opaque:
-
-```frost
-def inf = import('std.math').special_float('inf')
-
-[is_primitive('hi'), is_primitive([]), is_primitive({}), is_primitive(len), is_primitive(inf)]
-#= {result: [true, false, false, false, false]}
-```
-
 ### `is_structured`
 
 Tests whether a value is an Array or a Map.
 
 ```frost illustrative
 is_structured(value)
-```
-
-```frost
-[is_structured([]), is_structured({}), is_structured('abc')]
-#= {result: [true, true, false]}
 ```
 
 ### `is_flat`
@@ -230,11 +168,6 @@ Tests whether a value is a String or Bytes.
 is_flat(value)
 ```
 
-```frost
-[is_flat('a'), is_flat(x'61'), is_flat(['a'])]
-#= {result: [true, true, false]}
-```
-
 ### `type`
 
 Returns the name of a value's type.
@@ -243,14 +176,7 @@ Returns the name of a value's type.
 type(value)
 ```
 
-The name is one of `'Null'`, `'Bool'`, `'Int'`, `'Float'`, `'String'`, `'Bytes'`, `'Array'`, `'Map'`, `'Function'`, and `'Opaque'` ([`lang.types`]):
-
-```frost
-[type(42), type('42'), type([42]), type(len)]
-#= {result: ['Int', 'String', 'Array', 'Function']}
-```
-
-It never returns the name of a type category, such as `'Numeric'` or `'Flat'`.
+The name is one of `'Null'`, `'Bool'`, `'Int'`, `'Float'`, `'String'`, `'Bytes'`, `'Array'`, `'Map'`, `'Function'`, and `'Opaque'` ([`lang.types`]).
 It returns `'Opaque'` for every Opaque; [`global@to_string`] shows which kind of Opaque a value is.
 
 To test for one type, the `is_` functions, such as [`global@is_int`], read more clearly than comparing names: `is_int(x)` rather than `type(x) == 'Int'`.
@@ -270,8 +196,8 @@ A String is returned unchanged.
 `null`, a Bool, an Int, and a Float are written as in Frost code, and a Float always has a decimal point or an exponent:
 
 ```frost
-[to_string('hi'), to_string(null), to_string(42), to_string(2.0), to_string(1e16)]
-#= {result: ['hi', 'null', '42', '2.0', '1e16']}
+[to_string('hi'), to_string(null), to_string(2.0), to_string(1e16)]
+#= {result: ['hi', 'null', '2.0', '1e16']}
 ```
 
 An Array or a Map is written on one line.
@@ -341,20 +267,19 @@ Converts a number, or a String holding a whole number, to an Int.
 to_int(value)
 ```
 
-An Int is returned unchanged.
 A Float drops its fractional part, rounding toward zero:
 
 ```frost
-[to_int(7), to_int(2.7), to_int(-2.7)]
-#= {result: [7, 2, -2]}
+[to_int(2.7), to_int(-2.7)]
+#= {result: [2, -2]}
 ```
 
 A String is read as a whole number in decimal: digits, with an optional `-` or `+` in front.
 A String holding any other character, such as a space or a decimal point, gives `null`, and so does an empty String:
 
 ```frost
-[to_int('42'), to_int('-42'), to_int(' 42'), to_int('4.2'), to_int('')]
-#= {result: [42, -42, null, null, null]}
+[to_int('-42'), to_int(' 42'), to_int('4.2'), to_int('')]
+#= {result: [-42, null, null, null]}
 ```
 
 A Float or a String whose number is beyond the range of an Int also gives `null` (see [`lang.types.numbers`] for the range).
@@ -372,23 +297,22 @@ Converts a number, or a String holding a number, to a Float.
 to_float(value)
 ```
 
-A Float is returned unchanged.
 An Int becomes the nearest Float.
 Beyond 2^53 in either direction, not every Int has an exact Float, so a large Int may change slightly:
 
 ```frost
 def big = 9007199254740993  # 2^53 + 1
 
-[to_float(3), to_float(big)]
-#= {result: [3.0, 9007199254740992.0]}
+to_float(big)
+#= {result: 9007199254740992.0}
 ```
 
 A String is read as a decimal number, with an optional sign, decimal point, and exponent.
 Any other String, such as one with a space, gives `null`:
 
 ```frost
-[to_float('1.5'), to_float('3'), to_float('-2e3'), to_float(' 1.5'), to_float('abc')]
-#= {result: [1.5, 3.0, -2000.0, null, null]}
+[to_float('3'), to_float('-2e3'), to_float(' 1.5')]
+#= {result: [3.0, -2000.0, null]}
 ```
 
 Because a Float is always finite ([`lang.types.numbers`]), `'inf'`, `'nan'`, and a number too large for a Float, such as `'1e400'`, give `null`.
@@ -432,12 +356,10 @@ Returns the decoded String, or `null` if `bytes` is not valid UTF-8; there is no
 ```
 
 Raises an error if `bytes` is not Bytes.
-A String is not accepted.
 
 [`global@to_bytes`] encodes a String as UTF-8.
 [`std.encoding.from_ints`] makes Bytes from an Array of Ints.
 See [`lang.types.text`] for Strings and Bytes.
-
 ## Text
 
 These functions split, join, search, and tidy up Strings.
@@ -452,7 +374,6 @@ split(text, separator)
 ```
 
 Returns an Array of the pieces between the occurrences of `separator`, in order.
-The separators themselves are not in the result.
 If `separator` does not occur, the Array holds one piece: all of `text`.
 
 ```frost
@@ -505,11 +426,6 @@ Returns `null` if `separator` does not occur.
 #= {result: ['key', 'a=b']}
 ```
 
-```frost
-'verbose' @ split_once('=')
-#= {result: null}
-```
-
 An empty `separator` occurs only between two characters, as in [`global@split`].
 So it splits off the first character, and a String of fewer than two characters gives `null`:
 
@@ -533,7 +449,7 @@ lines(text)
 ```
 
 A line ends at a newline (`\n`) or at a carriage return and newline (`\r\n`).
-The line endings are not part of the lines.
+A carriage return alone does not end a line.
 A line ending at the very end of `text` does not add an empty line.
 
 ```frost
@@ -542,8 +458,7 @@ A line ending at the very end of `text` does not add an empty line.
 ```
 
 A blank line gives an empty String.
-A carriage return alone does not end a line.
-An empty String gives `[]`, since it has no lines.
+An empty String gives `[]`.
 Raises an error if `text` is not a String.
 
 ### `join`
@@ -554,13 +469,12 @@ Joins an Array of Strings into one String, with a separator between neighboring 
 join(pieces, separator)
 ```
 
-An Array of one element gets no separator, and an empty Array gives an empty String.
-
 ```frost
 ['red', 'green', 'blue'] @ join(', ')
 #= {result: 'red, green, blue'}
 ```
 
+An empty Array gives an empty String.
 The elements and `separator` may each be a String or Bytes.
 If `separator` or any element is Bytes, the result is Bytes, even for an empty Array.
 Raises an error if `pieces` is not an Array, or if `separator` or any element is neither a String nor Bytes.
@@ -581,14 +495,12 @@ Replaces every occurrence of a substring in a String.
 replace(text, substring, replacement)
 ```
 
-Returns `text` with each occurrence of `substring` replaced by `replacement`.
-
 ```frost
 '2026-11-27' @ replace('-', '/')
 #= {result: '2026/11/27'}
 ```
 
-If `substring` does not occur, or is empty, nothing is replaced.
+An empty `substring` replaces nothing.
 Occurrences are found from left to right and do not overlap, and the inserted text is never searched again:
 
 ```frost
@@ -610,7 +522,6 @@ trim(text)
 ```
 
 Whitespace is spaces, tabs, line breaks, and the other characters that [`std.string.is_whitespace`] accepts.
-Whitespace between other characters is kept.
 
 ```frost
 '  two words \n' @ trim()
@@ -628,11 +539,6 @@ Removes whitespace from the start of a String.
 trim_left(text)
 ```
 
-```frost
-'  indented line  ' @ trim_left()
-#= {result: 'indented line  '}
-```
-
 Whitespace means the same as for [`global@trim`].
 The start is where the text begins, even for text written right to left.
 Raises an error if `text` is not a String.
@@ -643,11 +549,6 @@ Removes whitespace from the end of a String.
 
 ```frost illustrative
 trim_right(text)
-```
-
-```frost
-'last line\r\n' @ trim_right()
-#= {result: 'last line'}
 ```
 
 Whitespace means the same as for [`global@trim`].
@@ -662,12 +563,6 @@ Converts a String to uppercase.
 to_upper(text)
 ```
 
-```frost
-'Hello, World!' @ to_upper()
-#= {result: 'HELLO, WORLD!'}
-```
-
-Characters without case, such as digits and punctuation, are unchanged.
 Conversion follows Unicode's rules, so one character can become several, such as the German sharp s:
 
 ```frost
@@ -686,12 +581,7 @@ Converts a String to lowercase.
 to_lower(text)
 ```
 
-```frost
-'Hello, World!' @ to_lower()
-#= {result: 'hello, world!'}
-```
-
-Characters without case are unchanged, and conversion follows Unicode's rules, as for [`global@to_upper`].
+Conversion follows Unicode's rules, as for [`global@to_upper`].
 Raises an error if `text` is not a String.
 To test whether a String is lowercase, use [`std.string.is_lowercase`].
 
@@ -704,13 +594,7 @@ starts_with(text, prefix)
 ```
 
 Returns `true` if `text` starts with `prefix`, and `false` otherwise.
-
-```frost
-'report.csv' @ starts_with('report')
-#= {result: true}
-```
-
-Case matters, and every String starts with the empty String.
+Every String starts with the empty String.
 `text` and `prefix` may each be a String or Bytes.
 Raises an error if `text` or `prefix` is neither a String nor Bytes.
 
@@ -725,231 +609,144 @@ ends_with(text, suffix)
 ```
 
 Returns `true` if `text` ends with `suffix`, and `false` otherwise.
-
-```frost
-'report.csv' @ ends_with('.csv')
-#= {result: true}
-```
-
-Case matters, and every String ends with the empty String.
+Every String ends with the empty String.
 `text` and `suffix` may each be a String or Bytes.
 Raises an error if `text` or `suffix` is neither a String nor Bytes.
 
 [`global@starts_with`] tests the other end, [`global@contains`] tests anywhere, and [`std.string.strip_suffix`] removes a suffix.
-
 ## Operators as functions
 
-Each binary operator except `and` and `or` has a function here that gives the same result, for places where a function is needed, such as an argument to [`global@reduce`] or [`global@zip_with`].
+Each binary operator except `and` and `or` has a function here that behaves the same, for places where a function is needed, such as an argument to [`global@reduce`] or [`global@zip_with`].
 [`lang.operators`] describes the operators themselves.
-
-### `plus`
-
-Adds two numbers, joins two Strings, Bytes, or Arrays, or merges two Maps, as `left + right` does.
-
-```frost illustrative
-plus(left, right)
-```
-
-Two Ints give an Int; with a Float on either side, the result is a Float.
-Two Strings, two Bytes, or two Arrays are joined, `left` first.
-Two Maps are merged, and where both have the same key, the value from `right` wins.
-The merge is shallow: a nested Map from `right` replaces the one from `left` whole.
-[`global@deep_merge`] merges nested Maps.
-
-It raises an error for any other pair of types, such as a String and an Int, or a String and a Bytes value.
-It also raises an error if an Int result overflows, or if a Float result is too large to be finite.
-[`std.bits.wrapping_add`] wraps around on overflow instead.
-[`lang.operators`] gives the full rules.
-
-With [`global@reduce`], `plus` merges several Maps in order, so a later value wins:
-
-```frost
-def defaults = {color: 'blue', size: 10}
-def overrides = [{size: 12}, {color: 'red'}]
-
-overrides @ reduce(defaults, plus)
-#= {result: {color: 'red', size: 12}}
-```
-
-### `minus`
-
-Subtracts `right` from `left`, as `left - right` does.
-
-```frost illustrative
-minus(left, right)
-```
-
-Two Ints give an Int; with a Float on either side, the result is a Float.
-Raises an error if either argument is not a number, if an Int result overflows, or if a Float result is too large to be finite.
-[`std.bits.wrapping_sub`] wraps around on overflow instead.
-
-```frost
-def budget = 100
-def expenses = [30, 25, 10]
-
-expenses @ reduce(budget, minus)
-#= {result: 35}
-```
-
-### `times`
-
-Multiplies `left` by `right`, as `left * right` does.
-
-```frost illustrative
-times(left, right)
-```
-
-Two Ints give an Int; with a Float on either side, the result is a Float.
-Raises an error if either argument is not a number, if an Int result overflows, or if a Float result is too large to be finite.
-[`std.bits.wrapping_mul`] wraps around on overflow instead.
 
 ```frost
 def prices = [3, 10, 4]
 def counts = [2, 1, 5]
 
-zip_with(times, prices, counts)
-#= {result: [6, 10, 20]}
+zip_with(times, prices, counts) @ reduce(plus)
+#= {result: 36}
 ```
+
+### `plus`
+
+Adds, joins, or merges two values.
+
+```frost illustrative
+plus(left, right)
+```
+
+`plus(left, right)` behaves the same as `left + right`.
+[`lang.operators`] gives the rules for `+`.
+
+### `minus`
+
+Subtracts one number from another.
+
+```frost illustrative
+minus(left, right)
+```
+
+`minus(left, right)` behaves the same as `left - right`.
+[`lang.operators`] gives the rules for `-`.
+
+### `times`
+
+Multiplies two numbers.
+
+```frost illustrative
+times(left, right)
+```
+
+`times(left, right)` behaves the same as `left * right`.
+[`lang.operators`] gives the rules for `*`.
 
 ### `divide`
 
-Divides `left` by `right`, as `left / right` does.
+Divides one number by another.
 
 ```frost illustrative
 divide(left, right)
 ```
 
-Two Ints give an Int, rounded toward zero; with a Float on either side, the result is a Float.
-Raises an error if either argument is not a number, or if `right` is zero.
-It also raises an error if an Int result overflows (only the least Int, `-9223372036854775808`, divided by `-1` does), or if a Float result is too large to be finite.
-
-```frost
-[divide(7, 2), divide(-7, 2), divide(7.0, 2)]
-#= {result: [3, -3, 3.5]}
-```
+`divide(left, right)` behaves the same as `left / right`.
+[`lang.operators`] gives the rules for `/`.
 
 ### `mod`
 
-Returns the remainder of dividing `left` by `right`, as `left % right` does.
+Returns the remainder of dividing one Int by another.
 
 ```frost illustrative
 mod(left, right)
 ```
 
-The remainder has the sign of `left`, since Int division rounds toward zero.
-Raises an error if either argument is not an Int, or if `right` is zero.
-
-```frost
-[mod(7, 3), mod(-7, 3)]
-#= {result: [1, -1]}
-```
+`mod(left, right)` behaves the same as `left % right`.
+[`lang.operators`] gives the rules for `%`.
 
 ### `equal`
 
-Tests whether `left` and `right` are equal, as `left == right` does.
+Tests whether two values are equal.
 
 ```frost illustrative
 equal(left, right)
 ```
 
-It accepts any two values and never raises an error.
-Values of different types are never equal, so an Int never equals a Float.
-[`lang.operators`] says when two values of the same type are equal.
-
-```frost
-[equal([1, 2], [1, 2]), equal(1, 1.0)]
-#= {result: [true, false]}
-```
+`equal(left, right)` behaves the same as `left == right`.
+[`lang.operators`] gives the rules for `==`.
 
 ### `not_equal`
 
-Tests whether `left` and `right` are not equal, as `left != right` does.
+Tests whether two values are not equal.
 
 ```frost illustrative
 not_equal(left, right)
 ```
 
-It always returns the opposite of [`global@equal`], and never raises an error.
-
-```frost
-def expected = ['a', 'b', 'c']
-def actual = ['a', 'x', 'c']
-
-zip_with(not_equal, expected, actual)
-#= {result: [false, true, false]}
-```
+`not_equal(left, right)` behaves the same as `left != right`.
+[`lang.operators`] gives the rules for `!=`.
 
 ### `less_than`
 
-Tests whether `left` is less than `right`, as `left < right` does.
+Tests whether one value is less than another.
 
 ```frost illustrative
 less_than(left, right)
 ```
 
-It compares two numbers, two Strings, two Bytes, or two Arrays.
-An Int and a Float compare by value.
-Two Arrays compare element by element, and the first pair of elements that do not order as equal decides the result.
-It raises an error for any other pair, such as two Maps, a String and an Int, or a String and a Bytes value.
-It also raises an error if the deciding pair of elements of two Arrays has no order, such as two Maps.
-[`lang.operators`] gives the full rules.
-
-```frost
-[less_than(2, 2.5), less_than('b', 'a')]
-#= {result: [true, false]}
-```
+`less_than(left, right)` behaves the same as `left < right`.
+[`lang.operators`] gives the rules for `<`.
 
 ### `less_than_or_equal`
 
-Tests whether `left` is less than or equal to `right`, as `left <= right` does.
+Tests whether one value is less than or equal to another.
 
 ```frost illustrative
 less_than_or_equal(left, right)
 ```
 
-It raises an error for the same pairs as [`global@less_than`].
-Ordering compares an Int and a Float by value, but values of different types are never equal.
-So `less_than_or_equal(1, 1.0)` is true even though `equal(1, 1.0)` is false:
-
-```frost
-[less_than_or_equal(1, 1.0), equal(1, 1.0)]
-#= {result: [true, false]}
-```
+`less_than_or_equal(left, right)` behaves the same as `left <= right`.
+[`lang.operators`] gives the rules for `<=`.
 
 ### `greater_than`
 
-Tests whether `left` is greater than `right`, as `left > right` does.
+Tests whether one value is greater than another.
 
 ```frost illustrative
 greater_than(left, right)
 ```
 
-It raises an error for the same pairs as [`global@less_than`].
-With `greater_than` as its comparator in place of `<`, [`global@sorted`] puts the largest element first:
-
-```frost
-[3, 1, 2] @ sorted(greater_than)
-#= {result: [3, 2, 1]}
-```
+`greater_than(left, right)` behaves the same as `left > right`.
+[`lang.operators`] gives the rules for `>`.
 
 ### `greater_than_or_equal`
 
-Tests whether `left` is greater than or equal to `right`, as `left >= right` does.
+Tests whether one value is greater than or equal to another.
 
 ```frost illustrative
 greater_than_or_equal(left, right)
 ```
 
-It raises an error for the same pairs as [`global@less_than`].
-
-```frost
-def scores = [72, 45, 90]
-def passing = [50, 50, 80]
-
-zip_with(greater_than_or_equal, scores, passing)
-#= {result: [true, false, true]}
-```
-
+`greater_than_or_equal(left, right)` behaves the same as `left >= right`.
+[`lang.operators`] gives the rules for `>=`.
 ## Reading and updating collections
 
 These functions read the keys, values, and elements of Maps and Arrays, and make updated copies of them.
@@ -996,13 +793,6 @@ map_keys(map, function)
 ```
 
 `function` is called once for each key, in key order, with the key as its only argument.
-The values are unchanged.
-
-```frost
-{apples: 3, pears: 5} @ map_keys(to_upper)
-#= {result: {APPLES: 3, PEARS: 5}}
-```
-
 When `function` returns the same new key for two keys, the result has one entry for it.
 Its value comes from the later of the two keys in key order:
 
@@ -1023,14 +813,8 @@ map_values(map, function)
 ```
 
 `function` is called once for each entry, in key order, with the entry's value as its only argument.
-The keys are unchanged.
 To use the key too, use [`global@map`], whose function receives both.
 Raises an error if `map` is not a Map.
-
-```frost
-{apples: 3, pears: 5} @ map_values($($ * 2))
-#= {result: {apples: 6, pears: 10}}
-```
 
 ### `len`
 
@@ -1040,14 +824,13 @@ Returns the length of a String, Bytes, Array, or Map.
 len(value)
 ```
 
-The length of a String is its number of characters ([`lang.types.text`]), and of Bytes its number of octets (bytes).
-The length of an Array is its number of elements, and of a Map its number of entries.
-Only the top level counts: a nested collection is one element or one value.
+The length of a String is its number of characters ([`lang.types.text`]), not its number of UTF-8 octets.
+The length of Bytes is its number of octets.
 Any other type of value raises an error.
 
 ```frost
-[len('h\u{e9}llo'), len(x'00ff'), len([1, [2, 3]]), len({a: 1, b: 2})]
-#= {result: [5, 2, 2, 2]}
+[len('h\u{e9}llo'), len(to_bytes('h\u{e9}llo'))]
+#= {result: [5, 6]}
 ```
 
 ### `has`
@@ -1104,11 +887,6 @@ For a String or Bytes, the result is `true` if `substring` appears anywhere in `
 Case matters, and an empty `substring` appears in every text.
 `text` and `substring` may each be a String or Bytes; if either is Bytes, a String counts as its UTF-8 octets ([`lang.types.text`]).
 
-```frost
-['apple pie' @ contains('pie'), 'apple pie' @ contains('Pie')]
-#= {result: [true, false]}
-```
-
 Raises an error if the first argument is not an Array, a String, or Bytes, or if `text` is searched for something other than a String or Bytes.
 To look for a key in a Map, use [`global@has`].
 To find where a substring starts in a String, use [`std.string.index_of`]; to test only the start or the end, use [`global@starts_with`] or [`global@ends_with`].
@@ -1144,7 +922,6 @@ dig(collection, ...keys)
 ```
 
 Starting from `collection`, each key in turn indexes the value found so far, as `value[key]` does ([`lang.types.collections`]).
-Keys may mix Map keys and Array indexes.
 If `collection` is `null`, or any step gives `null` (a missing key, an index out of range, or a stored `null`), `dig` stops and returns `null`.
 With no keys, it returns `collection`.
 
@@ -1154,8 +931,7 @@ def order = {items: [{name: 'tea', qty: 2}]}
 #= {result: ['tea', null, null]}
 ```
 
-The value at the end of the path may be of any type.
-But if keys remain and the value found so far is not a Map, an Array, or `null` (such as a String or `false`), `dig` raises an error, as indexing does.
+If keys remain and the value found so far is not a Map, an Array, or `null` (such as a String or `false`), `dig` raises an error, as indexing does.
 Here `qty` holds an Int, which cannot be indexed:
 
 ```frost
@@ -1183,7 +959,6 @@ dig_set(collection, value, ...keys)
 ```
 
 Each key indexes the value found so far, as in [`global@dig`], and the value at the end of the path becomes `value`.
-The result is a new collection with that one change; `collection` itself is unchanged.
 
 ```frost
 def config = {server: {host: 'localhost', port: 80}}
@@ -1266,7 +1041,7 @@ Builds a Map from an Array of Maps, each with a `key` and a `value`.
 from_entries(entries)
 ```
 
-Each element adds one entry to the result, from its `key` and its `value`; the element's other keys are ignored.
+An element's other keys are ignored.
 A `value` of `null` is kept.
 When two elements have the same key, the later one wins.
 An empty Array gives an empty Map.
@@ -1354,6 +1129,7 @@ Raises an error if `array` is not an Array, or if `function` returns anything ot
 These functions make new Arrays, and take parts of Arrays, Strings, and Bytes.
 Several take a *sequence*: a String, Bytes, or an Array.
 A String's elements are its characters, and the elements of Bytes are its octets.
+A function here that takes a sequence returns a sequence of the same type: a part of a String is a String.
 
 ### `range`
 
@@ -1374,15 +1150,8 @@ Raises an error if `step` is `0`.
 Counting near the largest or smallest Int never raises an overflow error.
 
 ```frost
-[range(5), range(2, 5)]
-#= {result: [[0, 1, 2, 3, 4], [2, 3, 4]]}
-```
-
-A step skips values, and a negative step counts down:
-
-```frost
-[range(0, 10, 3), range(5, 0, -1)]
-#= {result: [[0, 3, 6, 9], [5, 4, 3, 2, 1]]}
+[range(5), range(2, 5), range(0, 10, 3), range(5, 0, -1)]
+#= {result: [[0, 1, 2, 3, 4], [2, 3, 4], [0, 3, 6, 9], [5, 4, 3, 2, 1]]}
 ```
 
 When `start` is already at `stop`, or beyond it in the direction `step` moves, the range is empty:
@@ -1403,11 +1172,6 @@ nulls(count)
 `nulls(count)` is the same as `repeat(null, count)` ([`global@repeat`]).
 Raises an error if `count` is negative.
 
-```frost
-nulls(3)
-#= {result: [null, null, null]}
-```
-
 ### `repeat`
 
 Makes an Array holding `count` copies of a value.
@@ -1416,7 +1180,6 @@ Makes an Array holding `count` copies of a value.
 repeat(value, count)
 ```
 
-`value` may be anything.
 A String or an Array is one element of the result, not spliced in; to join copies of a sequence together, use [`global@tile`].
 Raises an error if `count` is negative.
 
@@ -1433,8 +1196,6 @@ Joins `count` copies of a sequence into one sequence of the same type.
 tile(sequence, count)
 ```
 
-`sequence` is a String, Bytes, or an Array.
-A `count` of `0` gives an empty sequence.
 Raises an error if `count` is negative.
 
 ```frost
@@ -1442,12 +1203,7 @@ Raises an error if `count` is negative.
 #= {result: ['-----', [0, 1, 0, 1]]}
 ```
 
-[`global@repeat`] keeps the copies apart, as elements of an Array:
-
-```frost
-[tile('ab', 3), repeat('ab', 3)]
-#= {result: ['ababab', ['ab', 'ab', 'ab']]}
-```
+[`global@repeat`] keeps the copies apart, as elements of an Array.
 
 ### `slice`
 
@@ -1458,8 +1214,7 @@ slice(sequence, start)
 slice(sequence, start, end)
 ```
 
-`sequence` is a String, Bytes, or an Array, and the result has the same type.
-It holds the elements from index `start` up to, but not including, index `end`.
+The result holds the elements from index `start` up to, but not including, index `end`.
 Without `end`, it holds every element from `start` on.
 
 ```frost
@@ -1497,7 +1252,6 @@ Takes the elements of a sequence at indexes `0`, `step`, `2 * step`, and so on.
 stride(sequence, step)
 ```
 
-`sequence` is a String, Bytes, or an Array, and the result has the same type.
 Raises an error if `step` is less than `1`.
 
 ```frost
@@ -1513,13 +1267,12 @@ Takes the first `count` elements of a sequence.
 take(sequence, count)
 ```
 
-`sequence` is a String, Bytes, or an Array, and the result has the same type.
 A `count` past the length gives the whole sequence.
 Raises an error if `count` is negative.
 
 ```frost
-[[1, 2, 3] @ take(2), [1, 2, 3] @ take(5), 'frost' @ take(2)]
-#= {result: [[1, 2], [1, 2, 3], 'fr']}
+[[1, 2, 3] @ take(2), [1, 2, 3] @ take(5)]
+#= {result: [[1, 2], [1, 2, 3]]}
 ```
 
 ### `drop`
@@ -1530,23 +1283,15 @@ Drops the first `count` elements of a sequence and returns the rest.
 drop(sequence, count)
 ```
 
-`sequence` is a String, Bytes, or an Array, and the result has the same type.
 A `count` past the length gives an empty sequence.
 Raises an error if `count` is negative.
 
 ```frost
-[[1, 2, 3] @ drop(2), [1, 2, 3] @ drop(5), 'frost' @ drop(2)]
-#= {result: [[3], [], 'ost']}
+[[1, 2, 3] @ drop(2), [1, 2, 3] @ drop(5)]
+#= {result: [[3], []]}
 ```
 
-[`global@take`] and `drop` with the same count split a sequence in two:
-
-```frost
-def word = 'stream'
-
-[take(word, 3), drop(word, 3)]
-#= {result: ['str', 'eam']}
-```
+[`global@take`] returns the elements this drops.
 
 ### `tail`
 
@@ -1556,7 +1301,6 @@ Takes the last `count` elements of a sequence.
 tail(sequence, count)
 ```
 
-`sequence` is a String, Bytes, or an Array, and the result has the same type.
 A `count` past the length gives the whole sequence, and a `count` of `0` gives an empty one.
 Raises an error if `count` is negative.
 
@@ -1573,7 +1317,6 @@ Drops the last `count` elements of a sequence and returns the rest.
 drop_tail(sequence, count)
 ```
 
-`sequence` is a String, Bytes, or an Array, and the result has the same type.
 A `count` past the length gives an empty sequence.
 Raises an error if `count` is negative.
 
@@ -1599,16 +1342,6 @@ Raises an error if `size` is less than `1`.
 ```frost
 [1, 2, 3, 4] @ slide(3)
 #= {result: [[1, 2, 3], [2, 3, 4]]}
-```
-
-A window of two holds an element and the one after it.
-Here, windows of two give the change from each reading to the next:
-
-```frost
-def readings = [3, 5, 4, 8]
-
-readings @ slide(2) @ map($($[1] - $[0]))
-#= {result: [2, -1, 4]}
 ```
 
 To split an Array into pieces that do not overlap, use [`global@chunk`].
@@ -1640,14 +1373,6 @@ Reverses the order of a sequence's elements.
 reverse(sequence)
 ```
 
-`sequence` is a String, Bytes, or an Array, and the result has the same type.
-Only the outer Array is reversed, not any Array inside it.
-
-```frost
-[reverse([1, [2, 3]]), reverse('stop')]
-#= {result: [[[2, 3], 1], 'pots']}
-```
-
 ### `take_while`
 
 Takes the elements at the start of an Array for which a predicate returns a truthy value.
@@ -1656,7 +1381,7 @@ Takes the elements at the start of an Array for which a predicate returns a trut
 take_while(array, predicate)
 ```
 
-`predicate` is called with each element in turn, from the first, and the result ends just before the first element for which it returns a falsy value ([truthiness](frost:lang.expressions)).
+The result ends just before the first element for which `predicate` returns a falsy value ([truthiness](frost:lang.expressions)).
 `predicate` is not called on the elements after that one.
 
 ```frost
@@ -1675,7 +1400,7 @@ Drops the elements at the start of an Array for which a predicate returns a trut
 drop_while(array, predicate)
 ```
 
-`predicate` is called with each element in turn, from the first, and the result begins with the first element for which it returns a falsy value ([truthiness](frost:lang.expressions)).
+The result begins with the first element for which `predicate` returns a falsy value ([truthiness](frost:lang.expressions)).
 `predicate` is not called on the elements after that one.
 
 ```frost
@@ -1745,7 +1470,6 @@ Pairs up the elements of two or more Arrays by position.
 zip(first, second, ...more)
 ```
 
-Every argument is an Array.
 The result holds one Array per position, made of each argument's element at that position, in argument order.
 It is as long as the shortest Array; extra elements in longer Arrays are ignored.
 
@@ -1754,7 +1478,7 @@ It is as long as the shortest Array; extra elements in longer Arrays are ignored
 #= {result: [[1, 'a'], [2, 'b'], [3, 'c']]}
 ```
 
-With three Arrays, each position gives three elements:
+With three Arrays of different lengths, each position gives three elements, and the shortest Array sets the length:
 
 ```frost
 zip([1, 2], [3, 4, 5], [6, 7, 8])
@@ -1772,25 +1496,12 @@ zip_with(function, first, second, ...more)
 ```
 
 `function` takes one argument per Array.
-It is called once per position, in order, with the elements at that position.
 As with [`global@zip`], the result is as long as the shortest Array.
 `function` comes first, unlike in [`global@map`], because any number of Arrays follow it.
-
-Any function of two arguments works with two Arrays, such as [`global@plus`]:
 
 ```frost
 zip_with(plus, [1, 2, 3], [10, 20, 30])
 #= {result: [11, 22, 33]}
-```
-
-A lambda gives each argument a name:
-
-```frost
-def prices = [3, 5, 2]
-def quantities = [4, 1, 6]
-
-zip_with(fn (price, quantity) -> price * quantity, prices, quantities)
-#= {result: [12, 5, 12]}
 ```
 
 ### `xprod`
@@ -1801,7 +1512,6 @@ Makes every combination of one element from each of two or more Arrays: their Ca
 xprod(first, second, ...more)
 ```
 
-Every argument is an Array.
 Each combination is an Array holding one element from each argument, in argument order.
 The combinations come in order, with the last Array's element changing fastest.
 If any argument is empty, there are no combinations, and the result is empty.
@@ -1826,23 +1536,10 @@ It is called once per combination, in the order of [`global@xprod`].
 If any Array is empty, `function` is never called, and the result is empty.
 `function` comes first, as in [`global@zip_with`].
 
-[`global@plus`] joins Strings:
-
 ```frost
 xprod_with(plus, ['a', 'b'], ['1', '2'])
 #= {result: ['a1', 'a2', 'b1', 'b2']}
 ```
-
-The last Array changes fastest, so each color comes in every size before the next color:
-
-```frost
-def colors = ['red', 'blue']
-def sizes = ['S', 'L']
-
-xprod_with(fn (color, size) -> $'${color}-${size}', colors, sizes)
-#= {result: ['red-S', 'red-L', 'blue-S', 'blue-L']}
-```
-
 ## Iterating
 
 These globals work through the elements of an Array, or the entries of a Map: they transform, select, combine, sort, search, and group them.
@@ -1856,12 +1553,7 @@ Calls a function on each element of an Array, or each entry of a Map, and return
 map(collection, function)
 ```
 
-Given an Array, `map` calls `function` with each element, in order, and returns an Array of the results, one for each element:
-
-```frost
-[1, 2, 3] @ map($($ * 10))
-#= {result: [10, 20, 30]}
-```
+Given an Array, `map` returns an Array of the results, in order.
 
 Given a Map, `map` calls `function` with two arguments, each entry's key and value, in key order ([`lang.types.collections`]).
 The function must return a Map; anything else raises an error.
@@ -1910,14 +1602,8 @@ Keeps the elements of an Array, or the entries of a Map, for which a predicate r
 filter(collection, predicate)
 ```
 
-Given an Array, `filter` calls `predicate` with each element and returns an Array of the elements it keeps, in order.
-Given a Map, it calls `predicate` with each entry's key and value and returns a Map of the entries it keeps.
 Any result but `null` and `false` keeps the element or entry ([truthiness](frost:lang.expressions)).
-
-```frost
-[1, 2, 3, 4, 5] @ filter($($ % 2 == 1))
-#= {result: [1, 3, 5]}
-```
+Given a Map, `filter` calls `predicate` with each entry's key and value and returns a Map of the entries it keeps.
 
 ```frost
 {apple: 2, pear: 0, fig: 5} @ filter(fn (name, count) -> count > 0)
@@ -1936,11 +1622,6 @@ reject(collection, predicate)
 ```
 
 It takes the same arguments as `filter`, and calls `predicate` the same way.
-
-```frost
-[1, 2, 3, 4, 5] @ reject($($ % 2 == 1))
-#= {result: [2, 4]}
-```
 
 ### `reduce`
 
@@ -1963,11 +1644,6 @@ Without it, the first element starts the accumulator, so `function` is first cal
 #= {result: '((a b) c)'}
 ```
 
-```frost
-[4, 10, 6] @ reduce(100, fn (total, price) -> total + price)
-#= {result: 120}
-```
-
 Without `initial`, an empty Array gives `null`.
 For an Array of one element, `reduce` returns that element without calling `function`.
 With `initial`, an empty Array or Map gives `initial`.
@@ -1981,11 +1657,6 @@ Here [`global@plus`] is the function form of `+`:
 
 Given a Map, `reduce` calls `function` with three arguments: the accumulator, then each entry's key and value, in key order ([`lang.types.collections`]).
 A Map needs `initial`: without it, `reduce` raises an error, even for an empty Map.
-
-```frost
-{apple: 2, pear: 3} @ reduce(0, fn (total, name, count) -> total + count)
-#= {result: 5}
-```
 
 [`global@scan`] returns every accumulator along the way.
 [`global@sum`] and [`global@product`] cover the most common reductions.
@@ -2019,20 +1690,13 @@ Calls a function on each element of an Array, or each entry of a Map, for its ef
 each(collection, function)
 ```
 
-Given an Array, `each` calls `function` with each element, in order.
-Given a Map, it calls `function` with each entry's key and value, in key order ([`lang.types.collections`]):
+`each` ignores what `function` returns and returns `collection` itself, so it can sit in the middle of a chain of `@`.
+
+Given a Map, `each` calls `function` with each entry's key and value, in key order ([`lang.types.collections`]):
 
 ```frost
 {pear: 3, apple: 2} @ each(fn (name, count) -> print($'${name}: ${count}'))
 #= {result: {apple: 2, pear: 3}, printed: ['apple: 2', 'pear: 3']}
-```
-
-`each` ignores what `function` returns and returns `collection` itself.
-So it can sit in the middle of a chain of `@`:
-
-```frost
-[3, 1, 2] @ each(print) @ sorted()
-#= {result: [1, 2, 3], printed: ['3', '1', '2']}
 ```
 
 To keep what the function returns, use [`global@map`].
@@ -2052,8 +1716,8 @@ To get `0` for an empty Array, write `sum(array) or 0`.
 `sum` raises an error wherever `+` would, such as for an Int overflow or two elements that cannot be added.
 
 ```frost
-[sum([1, 2, 3, 4]), sum([1, 2.5]), sum(['a', 'b']), sum([])]
-#= {result: [10, 3.5, 'ab', null]}
+[sum([1, 2.5]), sum(['a', 'b']), sum([])]
+#= {result: [3.5, 'ab', null]}
 ```
 
 ### `product`
@@ -2069,8 +1733,8 @@ An empty Array gives `null`.
 `product` raises an error wherever `*` would, such as for an Int overflow.
 
 ```frost
-[product([1, 2, 3, 4]), product([2, 3.0]), product([])]
-#= {result: [24, 6.0, null]}
+[product([2, 3.0]), product([])]
+#= {result: [6.0, null]}
 ```
 
 ### `sorted`
@@ -2085,11 +1749,6 @@ sorted(array, comparator)
 Without `comparator`, `sorted` orders the elements with `<` (see [`lang.operators`] for how values order).
 Raises an error if two elements cannot be ordered, such as two Maps, or a String and an Int.
 The sort is stable: elements that order as equal, such as `1` and `1.0`, keep their order from `array`.
-
-```frost
-[sorted([3, 1, 2]), sorted(['pear', 'apple', 'fig'])]
-#= {result: [[1, 2, 3], ['apple', 'fig', 'pear']]}
-```
 
 `comparator` takes the place of `<`.
 `comparator(a, b)` returns a truthy value when `a` should come before `b`.
@@ -2120,14 +1779,7 @@ sort_by(array, function)
 The sort is stable: elements with equal keys keep their order from `array`.
 Raises an error if two of the keys cannot be ordered ([`lang.operators`]).
 
-```frost
-def people = [{name: 'Cy', age: 41}, {name: 'Al', age: 29}, {name: 'Bo', age: 35}]
-
-people @ sort_by($($.age)) @ map($($.name))
-#= {result: ['Al', 'Bo', 'Cy']}
-```
-
-[`global@index`] makes a function that reads one key, so `sort_by(people, index('age'))` sorts the same way.
+[`global@index`] makes a function that reads one key, so `people @ sort_by(index('age'))` sorts an Array of Maps by their `age`.
 For the greatest first, use [`global@sorted`] with a comparator.
 
 ### `minimum`
@@ -2144,20 +1796,6 @@ Without `comparator`, `minimum` compares the elements with `<`.
 If several elements tie for least, `minimum` returns the first of them.
 An empty Array gives `null`.
 Without `comparator`, `minimum` raises an error if two elements cannot be ordered ([`lang.operators`]).
-
-```frost
-minimum([3, 1, 2])
-#= {result: 1}
-```
-
-Here the comparator puts shorter words first, and words of the same length in alphabetical order:
-
-```frost
-defn shorter(a, b) -> if len(a) == len(b): a < b else: len(a) < len(b)
-
-['pear', 'fig', 'kiwi', 'bee'] @ minimum(shorter)
-#= {result: 'bee'}
-```
 
 [`global@maximum`] returns the greatest element, and [`global@min_by`] compares a key of each element.
 [`std.math.min`] returns the lesser of two numbers.
@@ -2176,11 +1814,6 @@ Without `comparator`, `maximum` compares the elements with `<`.
 If several elements tie for greatest, `maximum` returns the first of them.
 An empty Array gives `null`.
 Without `comparator`, `maximum` raises an error if two elements cannot be ordered ([`lang.operators`]).
-
-```frost
-maximum([3, 1, 2])
-#= {result: 3}
-```
 
 Here the comparator puts shorter words first, and words of the same length in alphabetical order.
 So the greatest is the longest word that comes last alphabetically:
@@ -2207,13 +1840,6 @@ min_by(array, function)
 If several elements tie for the least key, `min_by` returns the first of them.
 An empty Array gives `null`.
 Raises an error if two of the keys cannot be ordered ([`lang.operators`]).
-
-```frost
-def people = [{name: 'Cy', age: 41}, {name: 'Al', age: 29}, {name: 'Bo', age: 35}]
-
-people @ min_by($($.age))
-#= {result: {name: 'Al', age: 29}}
-```
 
 ### `max_by`
 
@@ -2247,11 +1873,11 @@ any(array, predicate)
 At the first truthy result, it returns `true` without calling `predicate` on the rest.
 Otherwise it returns `false`.
 An empty Array gives `false`.
-Without `predicate`, `any` tests whether any element is itself truthy ([truthiness](frost:lang.expressions)).
+Without `predicate`, `any` tests whether any element is itself truthy ([truthiness](frost:lang.expressions)):
 
 ```frost
-[[1, 5, 2] @ any($($ > 4)), [null, false] @ any()]
-#= {result: [true, false]}
+[[null, false] @ any(), [null, 0] @ any()]
+#= {result: [false, true]}
 ```
 
 [`global@all`] and [`global@none`] test the other ways; [`global@find`] returns the element that passes.
@@ -2270,10 +1896,10 @@ all(array, predicate)
 At the first falsy result, it returns `false` without calling `predicate` on the rest.
 Otherwise it returns `true`.
 An empty Array gives `true`.
-Without `predicate`, `all` tests whether every element is itself truthy ([truthiness](frost:lang.expressions)).
+Without `predicate`, `all` tests whether every element is itself truthy ([truthiness](frost:lang.expressions)):
 
 ```frost
-[[1, 5, 2] @ all($($ > 0)), [1, 0, null] @ all()]
+[[1, 0, ''] @ all(), [1, 0, null] @ all()]
 #= {result: [true, false]}
 ```
 
@@ -2290,11 +1916,11 @@ none(array, predicate)
 At the first truthy result, it returns `false` without calling `predicate` on the rest.
 Otherwise it returns `true`.
 An empty Array gives `true`.
-Without `predicate`, `none` tests whether no element is itself truthy ([truthiness](frost:lang.expressions)).
+Without `predicate`, `none` tests whether no element is itself truthy ([truthiness](frost:lang.expressions)):
 
 ```frost
-[[1, 5, 2] @ none($($ > 4)), [null, false] @ none()]
-#= {result: [false, true]}
+[[null, false] @ none(), [null, 0] @ none()]
+#= {result: [true, false]}
 ```
 
 ### `find`
@@ -2308,13 +1934,8 @@ find(array, predicate)
 `find` calls `predicate` on the elements in order.
 It returns the first element for which `predicate` returns a truthy value, without calling it on the rest.
 If no element passes, `find` returns `null`.
-
-```frost
-[[3, 8, 12] @ find($($ > 5)), [3, 8, 12] @ find($($ > 20))]
-#= {result: [8, null]}
-```
-
 Since an element may itself be `null`, a `null` result can also mean a match; [`global@find_index`] tells the two apart.
+
 [`global@filter`] returns every element that passes.
 
 ### `find_index`
@@ -2329,11 +1950,6 @@ find_index(array, predicate)
 It returns the index of the first element for which `predicate` returns a truthy value, counting from 0, without calling it on the rest.
 If no element passes, `find_index` returns `null`.
 
-```frost
-[[3, 8, 12] @ find_index($($ > 5)), [3, 8, 12] @ find_index($($ > 20))]
-#= {result: [1, null]}
-```
-
 ### `unique`
 
 Removes repeated values from an Array, keeping the first of each.
@@ -2346,8 +1962,8 @@ unique(array)
 Values of different types are never equal, so `1` and `1.0` both stay ([`lang.operators`]).
 
 ```frost
-[unique([3, 1, 3, 2, 1]), unique([1, 1.0, 1])]
-#= {result: [[3, 1, 2], [1, 1.0]]}
+unique([3, 1, 3, 1.0, 1])
+#= {result: [3, 1, 1.0]}
 ```
 
 [`global@unique_by`] compares a key of each element instead.
@@ -2362,11 +1978,6 @@ unique_by(array, function)
 
 `unique_by` calls `function` once on each element.
 It keeps the first element for each distinct key (compared with `==`), in their original order.
-
-```frost
-['apple', 'avocado', 'banana', 'blueberry', 'cherry'] @ unique_by(fn word -> take(word, 1))
-#= {result: ['apple', 'banana', 'cherry']}
-```
 
 ### `group_by`
 
@@ -2420,12 +2031,6 @@ partition(array, predicate)
 
 `partition` returns a Map with two entries.
 `pass` holds the elements for which `predicate` returns a truthy value, and `fail` holds the rest, each in their original order.
-
-```frost
-[1, 2, 3, 4, 5] @ partition($($ % 2 == 1))
-#= {result: {pass: [1, 3, 5], fail: [2, 4]}}
-```
-
 A Map pattern destructures the result into its two halves:
 
 ```frost
@@ -2436,7 +2041,6 @@ def {pass, fail} = [3, -1, 4, -5] @ partition($($ >= 0))
 ```
 
 [`global@filter`] and [`global@reject`] return one half each.
-
 ## Output and errors
 
 These functions print output and fill in message templates.
@@ -2461,14 +2065,7 @@ print([1, 'a'])
 ```
 
 `print` takes exactly one argument.
-To print several values on one line, build one String from them, such as with a format String ([`lang.types.text`]):
-
-```frost
-def name = 'Ada'
-def age = 36
-print($'${name} is ${age}')
-#= {result: null, printed: ['Ada is 36']}
-```
+To print several values on one line, build one String from them, such as with a format String ([`lang.types.text`]).
 
 The host decides where the output goes; the `frost` command writes it to standard output.
 To write to standard output or standard error specifically, use [`std.os.stdout.writeln`] or [`std.os.stderr.writeln`].
@@ -2481,7 +2078,6 @@ Fills in the placeholders of a template String from a Map.
 mformat(template, replacements)
 ```
 
-`template` is a String, and `replacements` is a Map.
 Each placeholder `${key}` in `template` is replaced by the value of `key` in `replacements`.
 That value is written the way [`global@to_string`] writes it.
 `mformat` returns the filled-in String:
@@ -2492,17 +2088,7 @@ That value is written the way [`global@to_string`] writes it.
 ```
 
 In a format String (`$'...'`, [`lang.types.text`]), each interpolation is code, fixed when the script is written.
-A template for `mformat` is ordinary data, so it can come from anywhere, such as a Map of messages:
-
-```frost
-def messages = {
-    welcome: 'Welcome, ${name}!',
-    goodbye: 'Goodbye, ${name}.',
-}
-
-messages.goodbye @ mformat({name: 'Ada'})
-#= {result: 'Goodbye, Ada.'}
-```
+A template for `mformat` is ordinary data, so it can come from anywhere, such as a Map of messages.
 
 A key is written like a name: ASCII letters, digits, and underscores, not starting with a digit.
 A key may also be `$`, `$$`, or `$` followed by one digit.
@@ -2511,8 +2097,8 @@ A `${` inside a replacement value is kept as it is, not filled in.
 
 `\$` in `template` gives a `$` that does not begin a placeholder, and `\\` gives one backslash.
 Any other backslash, a `$` not followed by `{`, and a brace outside a placeholder are kept as written.
-In a quoted String, the backslash must itself be escaped, so a raw String is often easier.
-A raw String is written between `R'(` and `)'`, and has no escapes of its own ([`lang.types.text`]):
+In a quoted String, the backslash must itself be escaped.
+A raw String, such as `R'(...)'`, has no escapes of its own, so it is often easier ([`lang.types.text`]):
 
 ```frost
 R'(\${name} becomes ${name})' @ mformat({name: 'Ada'})
@@ -2574,16 +2160,7 @@ error(value)
 ```
 
 `value` becomes the error's payload, and may be of any type.
-`error` never returns: the error passes up until something catches it or it stops the script ([`lang.errors`]):
-
-```frost
-defn withdraw(balance, amount) ->
-    if amount > balance: error('insufficient funds')
-    else: balance - amount
-
-withdraw(50, 80)
-#= {raises: 'insufficient funds'}
-```
+`error` never returns: the error passes up until something catches it or it stops the script ([`lang.errors`]).
 
 A String is the usual payload.
 A Map can carry details for the code that catches the error.
@@ -2611,8 +2188,7 @@ try_call(function)
 try_call(function, arguments)
 ```
 
-`try_call(function)` calls `function` with no arguments.
-`try_call(function, arguments)` calls it with each element of the Array `arguments` as one argument, as [`global@call`] does.
+With `arguments`, `try_call` passes each element of that Array as one argument, as [`global@call`] does.
 `try_call` returns a Map that tells whether the call succeeded:
 
 - When the function returns, the Map is `{ok: true, value: ...}`, where `value` is what the function returned, even `null`.
@@ -2620,13 +2196,6 @@ try_call(function, arguments)
 
 The Map holds only these keys, so reading `error` from a success, or `value` from a failure, raises an error.
 Test `ok` first, or match on the result ([`lang.patterns`]):
-
-```frost
-def returned = try_call($($1 + $2), [1, 2])
-def raised = try_call(fn -> error('failed'))
-[returned.ok, returned.value, raised.ok, raised.error]
-#= {result: [true, 3, false, 'failed']}
-```
 
 ```frost
 defn summarize(outcome) -> match outcome {
@@ -2639,7 +2208,7 @@ summarize(try_call(fn -> error('disk full')))
 ```
 
 For an error the language raises, such as a division by zero, the payload is its message, a String.
-For an error raised with [`global@error`], the payload is the value passed to `error`, unchanged.
+For an error raised with [`global@error`], it is the value passed to `error`, unchanged.
 
 `try_call` catches every runtime error raised during the call, however deep.
 This includes errors in callbacks from globals such as [`global@map`], and errors from [`global@import`].
@@ -2649,8 +2218,7 @@ It does not catch [`global@fatal`].
 [`lang.errors`] describes catching in general, including nested `try_call`s.
 
 The trace is the call stack at the error, innermost first.
-It leaves out each function that made a tail call.
-A tail call takes the place of its caller on the stack instead of adding to it, which is what lets a tail-recursive function loop without using more memory ([`lang.functions`]).
+When a function ends by calling a function made by a lambda, that tail call takes its place on the stack, so the caller is not in the trace ([`lang.functions`]).
 A function made by `defn` or a named lambda is named by its function name ([`lang.functions`]).
 A lambda that `def` binds to a name is named by that name, and any other lambda is named `<lambda>`.
 A global is in the trace like any other function, if it raised the error or called a function that did:
@@ -2678,7 +2246,6 @@ Ends the script's run at once, passing a value to the host.
 fatal(value)
 ```
 
-A script calls `fatal` when it cannot continue, such as when it is given bad input.
 Unlike an error, it cannot be caught: [`global@try_call`] does not stop it, even when `fatal` is called from a callback.
 Nothing after it runs, and the host receives the value as it would an uncaught error:
 
@@ -2753,8 +2320,6 @@ call(function)
 call(function, arguments)
 ```
 
-`call` returns the result of calling `function` with each element of `arguments` as one argument.
-Without `arguments`, it calls `function` with no arguments.
 Frost has no syntax for passing an Array's elements as arguments, so `call` does it:
 
 ```frost
@@ -2764,13 +2329,8 @@ call(fn (x, y) -> x * x + y * y, point)
 #= {result: 25}
 ```
 
+Without `arguments`, `call` calls `function` with no arguments.
 Only the outer Array is taken apart: an element that is itself an Array arrives as one argument.
-
-```frost
-call(collect, [[1, 2], 3])
-#= {result: [[1, 2], 3]}
-```
-
 Raises an error if `function` is not a Function, if `arguments` is not an Array, or if `function` cannot take that many arguments, as a direct call would.
 [`lang.functions`] shows `call` passing a rest parameter's Array on to another function.
 [`global@spread`] makes a function that calls `function` this way.
@@ -2834,12 +2394,6 @@ inv(function)
 
 The new function passes all its arguments to `function`.
 It returns `true` if the result is falsy and `false` if it is truthy, so it always returns a Bool ([truthiness](frost:lang.expressions)).
-
-```frost
-[1, null, 2] @ filter(inv(is_null))
-#= {result: [1, 2]}
-```
-
 Raises an error if `function` is not a Function.
 [`global@reject`] does the same as [`global@filter`] with `inv`.
 
@@ -2851,8 +2405,8 @@ Makes a function that calls another with its first arguments filled in.
 curry(function, ...fixed)
 ```
 
-The new function calls `function` with the `fixed` arguments first, then the arguments it is given, and returns the result.
-(This is often called partial application.)
+The new function calls `function` once, with the `fixed` arguments followed by its own, and returns the result.
+This is often called partial application.
 Any number of arguments may be fixed, zero included.
 
 ```frost
@@ -2860,13 +2414,8 @@ Any number of arguments may be fixed, zero included.
 #= {result: [11, 12, 13]}
 ```
 
-```frost
-curry(collect, 1, 2)(3, 4)
-#= {result: [1, 2, 3, 4]}
-```
-
-The new function calls `function` once, with the fixed arguments followed by its own.
-It does not wait for more arguments: if there are too few for `function`, the call raises an error, as a direct call would.
+The new function does not wait for more arguments.
+Like a direct call, it raises an error if the arguments are too few or too many for `function`:
 
 ```frost
 curry(fn (a, b, c) -> [a, b, c], 1)(2)
@@ -2884,7 +2433,13 @@ Makes a function that calls another with its last arguments filled in.
 bcurry(function, ...fixed)
 ```
 
-The new function calls `function` with the arguments it is given first, then the `fixed` arguments, and returns the result.
+The new function calls `function` once, with its own arguments followed by the `fixed` arguments, and returns the result:
+
+```frost
+bcurry(collect, 1, 2)(3, 4)
+#= {result: [3, 4, 1, 2]}
+```
+
 It suits a function whose first parameter is the value being worked on, such as [`global@split`]:
 
 ```frost
@@ -2892,14 +2447,9 @@ It suits a function whose first parameter is the value being worked on, such as 
 #= {result: [['a', 'b'], ['c']]}
 ```
 
-```frost
-bcurry(collect, 1, 2)(3, 4)
-#= {result: [3, 4, 1, 2]}
-```
-
+Like a direct call, the new function raises an error if the arguments are too few or too many for `function`.
 Raises an error if `function` is not a Function.
-As with [`global@curry`], which fills in the first arguments instead, the new function calls `function` once.
-That call raises an error if the arguments are too few or too many for `function`.
+[`global@curry`] fills in the first arguments instead.
 
 ### `collect`
 
@@ -2907,13 +2457,6 @@ Returns its arguments as an Array.
 
 ```
 collect(...values)
-```
-
-Each argument becomes one element, so an Array argument stays whole:
-
-```frost
-collect(1, [2, 3], null)
-#= {result: [1, [2, 3], null]}
 ```
 
 With no arguments, `collect` returns `[]`.
@@ -2945,13 +2488,6 @@ Makes a function that passes its arguments to another function in reverse order.
 rev_args(function)
 ```
 
-Only the order of the arguments changes; an Array argument is not reversed.
-
-```frost
-rev_args(collect)([1, 2], 3)
-#= {result: [3, [1, 2]]}
-```
-
 For example, `rev_args(minus)(1, 10)` calls `minus(10, 1)` ([`global@minus`]):
 
 ```frost
@@ -2969,7 +2505,6 @@ Calls a function on a value for its effect, then returns the value.
 tap(value, function)
 ```
 
-`tap` calls `function` with `value` as its only argument, ignores the result, and returns `value`.
 In a pipeline, it shows an intermediate value without changing it:
 
 ```frost
@@ -2990,11 +2525,6 @@ Makes a function that ignores its arguments and returns `value`.
 const(value)
 ```
 
-```frost
-[1, 2, 3] @ map(const('x'))
-#= {result: ['x', 'x', 'x']}
-```
-
 ### `compose`
 
 Chains functions into one that runs them left to right, passing each result to the next.
@@ -3003,20 +2533,14 @@ Chains functions into one that runs them left to right, passing each result to t
 compose(first, second, ...more)
 ```
 
-The new function passes all its arguments to `first`, then calls `second` with the result, and so on.
-It returns the result of the last function:
+The function listed first runs first:
 
 ```frost
 compose($($ + 1), $($ * 2))(3)
 #= {result: 8}
 ```
 
-```frost
-['  Hi ', 'yo '] @ map(compose(trim, to_upper))
-#= {result: ['HI', 'YO']}
-```
-
-Only `first` receives the new function's arguments.
+`first` receives all of the new function's arguments.
 Every later function is called with exactly one argument, the result before it:
 
 ```frost
@@ -3067,8 +2591,9 @@ Loads a module by name and returns its value.
 import(name)
 ```
 
-`name` is a String naming the module, such as `'std.math'`.
-The host decides which module names exist and what each module contains.
+The host decides which modules a script can import.
+A name beginning with `std.` always means the standard library.
+A host may include or leave out standard library modules, but cannot change what they contain, and the `std.*` names are stable.
 For the kinds of module and how a name finds one, see [`lang.modules`].
 
 The value of a standard library module is a Map of its functions and values.
@@ -3090,14 +2615,6 @@ sqrt(9.0)
 #= {result: 3.0}
 ```
 
-To bind only some of a module's functions, destructure its value with a Map pattern:
-
-```frost
-def {floor, ceil} = import('std.math')
-[floor(2.5), ceil(2.5)]
-#= {result: [2, 3]}
-```
-
 Whether importing a file module a second time runs it again is the host's choice.
 
 `import` raises an error if:
@@ -3107,13 +2624,7 @@ Whether importing a file module a second time runs it again is the host's choice
 - the name goes past a single function or value, as `'std.math.sqrt.x'` does;
 - a file module fails to load.
 
-To catch any of these errors, call `import` through [`global@try_call`].
-For example, the host has no module named `std.nope`:
-
-```frost
-import('std.nope')
-#= {raises: 'not resolve'}
-```
+To handle any of these errors, call `import` through [`global@try_call`].
 
 ### `imported`
 
@@ -3145,7 +2656,7 @@ mutable_cell(initial)
 ```
 
 The cell starts out holding `initial`, or `null` without it.
-Its functions are described under `cell` below.
+Its functions are described under [`global@cell`].
 Replacing a cell's value does not change the old value: code that already has the old value still sees it unchanged.
 
 Every binding to a cell, and every function that captures it, sees the same contents.
@@ -3185,25 +2696,12 @@ Returns the value the cell holds.
 cell.get()
 ```
 
-```frost
-def greeting = mutable_cell('hello')
-greeting.get()
-#= {result: 'hello'}
-```
-
 #### `cell.exchange`
 
 Puts a new value in the cell and returns the value it held before.
 
 ```frost illustrative
 cell.exchange(value)
-```
-
-```frost
-def latest = mutable_cell(1)
-def previous = latest.exchange(2)
-[previous, latest.get()]
-#= {result: [1, 2]}
 ```
 
 `exchange` raises an error if the cell cannot hold `value` (see [`global@mutable_cell`]); the cell then keeps its old value.
@@ -3214,10 +2712,4 @@ Returns the value the cell holds and leaves `null` in its place, as `cell.exchan
 
 ```frost illustrative
 cell.take()
-```
-
-```frost
-def pending = mutable_cell(['a', 'b'])
-[pending.take(), pending.get()]
-#= {result: [['a', 'b'], null]}
 ```

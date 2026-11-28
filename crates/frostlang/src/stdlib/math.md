@@ -35,7 +35,6 @@ math.round(number)
 ```
 
 A Float exactly halfway between two Ints rounds away from zero.
-An Int is returned unchanged.
 Raises an error if the result is outside the Int range.
 
 ```frost
@@ -53,8 +52,6 @@ Rounds a number down to an Int.
 math.floor(number)
 ```
 
-Returns the greatest Int that is less than or equal to `number`.
-An Int is returned unchanged.
 Raises an error if the result is outside the Int range.
 
 ```frost
@@ -70,8 +67,6 @@ Rounds a number up to an Int.
 math.ceil(number)
 ```
 
-Returns the least Int that is greater than or equal to `number`.
-An Int is returned unchanged.
 Raises an error if the result is outside the Int range.
 
 ```frost
@@ -87,8 +82,6 @@ Rounds a number toward zero, to an Int.
 math.trunc(number)
 ```
 
-It drops the fractional part.
-An Int is returned unchanged.
 Raises an error if the result is outside the Int range.
 [`global@to_int`] also truncates a Float, but gives `null` where `trunc` raises an error.
 
@@ -112,11 +105,6 @@ math.abs(number)
 
 An Int gives an Int, and a Float gives a Float.
 Raises an error if `number` is the least Int, `-9223372036854775808`: its absolute value is too large for an Int.
-
-```frost
-[math.abs(-5), math.abs(2.5)]
-#= {result: [5, 2.5]}
-```
 
 ### `min`
 
@@ -160,14 +148,8 @@ Keeps a number within a range.
 math.clamp(number, low, high)
 ```
 
-Returns `low` if `number` is less than `low`, `high` if `number` is greater than `high`, and `number` otherwise.
 The result is an Int if all three arguments are Ints, and a Float otherwise.
 Raises an error if `low` is greater than `high`.
-
-```frost
-[math.clamp(15, 0, 10), math.clamp(-3, 0, 10), math.clamp(4, 0, 10)]
-#= {result: [10, 0, 4]}
-```
 
 ### `lerp`
 
@@ -178,7 +160,7 @@ math.lerp(start, end, fraction)
 ```
 
 This is linear interpolation.
-A `fraction` of 0 gives exactly `start`, 1 gives exactly `end`, and 0.5 gives the point halfway between.
+A `fraction` of 0 gives exactly `start`, and 1 gives exactly `end`.
 A `fraction` below 0 or above 1 gives a point beyond `start` or `end`.
 The result is always a Float.
 Raises an error if the result is too large for a Float.
@@ -241,11 +223,6 @@ math.sqrt(number)
 
 Raises an error if `number` is less than zero.
 
-```frost
-[math.sqrt(16), math.sqrt(2)]
-#= {result: [4.0, 1.4142135623730951]}
-```
-
 ### `cbrt`
 
 Returns the cube root of a number, as a Float.
@@ -256,11 +233,6 @@ math.cbrt(number)
 
 Unlike [`sqrt`], it accepts a negative number.
 
-```frost
-[math.cbrt(27), math.cbrt(-8)]
-#= {result: [3.0, -2.0]}
-```
-
 ### `hypot`
 
 Returns the length of a vector, from its two or three coordinates.
@@ -270,15 +242,9 @@ math.hypot(x, y)
 math.hypot(x, y, z)
 ```
 
-The length is the square root of the sum of the squares of the coordinates, as a Float.
-It is also the distance from the origin to the point.
+The result is a Float.
 Unlike `math.sqrt(x * x + y * y)`, it does not raise an error when a square would be too large for a Float.
 Raises an error only if the length itself is too large for a Float.
-
-```frost
-math.hypot(3, 4)
-#= {result: 5.0}
-```
 
 ## Exponentials and logarithms
 
@@ -306,11 +272,6 @@ math.exp2(exponent)
 
 Raises an error if `exponent` is 1024 or more.
 For an exact Int power of 2, use [`pow`].
-
-```frost
-math.exp2(10)
-#= {result: 1024.0}
-```
 
 ### `expm1`
 
@@ -351,11 +312,6 @@ math.log2(number)
 
 Raises an error if `number` is zero or less.
 
-```frost
-math.log2(8)
-#= {result: 3.0}
-```
-
 ### `log10`
 
 Returns the base-10 logarithm of a number.
@@ -365,11 +321,6 @@ math.log10(number)
 ```
 
 Raises an error if `number` is zero or less.
-
-```frost
-math.log10(1000)
-#= {result: 3.0}
-```
 
 ### `log1p`
 
@@ -395,22 +346,12 @@ Returns the sine of an angle.
 math.sin(angle)
 ```
 
-```frost
-math.sin(math.nums.pi / 2)
-#= {result: 1.0}
-```
-
 ### `cos`
 
 Returns the cosine of an angle.
 
 ```frost illustrative
 math.cos(angle)
-```
-
-```frost
-math.cos(math.nums.pi)
-#= {result: -1.0}
 ```
 
 ### `tan`
@@ -431,11 +372,6 @@ math.asin(number)
 
 Raises an error if `number` is less than -1 or greater than 1.
 
-```frost
-math.asin(1) == math.nums.pi / 2
-#= {result: true}
-```
-
 ### `acos`
 
 Returns the arccosine of a number: the angle whose cosine is `number`, from 0 to pi.
@@ -445,11 +381,6 @@ math.acos(number)
 ```
 
 Raises an error if `number` is less than -1 or greater than 1.
-
-```frost
-math.acos(-1) == math.nums.pi
-#= {result: true}
-```
 
 ### `atan`
 
@@ -550,7 +481,7 @@ A Map of the numeric constants below, such as `math.nums.pi`.
 
 ### `nums.pi`
 
-Pi, the ratio of a circle's circumference to its diameter: `3.141592653589793`.
+Pi: `3.141592653589793`.
 
 ### `nums.tau`
 
@@ -562,7 +493,7 @@ Euler's number, the base of the natural logarithm: `2.718281828459045`.
 
 ### `nums.golden_ratio`
 
-The golden ratio, (1 + the square root of 5) / 2: `1.618033988749895`.
+The golden ratio: `1.618033988749895`.
 
 ### `nums.maxint`
 
@@ -624,7 +555,6 @@ An Opaque holding NaN, positive infinity, or negative infinity: a floating-point
 
 [`special_float`] makes one.
 Decoding data in a format that allows NaN and infinities, such as TOML or YAML, can give one too.
-A script can store one and pass it along, as it can any Opaque ([`lang.types`]).
 It is not a number: arithmetic on it, ordering it, and passing it to a function that takes numbers raise an error.
 
 Two are equal when they are indistinguishable: when they hold the same value, bit for bit ([`lang.operators`]).

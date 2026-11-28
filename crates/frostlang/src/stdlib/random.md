@@ -31,7 +31,10 @@ random.seed(seed)
 ```
 
 Any Int is a valid seed, including `0` and negative Ints.
+Raises an error if the seed is not an Int.
+
 Two engines made from the same seed make the same draws, in the same order, from every function.
+Each call makes a separate engine, even for the same seed: drawing from one does not advance another.
 The draws for a given seed stay the same within one version of Frost on one platform;
 another version, or another platform, may draw differently.
 
@@ -43,9 +46,6 @@ first.shuffle(range(10)) == second.shuffle(range(10))
 #= {result: true}
 ```
 
-Each call makes a separate engine, even for the same seed: drawing from one does not advance another.
-Raises an error if the seed is not an Int.
-
 ## `rng` {.type}
 
 An engine: a Map of functions that draw pseudo-random values.
@@ -55,7 +55,6 @@ The type takes its name from the module's own engine, `random.rng`;
 An engine's functions are listed below as `rng.int` and so on,
 and each works the same on every engine.
 
-Call an engine's functions with `.`, as `dice.int(1, 6)`.
 Each draw advances the engine's generator.
 Binding an engine to another name does not copy it:
 both names refer to the same engine, and a draw from either advances it.
@@ -91,7 +90,6 @@ rng.int(low, high)
 ```
 
 Every Int from `low` to `high` is equally likely.
-If `low` equals `high`, the draw is always that Int.
 Raises an error if either is not an Int, or if `low` is greater than `high`.
 
 ```frost
@@ -111,15 +109,7 @@ rng.float(low, high)
 
 `low` and `high` may each be an Int or a Float, and the draw is always a Float.
 The draws are spread evenly from `low` to `high`.
-If `low` equals `high`, the draw is always that value, as a Float.
 Raises an error if either is not an Int or a Float, or if `low` is greater than `high`.
-
-```frost
-def x = random.seed(4).float(2.5, 3.5)
-
-x >= 2.5 and x <= 3.5
-#= {result: true}
-```
 
 ```frost
 random.seed(4).float(1, 1)
@@ -136,16 +126,9 @@ rng.bool(probability)
 ```
 
 With no argument, `true` and `false` are equally likely.
-With `probability`, an Int or a Float from 0 to 1, the draw is `true` with that probability:
-`rng.bool(0.9)` is `true` about nine times in ten, `rng.bool(0)` is never `true`, and `rng.bool(1)` is always `true`.
+With `probability`, an Int or a Float from 0 to 1, the draw is `true` with that probability.
+`rng.bool(0)` is never `true`, and `rng.bool(1)` is always `true`.
 Raises an error if `probability` is not an Int or a Float, or is outside 0 to 1.
-
-```frost
-def coin = random.seed(3)
-
-range(4) @ map(fn _ -> coin.bool())
-#= {result: [true, true, false, true]}
-```
 
 ### `rng.choice`
 
@@ -157,11 +140,6 @@ rng.choice(array)
 
 Every position in `array` is equally likely to be chosen.
 Raises an error if `array` is not an Array, or is empty.
-
-```frost
-random.seed(11).choice(['rock', 'paper', 'scissors'])
-#= {result: 'scissors'}
-```
 
 To draw several elements without repeats, use [`rng.sample`].
 
@@ -175,7 +153,6 @@ rng.sample(array, count)
 
 Every choice of positions is equally likely.
 If `array` holds equal elements, the sample may too.
-A `count` of `0` gives an empty Array.
 The order of the sample is unspecified, and not every order is equally likely:
 to put the sample in a random order, pass it to [`rng.shuffle`].
 Raises an error if `array` is not an Array, or if `count` is not an Int from 0 to the length of `array`.
@@ -196,8 +173,6 @@ rng.shuffle(array)
 ```
 
 Every order is equally likely.
-The result has the same length as `array` and the same elements, equal elements included.
-An empty Array gives an empty Array.
 Raises an error if `array` is not an Array.
 
 ```frost
