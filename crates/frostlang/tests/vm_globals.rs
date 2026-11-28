@@ -186,6 +186,20 @@ fn to_int_converts_numerics_and_text() {
 }
 
 #[test]
+fn to_int_reads_a_leading_sign_on_text() {
+    assert_eq!(
+        g("to_int", vec![Value::from("+5")]),
+        Value::Int(5),
+        "a leading `+` is accepted"
+    );
+    assert_eq!(
+        g("to_int", vec![Value::from("-5")]),
+        Value::Int(-5),
+        "a leading `-` negates"
+    );
+}
+
+#[test]
 fn to_int_nulls_on_text_that_does_not_parse() {
     assert_eq!(g("to_int", vec![Value::from("nope")]), Value::Null);
 }

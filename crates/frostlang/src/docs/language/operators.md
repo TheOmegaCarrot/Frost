@@ -374,13 +374,18 @@ An Opaque equals itself.
 A module or host can make its own kinds of Opaque, and decides how two separate Opaques of one kind compare.
 They may be equal when they hold the same thing, or each may equal only itself.
 Opaques of two different kinds are never equal.
-For example, [`std.math.special_float`] makes Opaques that are equal when they hold the same special Float:
+For example, [`std.math.special_float`] makes Opaques that are equal when they are indistinguishable, which is when they hold the same value.
+Two infinities made separately are equal, but positive and negative infinity are not:
 
 ```frost
 def math = import('std.math')
+
+def infinity = math.special_float('inf')
+def negative_infinity = math.special_float('-inf')
+
 [
-    math.special_float('nan') == math.special_float('NaN'),
-    math.special_float('inf') == math.special_float('-inf'),
+    infinity == math.special_float('inf'),
+    infinity == negative_infinity,
 ]
 #= {result: [true, false]}
 ```
