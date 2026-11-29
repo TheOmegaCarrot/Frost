@@ -40,17 +40,6 @@ Like any definition, it binds a name.
 That name cannot be bound again in the same scope (see [`lang.bindings`]).
 The parentheses after the name are required, even with no parameters: `defn greet() -> 'hello'`.
 
-If you know other languages, two habits may get in the way.
-Frost has no `function` keyword, and `def` does not take parameters.
-Both of these lines are rejected:
-
-```rejected-frost
-function line_total(order) { return order.qty * order.price }
-def line_total(order): order.qty * order.price
-```
-
-Write `defn line_total(order) -> ...` instead.
-
 ## Block bodies
 
 A body that needs several statements goes in braces.
@@ -70,16 +59,6 @@ describe({item: 'apple', qty: 3, price: 2})
 A function body takes its braces directly: write `fn x -> { ... }`.
 Use `do { ... }` for statements in other places, such as an `if` branch (see [Making decisions](frost:intro.decisions)).
 
-There is no `return`.
-A function's value is always its last expression, so this is rejected:
-
-```rejected-frost
-defn line_total(order) -> {
-    return order.qty * order.price
-}
-```
-
-Write the value itself as the last expression.
 To give different values in different cases, make the last expression an `if` or a `match` (see [`lang.expressions`]).
 
 One catch: braces after `->` can also be a Map literal.

@@ -41,14 +41,6 @@ if subtotal >= 25: 'free shipping'
 #= {result: null}
 ```
 
-Many languages put a branch in braces.
-Frost uses the colons instead, so this is rejected:
-
-```rejected-frost
-def subtotal = 30
-if subtotal >= 25 { 0 } else { 5 }
-```
-
 The last branch of an `if` reaches as far right as it can.
 So an operator written after an `if` becomes part of its last branch.
 To use the value of the whole `if`, wrap it in parentheses.

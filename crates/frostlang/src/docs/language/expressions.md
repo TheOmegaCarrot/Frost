@@ -54,7 +54,7 @@ Truthiness decides:
 - the conditions of `if` and `elif`;
 - whether a `match` arm's guard lets the arm be taken (see [`lang.patterns`]);
 - the results of the operators `and`, `or`, and `not` (see [`lang.operators`]);
-- which elements [`global@filter`] keeps: those for which its function gives a truthy value.
+- the results of test functions passed to globals, such as [`global@filter`], which keeps the elements for which its function gives a truthy value.
 
 ## If expressions
 
@@ -80,8 +80,6 @@ If no condition is truthy and there is no `else`, the value is `null`:
 [if false: 1, if false: 1 elif false: 2]
 #= {result: [null, null]}
 ```
-
-`else if` is rejected; write `elif`.
 
 ### How far a branch extends
 
@@ -191,7 +189,7 @@ area
 
 Statements in a block are separated by line breaks or `;`, as at the top level.
 
-Braces without `do` make a block only as a lambda's body, `fn x -> { ... }` ([`lang.functions`]).
+Braces without `do` make a block only as a lambda's body, `fn x -> { ... }`, and there only when they do not hold Map literal syntax ([`lang.functions`]).
 Elsewhere, including inside a block, braces make a Map ([`lang.types.collections`]), so a block may end with a Map literal:
 
 ```frost
@@ -284,7 +282,7 @@ def n = 2
 #= {result: ['MORE', 21]}
 ```
 
-The value after `match` may be an `if` or a lambda, even without parentheses, though parentheses read better: `match (if c: 1 else: 2) { ... }`.
+The value after `match` runs up to the `{` that opens the arms, so it may even be an `if` without parentheses, though parentheses read better: `match (if c: 1 else: 2) { ... }`.
 
 ### Match layout
 
@@ -299,6 +297,8 @@ match 'b' {
 }
 #= {result: 'other'}
 ```
+
+The `{` must be on the same line as the end of the value being matched ([`lang.lexical`] gives the full rule).
 
 ## Calls
 
@@ -318,13 +318,19 @@ f(1, error('from the argument'))
 #= {raises: 'from the argument'}
 ```
 
+The same holds when the callee is not a function:
+
+```frost
+def x = 5
+
+x(error('from the argument'))
+#= {raises: 'from the argument'}
+```
+
 How parameters receive arguments, and what happens with the wrong number of arguments, is described on [`lang.functions`].
 
 Arguments are passed by position.
 To call a function with an Array's elements as its arguments, use [`global@call`].
-
-`xs.len()` is a field access followed by a call: it reads the key `len` from `xs`, so it raises an error unless `xs` is a Map with a function at the key `len` (see "Field access" below).
-Write `len(xs)`, or `xs @ len()` with threading (see "Threading" below).
 
 ## Field access
 
@@ -362,9 +368,8 @@ def m = {a_1: 1, _: 2, map: 3, Int: 4}
 #= {result: [1, 2, 3, 4]}
 ```
 
-A field name cannot be a keyword, a number, a String literal, or an expression in brackets.
 To read any other key, or a key computed at run time, index the Map: `m['my-key']` (see [`lang.types.collections`]).
-An Array is indexed the same way: `xs[0]`, not `xs.0`.
+An Array is indexed the same way: `xs[0]`.
 To read a nested key that may be missing, use [`global@dig`].
 
 A line that begins with `.` continues the line before it; [`lang.lexical`] gives the rule.
@@ -391,6 +396,8 @@ One written after the closing brace of a `do` block or a `match` applies to its 
 #= {result: [20, 3, 7]}
 ```
 
+A lambda's block body also ends at its `}`, but a postfix after it applies to the lambda, not to the body's value ([`lang.functions`]).
+
 They bind more tightly than any prefix or binary operator ([`lang.operators`]).
 How they combine with the threading operator `@` is described under "Threading precedence" below.
 
@@ -406,28 +413,7 @@ The threading operator `@` passes a value as the first argument of a call.
 ```
 
 The right side of `@` must be a call, written with its parentheses, even when the call has no other arguments.
-Leaving out the parentheses is rejected:
-
-```rejected-frost
-[1, 2] @ len
-```
-
-Write `[1, 2] @ len()`.
-
-### Threading evaluation order
-
-Since `a @ f(x)` is `f(a, x)`, it is evaluated the same way as that call: first the callee, then the threaded value, then the other arguments from left to right.
-So the threaded value is written first, but evaluated second:
-
-```frost
-defn noisy(label, v) -> {
-    print(label)
-    v
-}
-
-noisy('threaded', 10) @ (noisy('callee', minus))(noisy('written', 3))
-#= {result: 7, printed: ['callee', 'threaded', 'written']}
-```
+Field accesses and indexes before the first call are part of the callee: `x @ m.f(y)` is `m.f(x, y)`.
 
 ### Chains
 
@@ -466,6 +452,21 @@ defn subtract(k) -> fn x -> x - k
 #= {result: [15, 7]}
 ```
 
+### Threading evaluation order
+
+Since `a @ f(x)` is `f(a, x)`, it is evaluated the same way as that call: first the callee, then the threaded value, then the other arguments from left to right.
+So the threaded value is written first, but evaluated second:
+
+```frost
+defn noisy(label, v) -> {
+    print(label)
+    v
+}
+
+noisy('threaded', 10) @ (noisy('callee', minus))(noisy('written', 3))
+#= {result: 7, printed: ['callee', 'threaded', 'written']}
+```
+
 ### Threading precedence
 
 `@` binds more tightly than every prefix and binary operator ([`lang.operators`]).
@@ -498,4 +499,5 @@ def m = {k: 5}
 #= {result: [6, 20]}
 ```
 
-An `@` after a lambda's body or an `if`'s last branch belongs to that body or branch (see [`lang.functions`], and "How far a branch extends" above).
+An `@` after a lambda's expression body, or after an `if`'s last branch, belongs to that body or branch (see "How far a branch extends" above).
+A block body ends at its `}`, so an `@` after it applies to the lambda ([`lang.functions`]).

@@ -7,8 +7,7 @@ floating-point number that is always finite. Both belong to the `Numeric` type c
 ## Int
 
 An Int is a 64-bit signed integer, from `-9223372036854775808` (the least Int) to
-`9223372036854775807` (the greatest Int). The [`std.math`] module provides both ends of the
-range in its `nums` Map:
+`9223372036854775807` (the greatest Int). [`std.math.nums`] holds both ends of the range:
 
 ```frost
 def math = import('std.math')
@@ -33,9 +32,9 @@ Reading such a value gives an Opaque ([`lang.types`]) that stands for that value
 [`std.math.special_float`] makes one in a script.
 
 A Float's String form is what [`global@to_string`] returns and what interpolation shows
-([`lang.types.text`]). It uses the fewest digits that give back the same Float, and it reads
-as a Float literal. A whole Float keeps its `.0`, and a very large or very small Float uses an
-exponent:
+([`lang.types.text`]). It is valid Frost source for the same Float, written with the fewest
+digits that give that Float back. A whole Float keeps its `.0`, and a very large or very small
+Float uses an exponent:
 
 ```frost
 [to_string(3.0), to_string(0.1 + 0.2), to_string(1e15), to_string(1e16), $'${1.5e-7}']
@@ -55,7 +54,7 @@ index, a field access, a call, or `@`) bind tighter than unary `-` ([`lang.opera
 ### Decimal Int literals
 
 A decimal Int literal is a sequence of the digits `0` to `9`. Leading zeros are allowed, and
-the literal is still decimal, never octal:
+the literal is still decimal:
 
 ```frost
 [42, 007, 0010]
@@ -77,15 +76,17 @@ A based Int literal starts with a prefix that names its base, followed by digits
 #= {result: [255, 2748, 15, 420, 10, 1]}
 ```
 
-A based literal gives a magnitude, not a bit pattern. Sixteen `f`s are past the greatest Int,
-so this literal is out of range. It is not the two's-complement `-1`; to get `-1`, write `-1`:
+A based literal gives a magnitude, not a bit pattern. `0xffffffffffffffff` is greater than the
+greatest Int, so it is out of range, not the two's-complement `-1`:
 
 ```rejected-frost
 0xffffffffffffffff
 ```
 
-In a hexadecimal literal, `e` and `E` are digits, not an exponent. So `0x1E+5` is the Int
-`0x1E` plus `5`:
+For a pattern with the top bit set, write its negative value, as in `-0x8000000000000000`.
+
+Only a decimal literal can have a fraction or an exponent. So in a hexadecimal literal, `e` and
+`E` are digits, and `0x1E+5` is the Int `0x1E` plus `5`:
 
 ```frost
 [0x1E+5, 0x1e5]
@@ -96,8 +97,6 @@ A based literal extends over every letter, digit, and underscore after its prefi
 letter and digit must be a digit of its base. So `0bar` is a malformed binary literal, not `0`
 next to the name `bar`, and `0o8` is an error. A prefix needs at least one digit: `0x` alone is
 an error.
-
-Only decimal literals can have a fraction or an exponent: `0x1p3` and `0x1.8` are errors.
 
 ### Float literals
 
@@ -119,13 +118,6 @@ does not equal the Int `100` ([`lang.operators`]):
 ```frost
 [type(1e2), 1e2 == 100]
 #= {result: ['Float', false]}
-```
-
-A point must have at least one digit after it. Write `1.0`, not `1.`, and `1.0e3`, not
-`1.e3`:
-
-```rejected-frost
-1.
 ```
 
 ### Digit separators
@@ -163,10 +155,10 @@ exponent:
 #= {result: [1.2345678901234568e29, 9223372036854775808.0]}
 ```
 
-The greatest finite Float is `1.7976931348623157e308`. A Float literal too large to be finite
-is a compile error, even in code that never runs: `1e400` is an error, and so is `1.8e308`,
-which rounds to infinity. A Float literal too small to represent, such as `1e-400`, rounds to
-`0.0` without an error.
+The greatest finite Float is `1.7976931348623157e308` (`math.nums.maxfloat`). A Float
+literal too large to be finite is a compile error, even in code that never runs: `1e400` is an
+error, and so is `1.8e308`, which rounds to infinity. A Float literal too small to represent,
+such as `1e-400`, rounds to `0.0` without an error.
 
 Literals in patterns ([`lang.patterns`]) follow the same rules.
 
@@ -223,8 +215,7 @@ field accesses:
 #= {raises: 'index'}
 ```
 
-The exception is a point followed by an exponent, as in `1.e3`: that is a malformed Float (see
-"Float literals" above).
+The exception is a point followed by an exponent, as in `1.e3`: that is a malformed Float.
 
 A point followed by a digit always starts a Float, even after a name. So `xs.1` is the name
 `xs` followed by the Float `.1`, which is an error:
@@ -298,6 +289,8 @@ Float. When the rounded result is too large to be finite, the operation raises a
 #= {raises: 'Infinity'}
 ```
 
+Dividing by zero raises an error, for Floats as for Ints ([`lang.operators`]).
+
 An exact result above the greatest Float is not an error if it rounds down to the greatest
 Float:
 
@@ -350,7 +343,8 @@ nearest Float. Then the Float operation runs and rounds its result.
 
 An Int above `9007199254740992`, or below `-9007199254740992`, may have no exact Float.
 Converting it rounds it, and then the operation rounds again. So adding `0.0` to an Int can
-change its value, and the result can compare as less than or greater than the Int:
+change its value, and the result can compare as less than or greater than the Int, since an
+Int and a Float compare exactly ([`lang.operators`]):
 
 ```frost
 def past_exact = 9007199254740993
@@ -391,16 +385,5 @@ def greatest = 9223372036854775807
 #= {result: [9223372036854775808.0, 3.0, 3.5]}
 ```
 
-## Habits from other languages
-
-- A type suffix, as in `10n`, `1L`, or `1.5f`, is rejected: it reads as a number followed by a
-  name. Write the plain number: `10`, `1.5`.
-- `NaN`, `inf`, and `Infinity` are ordinary names, not defined unless bound. Those values are
-  Opaques (see "Float" above).
-- A digit separator is `_`, as in `1_000`, never a comma. Where a comma separates elements, as
-  in an Array or a call's arguments, `1,000` is two values, `1` and `000` (which is `0`):
-
-```frost
-[1,000]
-#= {result: [1, 0]}
-```
+[`global@to_int`] and [`global@to_float`] convert between Int and Float; [`std.math.round`],
+[`std.math.floor`], [`std.math.ceil`], and [`std.math.trunc`] round a Float to an Int.

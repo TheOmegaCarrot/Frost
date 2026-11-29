@@ -21,7 +21,7 @@ The first three forms below are definitions:
 | Expression | any expression | [`lang.expressions`] |
 
 Every expression has a value.
-A definition has no value, so it cannot appear where an expression is expected, even inside parentheses.
+A definition has no value, so it cannot appear where an expression is expected.
 To use statements inside an expression, write a [`do` expression](frost:lang.expressions):
 
 ```frost
@@ -92,16 +92,25 @@ Frost has no assignment: once a name is bound, it keeps its value.
 To work with an updated value, bind it to a new name with `def`.
 An inner scope may bind the same name again; the new binding shadows the outer one and does not change it (see [`lang.bindings`]).
 
-One global holds state that can change: [`global@mutable_cell`] makes a cell whose contents a script can replace with another value.
-The values the cell holds are still immutable.
+A function may still change state as a side effect, and that state may be shared with other functions.
+The Function itself never changes, but calling it again may give a different result.
+For example, [`global@mutable_cell`] makes a cell: a Map of Functions that read and replace the one value it holds.
+The Map, and every value the cell holds, are still immutable:
 
-[`lang.types`] covers what immutability means for values that share parts.
+```frost
+def cell = mutable_cell(1)
+def before = cell.get()
+cell.exchange(2)
+[before, cell.get()]
+#= {result: [1, 2]}
+```
+
+[`lang.types`] covers what immutability means for a value held in several places, and how to build updated copies of Arrays and Maps.
 
 ## Side effects
 
 Frost is functional, but not pure.
-A function may have side effects, such as printing, or reading and writing files.
-[`global@print`] is described in the Printing section of [`lang.errors`].
+A function may have side effects, such as printing a line with [`global@print`], or reading and writing files.
 Standard library modules such as [`std.fs`] and [`std.os`] give access to files, environment variables, and the clock.
 A host may also provide modules of its own (see [`lang.modules`]).
 An effect happens when evaluation reaches it, in the order [`lang.expressions`] describes.
@@ -127,15 +136,6 @@ countdown(3)
 #= {result: [3, 2, 1]}
 ```
 
-There is no `for`, `while`, or `until`, and there are no comprehensions.
-A loop written out of habit from another language is rejected:
-
-```rejected-frost
-for x in [1, 2, 3]: print(x)
-```
-
-Write `[1, 2, 3] @ each(print)` instead, or use another of the functions above.
-
 ## The globals
 
 The globals are functions that every script can use without importing them, such as [`global@len`], [`global@type`], and [`global@print`].
@@ -145,16 +145,7 @@ More values come from the modules a script imports with [`global@import`] (see [
 
 A global's name is an ordinary name, not a keyword, so a script may shadow it (see [`lang.bindings`]).
 
-Frost values have no methods.
-A global usually takes the value it works on as its first argument, which is where `@` puts it, so `xs @ map(f)` reads like a method call.
-`xs.map(f)` is instead [field access](frost:lang.expressions) followed by a call: it reads the entry named `map` from `xs`.
-It does not call the global [`global@map`], and on an Array it raises an error:
-
-```frost
-def xs = [1, 2]
-xs.map($($ * 2))
-#= {raises: 'Cannot index'}
-```
+A global usually takes the value it works on as its first argument, which is where `@` puts it, so `xs @ map(f)` stands in for a method call.
 
 ## How a host runs a script
 
@@ -165,13 +156,12 @@ A script is short-lived: it does its work and finishes.
 Work that waits or repeats, such as handling a stream of events, belongs to the host.
 The host may run a script for each event, or call a function that the script exports.
 
-A host may also pre-bind values.
-These are names the script can use anywhere, as if they were bound in a scope around the script.
+A host may also pre-bind names: it binds them to values before the script runs, as if in a scope around the script.
 The script reads them like any other binding, and may shadow them.
 
 The `frost` command is one host.
 It does not show the script's value, so a script run with it prints what it needs to show.
-It pre-binds one name, `args`, unless it is run with `--no-args`.
+By default, it pre-binds one name, `args`.
 `args` is an Array of Strings: first the script's name exactly as written on the command line, then the arguments after it.
 For `frost greet.frst Ada`, `args` is `['greet.frst', 'Ada']`, so this script prints `hello, Ada`:
 
@@ -183,4 +173,4 @@ print($'hello, ${args[1]}')
 `args` belongs only to the script that `frost` runs, not to the modules it imports.
 A script run by another host has no `args` unless that host binds it.
 
-A script can tell whether it is run directly or imported by another script with [`global@imported`] (see [`lang.modules`]).
+[`global@imported`] tells a script whether it was run directly or imported by another script (see [`lang.modules`]).

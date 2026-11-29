@@ -7,7 +7,7 @@ Both are written as literals, read by indexing, and destructured by patterns in 
 Like every value, a collection never changes once made ([`lang.overview`]).
 To get a changed collection, make a new one from the old, with `+` ([`lang.operators`]) or with the globals under Related globals, below.
 
-## Arrays
+## Array literals
 
 An Array literal is a list of expressions, separated by commas, inside `[]` brackets.
 Each expression gives one element, in the order written.
@@ -20,7 +20,6 @@ def xs = [1, 'two', 3.0, null, [4], {five: 5}]
 ```
 
 An empty Array is written `[]`.
-An empty element, as in `[1,, 2]`, is rejected.
 
 Inside the brackets, a line break may come before or after any element or comma, and a trailing comma may follow the last element ([`lang.lexical`]).
 For example, an Array is often written with each element on its own line and a trailing comma after the last:
@@ -34,16 +33,6 @@ For example, an Array is often written with each element on its own line and a t
 ```
 
 Elements on separate lines still need commas between them.
-Leaving them out is a common mistake:
-
-```rejected-frost
-def xs = [
-    1
-    2
-]
-```
-
-### Evaluation order
 
 Elements are evaluated left to right, and an error stops the rest:
 
@@ -56,6 +45,7 @@ Elements are evaluated left to right, and an error stops the rest:
 
 A Map literal is a list of entries, separated by commas, inside `{}` braces.
 Each entry is a key, a colon, and a value.
+A key is written as a name or as an expression in `[]` brackets (see Name keys and Computed keys, below).
 An empty Map is written `{}`.
 Here is a Map with two entries, and an empty Map:
 
@@ -105,15 +95,6 @@ def m = {
 [m[2], m[true], m['my-key'], m['if']]
 #= {result: ['two', 'yes', 'dashed', 'keyword']}
 ```
-
-Keys written as in JSON or Python are rejected:
-
-```rejected-frost
-{"name": "Ada"}
-{1: 'one'}
-```
-
-Write these as `{name: 'Ada'}` and `{[1]: 'one'}`.
 
 ### Shorthand entries
 
@@ -181,7 +162,7 @@ An invalid key is the exception: see Invalid keys, below.
 
 ### Braces are a Map, not a block
 
-Braces where an expression belongs are always a Map literal, never a block of statements.
+Braces where an expression belongs are a Map literal, never a block of statements.
 This is true at the start of a statement too.
 So `{ y }` is a Map with one shorthand entry, and `{ y + 1 }` is rejected:
 
@@ -190,6 +171,8 @@ def y = 1
 { y + 1 }
 ```
 
+The one exception is a lambda's body after `->`: there, braces that do not hold Map syntax are a block ([`lang.functions`]).
+
 To group statements where an expression belongs, write a `do` expression ([`lang.expressions`]):
 
 ```frost
@@ -197,8 +180,6 @@ def y = 1
 do { y + 1 }
 #= {result: 2}
 ```
-
-Besides `do`, braces hold a block only as a lambda's body after `->`, and then only when they do not hold Map syntax ([`lang.functions`]).
 
 ## Map keys
 
@@ -213,7 +194,7 @@ A key of any other type (Null, Array, Map, Function, or Opaque; see [`lang.types
 #= {raises: 'Map key'}
 ```
 
-A literal raises this error only after every entry has been evaluated, so the later entries still run:
+A literal checks its own keys only after evaluating all its entries, so the entries after an invalid key still run:
 
 ```frost
 {
@@ -223,7 +204,7 @@ A literal raises this error only after every entry has been evaluated, so the la
 #= {raises: 'Map key', printed: ['evaluated']}
 ```
 
-The delay covers only the literal's own keys: a nested literal raises the error for its invalid key as soon as it is built, before the outer literal's later entries.
+A nested literal is one of those entries, so it is built, and raises its own error, before the outer literal's later entries run.
 
 ### Distinct keys
 
@@ -313,8 +294,8 @@ A Map made by merging with `+` is sorted too:
 
 ```frost
 def merged = {[3]: 'c', [1]: 'a'} + {[4]: 'd', [2]: 'b'}
-[merged @ values(), to_string({b: 1, a: 2})]
-#= {result: [['a', 'b', 'c', 'd'], '{ ["a"]: 2, ["b"]: 1 }']}
+merged @ values()
+#= {result: ['a', 'b', 'c', 'd']}
 ```
 
 ## Indexing
@@ -328,8 +309,8 @@ grid[1][0]
 #= {result: 3}
 ```
 
-Assigning to `x[k]` is rejected.
-The `[` must be on the same line as the target ([`lang.lexical`]).
+The `[` must be on the same line as the target.
+On the next line, it starts a new statement, an Array literal; inside parentheses or brackets, it is rejected ([`lang.lexical`]).
 
 ### Array indexes
 
@@ -394,6 +375,8 @@ Indexing any other value (a String, Bytes, Int, Float, Bool, `null`, Function, o
 #= {raises: 'Cannot index'}
 ```
 
+To take part of a String, use [`global@slice`] ([`lang.types.text`]).
+
 A missing key or an out-of-range index gives `null`, but indexing that `null` again raises an error:
 
 ```frost
@@ -421,14 +404,6 @@ def xs = [1, 2, 3, 4]
 #= {result: [[2, 3], [1, 2], [3, 4]]}
 ```
 
-The brackets of an index hold exactly one expression, so slice and range syntax from other languages is rejected:
-
-```rejected-frost
-xs[1:3]
-xs[1..3]
-xs[0, 1]
-```
-
 ## Length, truthiness, and operators
 
 The length of a collection, given by [`global@len`], counts its top-level elements or entries:
@@ -446,14 +421,10 @@ Empty collections are truthy ([`lang.expressions`] defines truthiness).
 
 ## Coming from other languages
 
-Some collection forms from other languages are written differently in Frost:
+Use an Array for a tuple.
+For a set, use an Array with [`global@unique`] and [`global@contains`], or a Map whose keys are the members.
 
-- There are no tuples and no set literals. Use an Array, such as `[1, 2]`.
-- There is no spread in a literal, such as `[...xs]` or `{**m}`. Combine collections with `+`.
-- There are no comprehensions ([`lang.overview`]). Use [`global@map`] and [`global@filter`].
-- A Map entry is always written `key: value`, never `key = value` or `key => value`.
-
-For example, using `@` threading ([`lang.expressions`]) and abbreviated lambdas such as `$($ * 2)` ([`lang.functions`]):
+Here are the Frost forms of a spread, a merge, and a comprehension, using `@` threading ([`lang.expressions`]) and abbreviated lambdas ([`lang.functions`]):
 
 ```frost
 def xs = [1, 2, 3]
@@ -465,21 +436,22 @@ def m = {a: 1}
 
 ## Related globals
 
-These globals work with collections; each entry has the details.
+These are some of the most useful globals for collections; each entry has the details.
 
 | Global | Purpose |
 |---|---|
 | [`global@len`] | the number of elements or entries |
 | [`global@keys`], [`global@values`] | a Map's keys or values, in key order |
 | [`global@has`] | whether a key or index is present |
-| [`global@index`] | a function reading one key or index |
+| [`global@contains`] | whether an Array, String, or Bytes holds a value |
 | [`global@dig`] | a value at a path of keys and indexes, or `null` |
-| [`global@dig_set`], [`global@dig_update`] | a new value with the value at a path of keys and indexes replaced, or updated by a function |
-| [`global@dissoc`] | a Map without the given keys |
-| [`global@deep_merge`] | merging two Maps, nested Maps included |
-| [`global@map_keys`], [`global@map_values`] | a Map with each key or each value transformed by a function |
-| [`global@to_entries`], [`global@from_entries`] | a Map as an Array of `{key, value}` Maps, and back |
 | [`global@slice`], [`global@take`], [`global@drop`] | part of an Array, String, or Bytes |
 | [`global@range`] | an Array of evenly spaced Ints |
-| [`global@contains`] | whether an Array, String, or Bytes holds a value |
 | [`global@map`], [`global@filter`], [`global@reduce`], [`global@each`] | walking a collection's elements or entries |
+| [`global@find`] | the first element that passes a test, or `null` |
+| [`global@any`], [`global@all`] | whether any or every element passes a test |
+| [`global@sorted`] | an Array's elements in order |
+| [`global@unique`] | an Array without repeated values |
+| [`global@group_by`] | an Array's elements grouped by a key computed for each |
+
+The Globals reference lists the rest in its sections Reading and updating collections, Building and slicing Arrays, and Iterating.

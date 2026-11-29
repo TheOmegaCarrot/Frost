@@ -1,7 +1,7 @@
 # Errors
 
 What happens when a script goes wrong, and how to raise and catch errors.
-This page also covers ending a run with `fatal`, compile errors, warnings and advice, and printing.
+This page also covers ending a run with `fatal`, compile errors, and warnings and advice.
 
 ## Runtime errors
 
@@ -43,14 +43,14 @@ The language raises a runtime error when:
 - an Int operation overflows ([`lang.types.numbers`]);
 - a call is made to a value that is not a function ([`lang.expressions`]), or with the wrong number of arguments ([`lang.functions`]);
 - field access names a key that the Map does not have, or is used on a value that is not a Map ([`lang.expressions`]);
-- an index has the wrong type, or a value whose type cannot be a Map key is used as one ([`lang.types.collections`]);
+- a value that cannot be indexed is indexed, or an index has the wrong type, or a value whose type cannot be a Map key is used as one ([`lang.types.collections`]);
 - the value in a `def` does not match its pattern ([`lang.patterns`]), or no arm of a `match` matches ([`lang.expressions`]).
 
 A global or a module's function also raises errors of its own, such as for an argument of the wrong type, as its entry describes.
 
 ### Errors from patterns and arms
 
-Some parts of a pattern run code: a computed key such as `[k]` in `{[k]: v}`, a value pattern such as `(x)`, and an interpolation in a format String pattern such as `$'id-${n}'`.
+Some parts of a pattern run code: a computed key such as `[k]` in `{[k]: v}`, a value pattern such as `(x)`, and an interpolation in a format String pattern, such as `${prefix}` in `$'${prefix}-1'`, which reads an existing name.
 So does an arm's guard (`if:`).
 If one of them raises an error, the error passes up at once.
 It does not count as the arm not matching, so no other arm or `|` alternative is tried:
@@ -74,15 +74,13 @@ Its wording may change, so a script should not depend on it.
 Its argument, which may be of any type, becomes the error's payload:
 
 ```frost
-defn safe_divide(a, b) -> if b == 0: error('cannot divide by zero') else: a / b
+defn check_qty(qty) -> if qty < 1: error('quantity must be at least 1') else: qty
 
-safe_divide(10, 0)
-#= {raises: 'cannot divide by zero'}
+check_qty(0)
+#= {raises: 'at least 1'}
 ```
 
-When nothing catches the error, its message is the payload.
-A String payload is used as it is.
-Any other value is written the way [`global@to_string`] writes it:
+When nothing catches an error, the host gets a message made from its payload: a String as it is, any other value the way [`global@to_string`] writes it:
 
 ```frost
 error({code: 404})
@@ -123,9 +121,7 @@ try_call(fn x -> x, [error('in the arguments')])
 
 ### Nesting and raising again
 
-The innermost `try_call` around an error catches it.
-To pass a caught error on, raise its payload again with `error`.
-An outer `try_call` then catches the same payload:
+To pass a caught error on to an outer `try_call`, raise its payload again with `error`:
 
 ```frost
 def outer = try_call(fn -> {
@@ -139,7 +135,7 @@ outer.error
 ## Ending a run
 
 [`global@fatal`] stops the whole run at once, for a script that cannot continue.
-Unlike an error, it cannot be caught, even when `fatal` is called from a callback:
+Unlike an error, it cannot be caught, however deep the call:
 
 ```frost
 defn check(x) -> if x == 2: fatal('bad element') else: x
@@ -154,7 +150,8 @@ The host receives it instead of the script's value, as it would an uncaught erro
 The host decides what to do with it.
 For example, the `frost` command ([`lang.overview`]) writes a String to standard error and exits with a failure status.
 
-A `fatal` in an imported module ends only that module's run ([`lang.modules`] describes the error the importer receives).
+A `fatal` in an imported module ends only that module's run.
+The call to `import` then raises an ordinary error, which the importer can catch with `try_call` ([`lang.modules`]).
 
 ## Compile errors
 
@@ -172,7 +169,7 @@ The whole script is checked before any of it runs, so code that would never run 
 For example, these are rejected even in a branch that is never taken: a name that is not defined ([`lang.bindings`]), an Int literal out of range ([`lang.types.numbers`]), an invalid escape ([`lang.types.text`]), and a chained comparison ([`lang.operators`]).
 
 A compile error points to the place in the source it is about.
-Many also say what to write instead, including for forms from other languages such as `throw` and `try`.
+Many also say what to write instead.
 Some point to related code, such as where a name was first bound.
 
 ## Warnings and advice
@@ -209,25 +206,8 @@ These never get the warning:
 
 - the parameters of a lambda or a `defn`;
 - a named lambda's function name;
-- the discard `_`;
+- `_` alone, the discard (a name such as `_unused` still gets the warning);
 - a name exported with `export` ([`lang.modules`]);
 - a name under an optional Map key, such as `{a?}` ([`lang.patterns`]).
 
 A `defn` whose name is used only inside its own body still gets the warning: a recursive call does not count as a use.
-
-## Printing
-
-[`global@print`] writes its argument as a line of output and returns `null`.
-A String is written as its text; any other value is written the way [`global@to_string`] writes it:
-
-```frost
-print('hello')
-print([1, 'a'])
-print({b: 2, a: 1})
-#= {result: null, printed: ['hello', '[ 1, "a" ]', '{ ["a"]: 1, ["b"]: 2 }']}
-```
-
-The host decides where printed text goes; the `frost` command writes it to standard output.
-
-[`global@mprint`] prints a String filled in from a Map, the way [`global@mformat`] fills it.
-[`global@pretty`] and [`global@debug_dump`] return a String showing a value, for display.

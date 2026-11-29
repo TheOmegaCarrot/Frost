@@ -37,13 +37,6 @@ def {sqrt, cbrt} = import('std.math')
 ```
 
 `import` is a function, not a keyword, so you call it like any function.
-An import statement like those in other languages does not work:
-
-```rejected-frost
-import std.math
-```
-
-Write `def math = import('std.math')` instead.
 
 ## The standard library
 

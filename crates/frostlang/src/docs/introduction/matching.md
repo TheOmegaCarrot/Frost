@@ -194,17 +194,6 @@ defn sign(n) -> match n {
 ```
 
 Note the colon after `if`, as in an `if` expression.
-A guard without the colon is a compile error.
-This is easy to get wrong if you know guards from other languages:
-
-```rejected-frost
-match n {
-    x if x > 0 => 'positive',
-    _ => 'not positive',
-}
-```
-
-Write `x if: x > 0 => 'positive'` instead.
 
 ## Orders in several shapes
 

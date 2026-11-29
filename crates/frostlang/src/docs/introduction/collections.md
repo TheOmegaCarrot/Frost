@@ -197,15 +197,6 @@ A Map nested inside is replaced whole, not merged:
 #= {result: {size: {w: 5}}}
 ```
 
-Many languages let you assign to an entry or element.
-Frost does not, so this is rejected:
-
-```rejected-frost
-order.qty = 4
-```
-
-Write `def bigger = order + {qty: 4}` instead, and use the new name from then on.
-
 ## Destructuring with def
 
 A `def` can take a collection apart and bind several names at once.

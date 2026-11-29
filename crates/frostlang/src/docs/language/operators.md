@@ -19,7 +19,7 @@ The operators, from tightest to loosest:
 
 Threading, written `x @ f(y)`, calls `f(x, y)`; [`lang.expressions`] covers it.
 
-A prefix operator applies to the whole postfix chain after it: `-xs[0]` is `-(xs[0])`, and `-3 @ f()` is `-(3 @ f())`.
+A prefix operator applies to the whole postfix chain after it: `-xs[0]` is `-(xs[0])`, and `not xs @ contains(x)` is `not (xs @ contains(x))`.
 
 `not` binds tighter than arithmetic and comparison.
 So `not a == b` means `(not a) == b`, not `not (a == b)`:
@@ -34,7 +34,7 @@ To negate a comparison, put it in parentheses, as in `not (a == b)`, or write `a
 A lambda's body ([`lang.functions`]) and the last branch of an `if` expression ([`lang.expressions`]) extend as far to the right as they can.
 Operators after them belong to that body or branch: `if c: 1 else: 2 + 10` adds 10 only in the `else` branch.
 
-Outside brackets, a line break cannot fall at an arithmetic, comparison, or logical operator ([`lang.lexical`]).
+Outside brackets, a line that ends with an operator is an error, and a line that starts with `-` begins a new statement ([`lang.lexical`]).
 
 ## Arithmetic
 
@@ -112,8 +112,6 @@ A remainder by zero raises an error too.
 `-x` negates an Int or a Float.
 Negating the least Int overflows, and negating `0.0` gives `-0.0`; see [`lang.types.numbers`].
 
-Unary `+` is rejected: write `1`, not `+1`.
-
 ### Type errors
 
 An arithmetic operator raises an error when an operand has a type it does not take.
@@ -126,13 +124,6 @@ So adding a number to a String raises an error:
 ```
 
 [`global@to_string`] turns a number into a String.
-
-Both operands are evaluated before the operator checks their types, so an error inside an operand comes before the type error:
-
-```frost
-'a' + (1 / 0)
-#= {raises: 'by zero'}
-```
 
 ## Concatenation and merge
 
@@ -215,16 +206,6 @@ Keys of different types are different keys ([`lang.types.collections`]), so `{[1
 #= {result: [false, true, false, false]}
 ```
 
-A single `=` is not a comparison: it appears only in `def`.
-Writing `=` in a condition is a common mistake:
-
-```rejected-frost
-def x = 1
-if x = 1: 'one'
-```
-
-Write `if x == 1: 'one'` instead.
-
 ### Function equality
 
 A Function equals itself, and no other Function.
@@ -262,7 +243,7 @@ An Opaque ([`lang.types`]) equals itself.
 A module or host can make its own kinds of Opaque, and decides how two separate Opaques of one kind compare.
 They may be equal when they hold the same thing, or each may equal only itself.
 Opaques of two different kinds are never equal.
-For example, [`std.math.special_float`] makes Opaques that are equal when they are indistinguishable, which is when they hold the same value.
+For example, [`std.math.special_float`] makes Opaques that are equal when they hold the same value.
 Two infinities made separately are equal, but positive and negative infinity are not:
 
 ```frost
@@ -382,7 +363,6 @@ If the deciding pair has no order, comparing the Arrays raises an error:
 
 ## Combining comparisons
 
-A comparison takes two operands.
 To test several comparisons at once, join them with `and`:
 
 ```frost
@@ -391,7 +371,7 @@ def x = 2
 #= {result: true}
 ```
 
-Comparisons do not chain: a comparison cannot be an operand of another comparison unless it is in parentheses.
+Comparisons do not chain: a comparison cannot be an operand of another comparison unless it is in parentheses, as in `(a < b) == c`.
 This holds for orderings and equalities alike, so `a < b < c`, `a == b == c`, and `a < b == c` are all rejected.
 A range test written as in mathematics is a common mistake:
 
@@ -399,10 +379,6 @@ A range test written as in mathematics is a common mistake:
 def x = 2
 1 < x < 3
 ```
-
-Write `1 < x and x < 3` instead.
-
-To compare the Bool result of a comparison, put the comparison in parentheses, as in `(a < b) == c`.
 
 ## Logical operators
 
@@ -486,11 +462,8 @@ It takes a value of any type, and always gives a Bool:
 
 [`global@inv`] makes a function that gives `not` of another function's result, as in `xs @ filter(inv(is_null))`.
 
-`not` cannot negate a pattern or a type constraint ([`lang.patterns`] shows how to exclude a type).
-
 ## Operators as functions
 
-An operator is not a value.
 Each binary operator except `and` and `or` has a global function that gives the same result, for use where a function is needed:
 
 | Operator | Global |
@@ -512,9 +485,7 @@ Each binary operator except `and` and `or` has a global function that gives the 
 #= {result: [6, 6, true]}
 ```
 
-An operator written alone, as in `(+)`, is rejected; use its global.
-An operator with only one operand, as in `(+ 1)` or `xs @ map(* 2)`, is rejected too.
-Write an abbreviated lambda instead (see [`lang.functions`]):
+To fix one operand of an operator, write an abbreviated lambda (see [`lang.functions`]):
 
 ```frost
 def xs = [1, 2, 3]
@@ -522,25 +493,22 @@ xs @ map($($ * 2))
 #= {result: [2, 4, 6]}
 ```
 
-## Operators Frost does not have
+## Operations written as functions
 
-Several operators common in other languages are not part of Frost.
-This section names what to write instead.
+Some common operations are functions, not operators:
 
-There is no power operator, such as `**` or `^`; [`std.math.pow`] computes a power.
+| Operation | Function |
+|---|---|
+| power | [`std.math.pow`] |
+| bitwise and, or, exclusive or, not | [`std.bits.band`], [`std.bits.bor`], [`std.bits.bxor`], [`std.bits.bnot`] |
+| bit shifts | [`std.bits.shift_left`], [`std.bits.shift_right_arithmetic`], [`std.bits.shift_right_logical`] |
+| membership in an Array, String, or Bytes | [`global@contains`] |
+| whether a Map has a key | [`global@has`] |
+| a range of Ints | [`global@range`] |
 
-There are no bitwise operators, such as `&`, `|`, `^`, `~`, `<<`, and `>>`.
-The `std.bits` module has functions for them: [`std.bits.band`], [`std.bits.bor`], [`std.bits.bxor`], and [`std.bits.bnot`], and the shifts [`std.bits.shift_left`], [`std.bits.shift_right_arithmetic`], and [`std.bits.shift_right_logical`].
+```frost
+def math = import('std.math')
 
-Two minus signs with no space between them, as in `--x` or `a--b`, are two `-` operators: `--x` is `-(-x)`, and `a--b` is `a - (-b)`.
-They draw a warning; put a space between them, as in `- -x` or `a - -b`.
-
-The logical operators are the words `and`, `or`, and `not`, never `&&`, `||`, or `!`.
-`not` goes before the whole expression, as in `not xs @ contains(x)`; there is no infix `not`, such as `a not in b`.
-
-There is no `in` operator.
-[`global@contains`] tests membership in an Array, String, or Bytes, and [`global@has`] tests whether a Map has a key.
-
-`|` separates the alternatives of a pattern ([`lang.patterns`]); in an expression, it is rejected.
-
-There is no range operator, such as `a..b`; [`global@range`] makes an Array of Ints.
+[math.pow(2, 10), [1, 2, 3] @ contains(2), {a: 1} @ has('a'), range(3)]
+#= {result: [1024, true, true, [0, 1, 2]]}
+```

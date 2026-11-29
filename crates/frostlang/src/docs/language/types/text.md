@@ -22,7 +22,9 @@ String literals come in four forms, which all make a String:
 
 ### Characters
 
-[`global@len`] counts a String's characters, not the octets of its UTF-8 encoding:
+A character is a String of length one.
+[`global@len`] counts a String's characters, not the octets of its UTF-8 encoding.
+In these examples, `\u{e9}` is `e` with an acute accent, and `\u{301}` is a combining acute accent (see Escapes, below):
 
 ```frost
 [len('h\u{e9}llo'), len(to_bytes('h\u{e9}llo'))]
@@ -40,6 +42,21 @@ It does not equal the single precomposed character, even though both look the sa
 
 NUL is an ordinary character, so `'a\0b'` has three characters.
 
+Indexing a String raises an error ([`lang.types.collections`]).
+[`global@slice`] takes part of a String, [`std.string.chars`] splits one into its characters, and [`std.string.to_code_points`] and [`std.string.from_code_points`] convert between a String and its code points:
+
+```frost
+def str = import('std.string')
+
+[
+    slice('hello', 1, 3),
+    str.chars('abc'),
+    str.to_code_points('hi'),
+    str.from_code_points([104, 105]),
+]
+#= {result: ['el', ['a', 'b', 'c'], [104, 105], 'hi']}
+```
+
 ## Quoted Strings
 
 A quoted String is written between single quotes or double quotes.
@@ -52,10 +69,8 @@ To put the String's own quote inside it, write a backslash before it:
 #= {result: [true, true]}
 ```
 
-A doubled quote, as in `'it''s'`, is rejected.
-
 Every character is taken as written, except the String's own quote, which ends it, and a backslash, which begins an escape.
-A quoted String must end on the line where it starts, even when the line ends with a backslash.
+A quoted String must end on the line where it starts.
 `$` is text, since only a format String interpolates:
 
 ```frost
@@ -72,14 +87,6 @@ def text = ('first part, '
 text
 #= {result: 'first part, second part'}
 ```
-
-Two Strings written side by side are rejected, even on separate lines inside brackets:
-
-```rejected-frost
-def path = 'usr' '/bin'
-```
-
-Join them with `+` instead.
 
 ## Escapes
 
@@ -98,8 +105,7 @@ The escapes, and the forms that take each:
 | `\$` | `$` | no | yes | no |
 | `\u{...}` | the Unicode scalar value written in hex | yes | yes | yes |
 
-`\0` is NUL by itself, not the start of an octal escape.
-Digits after it are text:
+`\0` stands for NUL alone, and digits after it are text:
 
 ```frost
 [len('\012'), '\012' == '\0' + '12']
@@ -118,24 +124,7 @@ The digits may be uppercase or lowercase, but the `u` must be lowercase:
 #= {result: [true, true, 1]}
 ```
 
-The braces are required, and hold only hex digits.
 The value must be a Unicode scalar value: at most `10FFFF`, and not a surrogate (`D800` to `DFFF`).
-
-Any other backslash sequence is rejected, including an escape the table does not give for that form, such as `\"` in a `'...'` String.
-`\x` is rejected too:
-
-```rejected-frost
-def newline = '\x0a'
-```
-
-Write the character as `\u{...}` instead:
-
-```frost
-'\u{a}' == '\n'
-#= {result: true}
-```
-
-For binary data, use a Bytes literal.
 
 ## Raw Strings
 
@@ -149,9 +138,9 @@ R'(C:\new\temp)' == 'C:\\new\\temp'
 ```
 
 A raw String ends at the first `)` followed by its own quote.
-So a single-quoted raw String cannot hold `)'`, and a double-quoted one cannot hold `)"`.
 In `R'(a)'b)'`, the String ends after `a`, and the rest is rejected.
-Anything else is text, including its own quote, parentheses, and `)"` in `R'(...)'` or `)'` in `R"(...)"`:
+Anything else is text, including its own quote and parentheses.
+To hold `)'`, use `R"(...)"`, and the reverse:
 
 ```frost
 [R'(it's)', R'(f(x))', R"(a)'b)"]
@@ -159,8 +148,6 @@ Anything else is text, including its own quote, parentheses, and `)"` in `R'(...
 ```
 
 A raw String may end with a backslash, as in `R'(dir\)'`.
-
-The `R` must be uppercase, and the parentheses are required: `r'(abc)'` and `R'abc'` are rejected.
 
 A raw String must end on the line where it starts.
 For multiline text with backslashes, use a multiline String and write each backslash as `\\`.
@@ -186,7 +173,6 @@ query
 
 The opening delimiter must end its line: only whitespace may follow it, not even a comment.
 The closing delimiter must start its line, after any indentation.
-So `'''abc'''` is rejected.
 
 Neither the line break after the opening delimiter nor the one before the closing delimiter is part of the text.
 So a multiline String with no lines between its delimiters is empty, and one with two empty lines is a single line break:
@@ -206,8 +192,7 @@ def blank = '''
 
 For text that ends in a line break, leave an empty line before the closing delimiter.
 
-Code may follow the closing delimiter on its line.
-The whole String is then an operand, as here of `+`:
+Code may follow the closing delimiter on its line, continuing the expression, as `+ '!'` does here:
 
 ```frost
 def shout = '''
@@ -293,7 +278,7 @@ text
 
 ## Format Strings
 
-A format String is a quoted String with a `$` before it, as `$'...'` or `$"..."`.
+A format String is a quoted String with a `$` directly before it, as `$'...'` or `$"..."`.
 Its text may hold interpolations.
 An interpolation is `${`, an expression, and `}`.
 It evaluates the expression and puts the value, rendered as a String, into the text:
@@ -327,8 +312,6 @@ $'{${x}} {}'
 #= {result: '{7} {}'}
 ```
 
-`\{` is rejected.
-
 A `$` or `{` written as an escape is text, and never forms `${` with its neighbor:
 
 ```frost
@@ -336,8 +319,7 @@ A `$` or `{` written as an escape is text, and never forms `${` with its neighbo
 #= {result: ['${x}', '${x}']}
 ```
 
-The `$` must come directly before its quote: `$ 'a'` is rejected.
-`$R'(...)'` and `$'''` are rejected too; for text of several lines with interpolations, write `\n` in a format String.
+A format String is a single line; for text of several lines with interpolations, write `\n` in it.
 
 ### Interpolations
 
@@ -354,7 +336,6 @@ def xs = [1, 2, 3]
 #= {result: ['3 items', 'total 6', 'that is many']}
 ```
 
-An empty interpolation is rejected.
 For statements, use a `do` expression ([`lang.expressions`]):
 
 ```frost
@@ -365,8 +346,8 @@ $'${do { def y = 2; y * y }}'
 An interpolation must end with `}` on the same line, before its format String's closing quote.
 It cannot hold a comment.
 
-Inside an interpolation, a String or Bytes literal is read whole.
-Braces and quotes inside it are its text, and never end the interpolation:
+Inside an interpolation, a String or Bytes literal is read whole, even one using the format String's own quote.
+Its braces and quotes never end the interpolation:
 
 ```frost
 [$'${'}'}', $'${"{"}', $'${R'(\)'}']
@@ -380,8 +361,7 @@ A Map literal's braces pair up as code, so a Map literal may begin right after `
 #= {result: ['1', '{}']}
 ```
 
-`${` interpolates only in a format String's text.
-To interpolate inside an interpolation, write a nested format String:
+To interpolate inside an interpolation, nest a format String:
 
 ```frost
 $'<${$'(${1 + 1})'}>'
@@ -451,23 +431,21 @@ Each pair is one octet, and its digits may be uppercase or lowercase.
 #= {result: [true, true, 3, 0]}
 ```
 
-Anything but pairs of hex digits is rejected, including an odd number of digits and a space or `_` between octets.
+Unlike a number, a Bytes literal takes no `_` between octets.
 A Bytes literal must end on the line where it starts.
-
-`X'00'` and `b'...'` are rejected.
-For the UTF-8 encoding of a String, use [`global@to_bytes`]:
-
-```frost
-to_bytes('hi') == x'6869'
-#= {result: true}
-```
 
 ## Strings and Bytes
 
 String and Bytes are distinct types ([`lang.types`]): a String never equals Bytes, not even its own UTF-8 encoding.
 `+` on a String and Bytes raises an error ([`lang.operators`]).
 
-[`global@from_utf8`] decodes UTF-8 Bytes into a String.
+[`global@to_bytes`] gives a String's UTF-8 encoding, and [`global@from_utf8`] decodes UTF-8 Bytes into a String:
+
+```frost
+[to_bytes('hi'), from_utf8(x'6869')]
+#= {result: [x'6869', 'hi']}
+```
+
 [`std.encoding.from_ints`] and [`std.encoding.to_ints`] convert between Bytes and an Array of Ints.
 
 Library functions that work on both, such as [`global@split`] and [`global@replace`], accept a mix of String and Bytes arguments.
@@ -475,7 +453,4 @@ They give Bytes if any argument is Bytes.
 
 Functions about text, such as [`global@to_upper`] and [`global@trim`], take Strings only.
 
-[`global@slice`] takes part of a String or Bytes; indexing either raises an error ([`lang.types.collections`]).
-
-A character is a String of length one.
-[`std.string.chars`] splits a String into its characters.
+[`global@slice`] takes part of Bytes too, and indexing Bytes raises an error, as for a String.

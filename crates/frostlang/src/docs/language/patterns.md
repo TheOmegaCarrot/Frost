@@ -1,7 +1,6 @@
 # Patterns
 
 A pattern describes the shape a value must have, and names the parts of it to bind.
-`match` arms and `def` statements use the same patterns, described here.
 
 ## Where patterns appear
 
@@ -34,7 +33,7 @@ a + b
 | Array pattern | `[a, b]`, `[]` | an Array of exactly that many elements, each matching | the names its elements bind |
 | Rest binding | `[a, ...others]` | an Array with at least as many elements as come before the rest binding | the remaining elements, as an Array |
 | Map pattern | `{name, age: a}`, `{[k]: v}` | a Map holding every key named, each value matching | the names its entries bind |
-| Optional Map key | `{nick?}`, `{port?: p}` | a Map, with or without that key | the value, or `null` when the key is absent |
+| Optional Map key | `{nick?}`, `{port?: p}` | a Map without that key, or with it and a matching value | the value, or `null` when the key is absent |
 | Whole-value binding | `[a, b] as pair`, `{name} as person` | what the Array or Map pattern matches | the whole value too |
 | Alternative | `1 \| 2 \| 3`, `[x] \| {x}` | a value any branch matches | the matching branch's names |
 
@@ -54,8 +53,7 @@ match data {
 #= {result: 'alice is admin'}
 ```
 
-Any other expression, such as `a + 1` or a call, is rejected as a pattern.
-To compare the value with an expression's value, put the expression in parentheses: that makes it a value pattern.
+To compare the value with any other expression's value, such as `a + 1` or a call, put the expression in parentheses: that makes it a value pattern.
 
 ## Names and the discard
 
@@ -78,14 +76,6 @@ def expected = 'admin'
 ```
 
 A pattern binds each name at most once, counting nested parts, the rest binding, and the `as` name.
-Repeating a name is rejected; it does not test that the two parts are equal:
-
-```rejected-frost
-match [1, [2]] {
-    [a, [a]] => a,
-}
-```
-
 To require two parts to be equal, write the second one as a value pattern, `(a)`:
 
 ```frost
@@ -122,11 +112,11 @@ match {id: 7, tags: ['a']} {
 #= {result: [7, 'a']}
 ```
 
-It cannot follow anything else: an Array or Map pattern, a literal, a value pattern, a rest binding, or an `as` name.
+It cannot follow a rest binding, an `as` name, or an Array or Map pattern.
 To name a whole Array or Map as well as its parts, write `as` instead: `[a, b] as pair` (see Binding the whole value with `as`, below).
 
-A pattern takes only one type constraint.
-To match several types, write an alternative with a type constraint on each branch:
+A type constraint names one type or category.
+To accept several, write an alternative with a constraint on each branch:
 
 ```frost
 match 2.5 {
@@ -136,22 +126,12 @@ match 2.5 {
 #= {result: 5.0}
 ```
 
-`n is Int | Float` is rejected: its second branch, `Float`, is a name, so the two branches bind different names.
-
-To exclude a type, call a predicate in a guard (see Guards, below):
-
-```frost
-match 'text' {
-    v if: not is_int(v) => 'not an Int',
-    _ => 'an Int',
-}
-#= {result: 'not an Int'}
-```
+`n is Int | Float` is rejected: its second branch, `Float`, is a name (see [`lang.lexical`]), so the two branches bind different names.
 
 ## Literal patterns
 
 A literal pattern matches a value equal to it by `==` (see [`lang.operators`]).
-Every kind of literal can be a pattern, in any of the forms it can be written in: Int, Float, String (see [`lang.types.text`]), and Bytes literals, `null`, `true`, and `false`.
+Every literal can be a pattern: Int, Float, String, and Bytes literals in any of their written forms (see [`lang.types.text`]), and `null`, `true`, and `false`.
 A minus sign may come only before a number literal, as in `-1`; for `-x`, write a value pattern, `(-x)`.
 
 Because the comparison is `==`, `1` does not match `1.0`, `'hi'` does not match Bytes with the same text, and `-0.0` does not match `0.0`:
@@ -182,7 +162,7 @@ A format String pattern only compares: `$'id-${n}'` reads an `n` that is already
 
 ## Value patterns
 
-A value pattern is an expression in parentheses, `(expr)`, such as a binding, a call, or arithmetic.
+A value pattern is an expression in parentheses, `(expr)`, such as a name, a call, or arithmetic.
 It matches a value equal to the expression's value by `==` (see [`lang.operators`]).
 So a Map value pattern matches only a Map with exactly the same entries, while a Map pattern ignores keys it does not name:
 
@@ -241,9 +221,6 @@ The rest binding binds the remaining elements, in order, as a new Array, which m
 ]
 #= {result: [[1, 2, [3, 4]], [1, []], 'empty']}
 ```
-
-A rest binding is allowed only inside an Array pattern.
-It comes last, appears at most once, and takes no type constraint.
 
 ## Map patterns
 
@@ -353,8 +330,7 @@ defn port(config) -> match config {
 #= {result: [8080, 9000]}
 ```
 
-An entry that binds no name tests the key only when it is present.
-For example, `{k?: 5}` matches a Map without `k`, or a Map where `k` holds `5`.
+`{k?: 5}` matches a Map without `k`, or one where `k` holds `5`.
 When the key is absent, the value patterns, format Strings, and computed keys inside the entry's pattern are not evaluated.
 The entry's own computed key, as in `{[k]?: v}`, is still evaluated, to find out whether the key is present.
 
@@ -369,12 +345,8 @@ def {name} as person = {name: 'Ada', age: 36}
 #= {result: ['Ada', {name: 'Ada', age: 36}]}
 ```
 
-`as` takes a single name.
-After any pattern other than an Array or Map pattern, such as a name or a literal, `as` is rejected; a name already binds the whole value.
-
-`as` binds more tightly than `|`.
-In `[a] as xs | [a, _] as xs`, each branch has its own `as`.
-To bind the whole value whichever branch matches, write `as` on each branch, as in that example.
+`as` binds more tightly than `|`, so it covers one branch only.
+To bind the whole value whichever branch matches, write `as` on each branch: `[a] as xs | [a, _] as xs`.
 
 ## Alternatives
 
@@ -464,8 +436,7 @@ match [1, 2] {
 #= {result: 'next arm'}
 ```
 
-An arm has at most one guard, after its whole pattern: a guard cannot go inside a nested pattern or on a single branch of an alternative.
-The colon is required, and it must be on the same line as `if`; the condition may start on the next line.
+The colon must be on the same line as `if`; the condition may start on the next line.
 
 ## Matching order
 
@@ -491,19 +462,19 @@ Matching stops at the first part that does not match.
 Later parts are not evaluated, including their value patterns, format Strings, and computed keys:
 
 ```frost
-defn key(k) -> {
-    print(k)
-    k
+defn note(n) -> {
+    print(to_string(n))
+    n
 }
 
-match [1] {
-    {[key('a')]: x} => x,
-    _ => 'not a Map',
+match [9, 2] {
+    [(note(1)), (note(2))] => 'matched',
+    _ => 'no match',
 }
-#= {result: 'not a Map', printed: []}
+#= {result: 'no match', printed: ['1']}
 ```
 
-`[1]` is not a Map, so the pattern does not match, and its computed key is never evaluated.
+`9` does not match `1`, so `(note(2))` is never evaluated.
 
 An error raised while matching, by a part of a pattern or by a guard, stops matching at once: no other branch or arm is tried (see [`lang.errors`]).
 

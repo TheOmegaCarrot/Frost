@@ -20,7 +20,7 @@ The ten types are:
 | Bytes | sequences of octets | `x'6869'` | [`lang.types.text`] |
 | Array | sequences of elements | `[1, 'a']` | [`lang.types.collections`] |
 | Map | entries, each a key and a value | `{a: 1}` | [`lang.types.collections`] |
-| Function | functions, to be called | `fn x -> x + 1` | this page, [`lang.functions`] |
+| Function | values that can be called | `fn x -> x + 1` | this page, [`lang.functions`] |
 | Opaque | values made by the host or a native module | no literal | this page |
 
 [`global@type`] returns the name of a value's type, as a String.
@@ -32,7 +32,7 @@ A Bytes value is not a String, even when it holds that String's UTF-8 encoding:
 #= {result: ['Null', 'Int', 'Float', 'String', 'Bytes', 'Array', 'Map']}
 ```
 
-[`lang.operators`] covers what this means for equality and ordering.
+So `2 == 2.0` and `x'6869' == 'hi'` are both `false`; [`lang.operators`] gives the rules for equality and ordering.
 
 ## Null and Bool
 
@@ -54,9 +54,10 @@ and a function that a module provides (see [`lang.functions`]):
 
 ## Opaque values
 
-An Opaque is a value made by the [host](frost:lang.overview), the application running the script,
-or by a native module, a module written outside Frost such as `std.math`.
-It carries data of its own, which a script cannot look inside.
+An Opaque is a value made by the [host](frost:lang.overview) (the application running the script)
+or by a native module.
+A native module is one written outside Frost, such as `std.math`.
+An Opaque carries data of its own, which a script cannot look inside.
 To use that data, a script passes the Opaque to a function made for it,
 such as one from the module or host that made it.
 
@@ -71,8 +72,8 @@ def inf = import('std.math').special_float('inf')
 ```
 
 [`lang.operators`] covers when two Opaques are equal.
-Arithmetic, concatenation, negation, and ordering raise an error on an Opaque,
-as do indexing it, accessing a field on it, calling it, and using it as a Map key:
+A script can store an Opaque, pass it to functions, render it, compare it with `==` and `!=`, and test its truthiness.
+Any other operation on an Opaque raises an error:
 
 ```frost
 def inf = import('std.math').special_float('inf')
@@ -82,8 +83,7 @@ inf + 1
 
 ## Testing a value's type
 
-A predicate is a global that tests whether a value has a type, and returns a Bool.
-There is one for each type:
+Each type has a predicate, a global that returns whether a value has that type:
 
 | Type | Predicate |
 |---|---|
@@ -108,7 +108,7 @@ A script can also compare the result of `type` with a type's name, as a String:
 ```
 
 A bare type name is not a value.
-In an expression, `Int` is an ordinary name (see [`lang.lexical`]) that no global has,
+In an expression, `Int` is an ordinary name (see [`lang.lexical`]) with nothing bound to it,
 so comparing with it is rejected:
 
 ```rejected-frost
@@ -144,7 +144,7 @@ The type and category names are also the type constraints of a pattern, written 
 
 Every value has a String form, which [`global@to_string`] returns.
 A format String's interpolation and [`global@print`] render values the same way
-(see [`lang.types.text`] for format Strings and [`lang.errors`] for printing).
+(see [`lang.types.text`] for format Strings).
 A String on its own renders as its text, but inside an Array or a Map it renders in double quotes.
 A Function and an Opaque render in angle brackets:
 
@@ -232,9 +232,4 @@ def m = {k: 1, list: [1, 2]}
 #= {result: [[1, 2, 3, 4], [1, 20, 3], {k: 2, list: [1, 2]}, {k: 1, list: [9, 2]}]}
 ```
 
-Assigning to an element or an entry, as in `xs[0] = 10` or `m.k = 2`, is rejected:
-
-```rejected-frost
-def xs = [1, 2, 3]
-xs[0] = 10
-```
+[`lang.types.collections`] lists the other globals that build updated collections, such as [`global@dissoc`] to remove Map entries.

@@ -109,14 +109,6 @@ For the line `'pear,x,3'`, `to_int('x')` gives `null`, so `parse_line` raises an
 A line with too few parts, such as `'apple,5'`, raises an error too, because the `def` pattern does not match.
 Both lines come up again below, when the shop reads a whole batch.
 
-Frost has no `throw` statement, so this is rejected:
-
-```rejected-frost
-throw 'a quantity must be at least 1'
-```
-
-Call `error` instead: `error('a quantity must be at least 1')`.
-
 ## Checking with `assert`
 
 [`global@assert`] checks a condition.
@@ -196,18 +188,6 @@ results
 ```
 
 The two bad lines fail in different places, but `try_call` catches both kinds of error the same way.
-
-A `try` block is rejected too:
-
-```rejected-frost
-try {
-    parse_line('pear,x,3')
-} catch e {
-    null
-}
-```
-
-Instead, put the code that may fail in a lambda, and pass it to `try_call`: `try_call(fn -> parse_line('pear,x,3'))`.
 
 ## Ending the script
 

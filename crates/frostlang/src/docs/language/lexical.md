@@ -12,7 +12,7 @@ Non-ASCII text may appear only inside Strings and comments
 A non-ASCII character anywhere else is a compile error.
 
 A few ASCII characters are also errors outside Strings and comments:
-the backtick, `~`, `&`, `^`, and `\`.
+the backtick, `~`, `&`, `^`, `\`, and `!` except in `!=`.
 So are control characters, except the whitespace and line break characters described below.
 
 A byte order mark (U+FEFF) is an error even at the start of a file, so save files as UTF-8
@@ -34,28 +34,22 @@ A line that holds only a comment counts as a blank line.
 A script may begin with a shebang line, such as `#!/usr/bin/env frost`, which is an ordinary
 comment.
 
-`//` and `/* ... */`, comment markers in other languages, are rejected:
-
-```rejected-frost
-// a note
-def q = 7 // 2
-```
-
-`--` is two `-` operators, so `x -- note` subtracts `-note` (see [`lang.operators`]).
-
 ## Whitespace
 
-Whitespace is a space or a tab.
-A form feed, and a carriage return not followed by a line feed, are whitespace too, not line
-breaks.
-Whitespace separates tokens and has no other meaning.
-In particular, indentation does not make a block.
-Statements indented under a lambda's `->` are not its body:
+Whitespace is a space, a tab, a form feed, or a carriage return not followed by a line feed.
+Whitespace separates tokens and has no other meaning, indentation included.
+A lambda's body is the one expression after `->`; lines indented below it are separate
+statements.
+Here `n * 2` is not part of `f`:
 
-```rejected-frost
-defn f(a) ->
-    def y = a
-    y
+```frost
+def n = 5
+defn f(x) ->
+    x + 1
+    n * 2
+
+f(1)
+#= {result: 2}
 ```
 
 A body with statements goes in braces: `defn f(a) -> { def y = a; y }`, or with the statements on
@@ -100,10 +94,9 @@ Inside brackets, line breaks may appear freely (see Inside brackets, below).
 Outside brackets, a line that starts with `.`, `@`, or `->` continues the line before it
 (see Continuation lines, below).
 Some constructs also allow other layouts, each described on its own page:
-an `if` branch may start on the line after its `:`, and `elif` and `else` may start later lines
-(see [`lang.expressions`]); a lambda's body may start on the line after its `->`
-(see [`lang.functions`]); and a `match` arm's pattern may break lines around `is`, `|`, `as`, and
-a guard (see [`lang.patterns`]).
+an `if` branch may start on the line after its `:`, and `elif` and `else` may each begin a new
+line (see [`lang.expressions`]); and a lambda's body may start on the line after its `->`
+(see [`lang.functions`]).
 
 ### Inside brackets
 
@@ -195,8 +188,8 @@ add(1, 2)
 #= {result: 3}
 ```
 
-Blank lines may stand between continued lines, and indentation does not matter.
-Here a comment line and a blank line stand inside the chain, and its last line starts at the
+Blank lines may come between continued lines, and indentation does not matter.
+Here a comment line and a blank line sit inside the chain, and its last line starts at the
 left margin:
 
 ```frost
@@ -222,8 +215,7 @@ def xs = [1, 2, 3]
 ```
 
 In the same way, after an `if`, a continued `.k` attaches only to the `else` branch's expression.
-After a lambda with an expression body, a continuation extends the body; after a definition, it
-extends the definition's value.
+After a lambda with an expression body, a continuation extends the body.
 So here `pick(true)` returns the whole Map, while `pick(false)` returns `2`:
 
 ```frost
@@ -241,11 +233,12 @@ and is an error.
 
 ### Lines that do not continue
 
-Outside brackets, a line break ends the statement wherever it falls.
+Outside brackets, apart from the layouts listed under Line breaks, a line break ends the
+statement.
 A line that ends in the middle of an expression or a definition is an error.
 This includes a line that ends in a binary operator, `and`, `or`, a prefix `-` or `not`, or `=`.
-It also includes a line that starts with an operator that cannot begin an expression, such as
-`+`, `==`, or `or`:
+A line that starts with an operator that cannot begin an expression, such as `+`, `==`, or `or`,
+is also an error:
 
 ```rejected-frost
 def total = 1 +
@@ -277,25 +270,18 @@ def b = a
 #= {result: [100, [7, 8], 10]}
 ```
 
-In the same way, a line that starts with `.` and a digit, such as `.5`, begins a Float, not a
-continuation.
+In the same way, a line that starts with `.` and a digit, such as `.5`, begins a Float
+(see [`lang.types.numbers`]), not a continuation.
 
 Outside brackets, a line that ends in `.` or `@` is an error: the `.` or `@` must start the
 continued line instead.
-Inside brackets, an `@` may end a line, but a `.` may not.
-
-A backslash at the end of a line, as in Python or a shell, is an error, not a continuation:
-
-```rejected-frost
-def x = 1 + \
-    2
-```
+Inside brackets, an `@` may end a line.
 
 ### Parts that stay on one line
 
-A definition's head stays on one line.
-A line break is an error directly after `def`, `defn`, `export`, or an `as` in a `def`'s pattern,
-between a `def`'s pattern and its `=`, and between a `defn`'s name and its `(`.
+In a definition's head, a line break is an error directly after `def`, `defn`, `export`, or an
+`as` in a `def`'s pattern, between a `def`'s pattern and its `=`, and between a `defn`'s name and
+its `(`.
 
 A `do` block's `{` and a `match`'s `{` stay on the line of what comes before them.
 Inside brackets, the `{` may move to the next line:
@@ -321,7 +307,7 @@ A line break between them is an error:
 - A format String and its interpolations, which are single-line.
 
 A call's `(` and an index's `[` must be on the same line as what they apply to.
-Inside brackets, a `(` or `[` that starts a line is an error; in a list, such as an Array, it
+Inside brackets, a call's `(` or an index's `[` that starts a line is an error; in a list it
 reads as a new item with its comma missing.
 
 ## Semicolons
@@ -357,11 +343,8 @@ For the same reason, `if true: 1; else: 2` is an error: the `;` ends the `if`.
 Write `if true: 1 else: 2`.
 
 A `;` separates statements and nothing else.
-It is an error between a call's arguments, Array elements, Map entries, or `match` arms; use `,`
-there.
-It is also an error where it would leave something unfinished, such as directly inside
-parentheses, in a `match` arm's result, or right after `=`.
-A `do` block in one of those places may still use `;` between its statements.
+Inside brackets, where a line break is ignored, a `;` is an error; list items take `,`.
+A `do` block inside brackets may still use `;` between its statements.
 
 ## Commas
 
@@ -396,10 +379,8 @@ def [x, y,] = [1, 2]
 ```
 
 A trailing comma is an error where no item could follow it: after a rest parameter or a rest
-binding, after parameters written without parentheses (`fn x, -> x`), and in a list with no items
-(`[,]`, `f(,)`).
-In parentheses around one expression, as in `(1,)`, a comma is an error; for a tuple, use an
-Array.
+binding, and in a list with no items (`[,]`, `f(,)`).
+Parameters written without parentheses take no trailing comma: `fn x, -> x` is an error.
 
 ## Names
 

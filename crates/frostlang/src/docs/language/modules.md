@@ -33,16 +33,6 @@ add_base(5)
 ### Where an export may appear
 
 `export` goes at the top level of a script, followed by `def` or `defn`.
-It is rejected anywhere else: in a `do` block, a lambda's body, an `if` branch, or a `match` arm.
-For example, this is rejected:
-
-```rejected-frost
-defn make() -> {
-    export def y = 1
-    y
-}
-```
-
 To export a value computed inside a function, call the function at the top level and export its result:
 `export def y = make()`.
 
@@ -90,15 +80,6 @@ import($'std.${lib}').sqrt(16.0)
 #= {result: 4.0}
 ```
 
-Import statements in the style of other languages are rejected:
-
-```rejected-frost
-import std.math
-from math import sqrt
-```
-
-Write `def math = import('std.math')` or `def {sqrt} = import('std.math')` instead.
-
 ### Import errors
 
 `import` raises an error when the host has no module of that name:
@@ -108,7 +89,13 @@ import('std.nope')
 #= {raises: 'resolve'}
 ```
 
-A file module can also fail as it is imported; see "File modules" below.
+The importing script may catch any import error with [`global@try_call`]:
+
+```frost
+def loaded = try_call(import, ['plugin'])
+if loaded.ok: loaded.value else: {}
+#= {result: {}}
+```
 
 ### What is importable
 
@@ -118,12 +105,11 @@ A host may make nothing importable at all.
 | Module name | Module |
 |---|---|
 | `std`, and names under it, such as `std.math` | the standard library, as far as the host provides it |
-| `ext`, and names under it | the extensions the host installs |
-| Other names the host reserves for its own modules | values the host provides |
-| Any other name or dotted path of names, such as `util` or `lib.strings` | a file module, if the host serves them |
+| `ext`, and names under it | the library extensions the host installs |
+| Any other name | whatever the host defines; the host documents it |
 
-The host looks up the names it reserves, such as `std` and `ext` when it provides them, before any file.
-So a file under a directory with such a name, such as `std/math.frst`, is never imported.
+When a host provides `std` or `ext`, every name under it refers to the standard library or an extension,
+never to anything else the host serves.
 
 ### Standard library and extension modules
 
@@ -136,21 +122,16 @@ encode('hi')
 #= {result: 'aGk='}
 ```
 
-Only the last name may be such a value: `import('std.math.sqrt.x')` raises an error.
+A value that is not a module can only come last in the name:
+`import('std.math.sqrt.x')` raises an error, because `sqrt` is a function.
 
 Each module has its own page, such as [`std.math`].
 
 ### File modules
 
-A file module is a script in a file.
-A host serves file modules if it enables them, as the `frost` command does.
-Any script can be a module.
-
-A module name refers to a file when it is a list of names separated by `.`.
-Each name starts with an ASCII letter or underscore, followed by any number of ASCII letters, digits, and underscores.
-Each name but the last is a directory, and the last name is a file, with the `.frst` extension added:
-`lib.strings` refers to `lib/strings.frst`.
-A module name of any other form, such as `my-module` or `./utils.frst`, refers to no file.
+A file module is a script in a file; any script can be one.
+Some hosts serve file modules, as the `frost` command does.
+Each such host documents which names lead to which files.
 
 Importing a file module returns the Map of its exports.
 The value of the module's last expression is not part of the result.
@@ -179,56 +160,21 @@ a top-level `def` without `export` keeps a helper private to its module.
 
 A module has its own scope.
 It sees the globals and its own bindings, never the bindings of the script that imports it.
-So if that script shadows a global, the module still sees the global.
-
-A host that serves file modules searches a list of module directories, in order.
-The first directory that has the file serves it.
-A module finds its own imports through those same directories, never relative to its own file.
-For example, in `pkg/outer.frst`, `import('inner')` loads `inner.frst` from a module directory, not `pkg/inner.frst`.
-To load `pkg/inner.frst`, write `import('pkg.inner')`, from any module.
-Whether an import may follow a symbolic link is the host's choice.
-
-A module name should use the same case as its file's path.
-On a filesystem that ignores case, `Util` and `util` find the same file,
-but whether they load as one module or as two separate modules depends on the platform.
+The `args` that the `frost` command binds belongs only to the script it runs ([`lang.overview`]).
 
 How often a module runs is the host's choice.
-The `frost` command runs each file module once, at its first import.
-Every later import of the same file receives the same exports.
-If importing a module raised an error, its next import runs it again.
-Since a host may run a module more than once, a module's top level should do no more than define its exports.
+Since a host may run a module more than once, a module's top level should only make definitions:
+its exports and the helpers they use.
 
-A module that imports itself, directly or through other modules, forms an import cycle.
-The import that closes the cycle raises an error.
+A module that imports itself, directly or through other modules, forms an import cycle,
+and importing it raises an error.
 
 A file module that fails to import raises an error at the import.
 Common causes, besides an import cycle:
 
 - the module does not compile;
 - the module raises an error; the import raises that same error;
-- the module calls [`global@fatal`]; the import raises an ordinary error instead, with the message given to `fatal`;
-- the module's file cannot be read.
-
-The importing script may catch any import error with [`global@try_call`]:
-
-```frost illustrative
-def loaded = try_call(import, ['plugin'])
-if loaded.ok: loaded.value else: {}
-```
-
-### Modules under the `frost` command
-
-The `frost` command makes these importable: the whole standard library, every first-party extension under `ext`, and file modules.
-It searches these module directories, in order:
-
-1. the directory of the script file it runs, when it runs one;
-2. the working directory;
-3. each directory listed in the environment variable `FROST_MODULE_PATH`, separated as in the platform's `PATH` (by `:` on Unix-like systems, `;` on Windows).
-
-A directory that does not exist is skipped.
-
-The `frost` command follows symbolic links.
-A module reached through a link is the file the link leads to, so two links to one file are one module.
+- the module calls [`global@fatal`]; the import raises an ordinary error instead, with the message given to `fatal`.
 
 ## Whether a script was imported
 

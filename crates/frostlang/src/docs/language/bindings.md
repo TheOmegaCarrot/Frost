@@ -73,12 +73,6 @@ def mul = fn x, y -> x * y
 #= {result: [3, 6]}
 ```
 
-`def` followed by a parameter list is rejected; write `defn` instead:
-
-```rejected-frost
-def add(x, y) -> x + y
-```
-
 ## No reassignment
 
 Once a name is bound, it keeps its value to the end of its scope.
@@ -91,13 +85,6 @@ def count = 1
 def next_count = count + 1
 [count, next_count]
 #= {result: [1, 2]}
-```
-
-Assigning to a name that is already bound is rejected:
-
-```rejected-frost
-def count = 1
-count = count + 1
 ```
 
 ## Scope
@@ -140,7 +127,7 @@ f()
 
 A `def`'s own names are not yet bound inside its value.
 So `def x = x` is rejected when there is no outer `x`, and so is `def [a, b] = [1, a]`.
-How a function calls itself is described in [`lang.functions`].
+How a function calls itself, and how two functions call each other, is described in [`lang.functions`].
 
 ## Redefinition
 
@@ -165,8 +152,8 @@ def f = fn x -> {
 }
 ```
 
-A `do` block opens a new scope, so it may bind those names again, whether it is the whole body or nested inside it.
-So may a nested lambda.
+A `do` block opens a new scope, so it may bind those names again, whether the `do` block is the whole body or sits inside it.
+A nested lambda may bind them again too.
 Here the body is a `do` block:
 
 ```frost
@@ -216,7 +203,7 @@ outer()
 
 ### Shadowing globals
 
-A global is an ordinary name in the scope around the top level, so any binding may shadow it.
+A global is an ordinary name in the outermost scope, so any binding may shadow it.
 As with any shadow, its value may use the global it shadows, for example to wrap it:
 
 ```frost
@@ -228,20 +215,11 @@ len([1, 2, 3])
 
 Shadowing changes only the script's own reads of the name.
 The modules the script imports still read the global (see [`lang.modules`]).
-The globals keep their behavior too, even one that calls another global.
-For example, [`global@curry`] calls [`global@call`], and it works the same when a script shadows `call`:
-
-```frost
-def call = fn ...ignored -> 'mine'
-def add1 = curry($($1 + $2), 1)
-
-[add1(2), call(1)]
-#= {result: [3, 'mine']}
-```
+The globals themselves are unaffected too.
 
 A type name such as `String` is not a global but a contextual keyword.
 Binding one is allowed, but it draws a warning (see [`lang.lexical`]).
 
 ## Unused bindings
 
-A binding that nothing reads draws a warning; see [`lang.errors`].
+A name bound by `def`, `defn`, or a `match` pattern gets a warning when nothing reads it; [`lang.errors`] lists the exceptions.
