@@ -160,7 +160,6 @@ outcome.error.code
 ```
 
 A caught error does not end the script: what follows the `try_call` runs as usual.
-Catching undoes nothing, so anything printed before the error stays printed.
 
 Now the shop can read a whole batch of lines.
 [`global@map`] sends each line through `try_call`.
@@ -196,11 +195,9 @@ results
 #= }
 ```
 
-The line `'pear,x,3'` fails at an `or error(...)` check.
-The line `'apple,5'` has only two parts, so it fails at the `def` pattern instead.
-`try_call` catches both kinds of error the same way.
+The two bad lines fail in different places, but `try_call` catches both kinds of error the same way.
 
-Frost has no `try` block either, so this is rejected:
+A `try` block is rejected too:
 
 ```rejected-frost
 try {
@@ -231,8 +228,7 @@ try_call(fn -> fatal('no price list'))
 
 Some mistakes are found before a script runs.
 A script with a compile error does not run at all, not even its first line.
-Here `qty` is bound twice in the same scope, which is not allowed.
-So the script never runs, and nothing is printed:
+Here `qty` is bound twice in the same scope, which is not allowed, so nothing is printed:
 
 ```rejected-frost
 print('starting')
@@ -251,8 +247,7 @@ Two more common ones:
 
 ## Warnings
 
-A warning points out a likely mistake.
-It does not stop the script, and it does not change what the script does.
+A warning points out a likely mistake, and the script still runs.
 The `frost` command shows each warning when it runs a script.
 For example, a name that is bound but never used gets a warning.
 Here the `frost` command warns about `unused`, and then runs the script as usual, so its value is `2`:

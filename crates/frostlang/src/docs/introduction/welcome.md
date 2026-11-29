@@ -39,8 +39,7 @@ print('hello, world')
 #= {result: null, printed: ['hello, world']}
 ```
 
-It prints `hello, world`.
-The comments also show the script's value, `null`, which `frost` does not show.
+The comments show that it prints `hello, world`, and that the script's value is `null`, which `frost` does not show.
 "Reading the examples", below, explains these comments.
 
 ## A first taste
@@ -79,8 +78,6 @@ Comments start with `#` and run to the end of the line (see [`lang.lexical`]):
 1 + 2 # and the rest of this one
 #= {result: 3}
 ```
-
-This script ends with `1 + 2`, so its value is `3`.
 
 Most examples end with comments that show what running them does:
 

@@ -21,8 +21,7 @@ A colon follows the condition, and another follows `else`.
 Each branch is a single expression.
 
 Add more choices with `elif`, as many as you need.
-Frost tests the conditions in order.
-The first condition that is met picks its branch:
+Frost tests the conditions in order, and the first one that is met picks its branch:
 
 ```frost
 def subtotal = 12
@@ -100,7 +99,7 @@ if coupon: $'coupon: ${coupon}' else: 'no coupon'
 The comparison operators are `==`, `!=`, `<`, `<=`, `>`, and `>=`, and each gives a Bool.
 `<`, `<=`, `>`, and `>=` put values in order.
 They work on numbers, Strings, Bytes, and Arrays.
-Other types have no order.
+Ordering any other type, such as two Maps, is an error.
 Strings compare character by character.
 Each of these comparisons is true:
 
@@ -183,7 +182,6 @@ Unlike `and` and `or`, it always gives a Bool:
 
 ## Several statements with `do`
 
-A branch of an `if` is one expression.
 When a branch needs a few steps, write a `do` block.
 `do { ... }` holds definitions and expressions, separated by line breaks or `;`.
 Its value is the value of its last expression.

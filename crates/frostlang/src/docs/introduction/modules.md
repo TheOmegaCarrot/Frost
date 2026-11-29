@@ -89,8 +89,6 @@ defn receipt_line(item, amount) -> {
 #= {result: ['apple   6', 'pear    2', 'apple  10']}
 ```
 
-Each module's page lists everything it offers.
-
 ## Exports
 
 A script's exports are the names it shares with the host and with any script that imports it.
@@ -124,7 +122,7 @@ export defn describe(order) -> $'${order.qty} x ${order.item}: ${line_total(orde
 ```
 
 A report script in the same directory imports the module.
-`import` gives a Map, and the script calls the module's exports through it.
+The script calls the module's exports through the Map.
 As on [Working through collections](frost:intro.iteration), [`global@plus`] adds up the totals:
 
 ```frost illustrative
@@ -145,9 +143,8 @@ print($'total: ${total}')
 
 Running `frost report.frst` prints `3 x apple: 6`, `1 x pear: 3`, `5 x apple: 10`, and `total: 19`.
 
-When you import a file module, you get a Map of its exports and nothing else.
-Names the module binds without `export` are not in the Map.
-They stay private to the module, but its exported functions can still use them.
+When you import a file module, you get a Map of its exports.
+Names the module binds without `export` stay private to the module, but its exported functions can still use them.
 The module's value as a script (see [Values and names](frost:intro.basics)) is not in the Map either: importing ignores it.
 
 For `import('shop')`, the `frost` command looks for a file named `shop.frst`.
@@ -159,7 +156,6 @@ It searches these directories, in order:
 
 A dotted name looks inside directories: `import('lib.shop')` finds `lib/shop.frst`.
 A module's own imports search the same list of directories.
-They never search relative to the module's own file.
 So if `shop.frst` moves to `lib/` beside a `lib/helpers.frst`, it imports that file as `import('lib.helpers')`, not `import('helpers')`.
 
 The host decides how often a module's top level runs, and it may run more than once.
@@ -200,7 +196,7 @@ print($'hello, ${name}')
 Run as just `frost greet.frst`, it prints `hello, stranger`:
 indexing past the end of an Array gives `null`, so `or` supplies the default.
 
-`args` comes from the `frost` command, not from the language.
+`args` comes from the `frost` command.
 Only the script that `frost` runs has it; the modules that script imports do not.
 A script run by another host has no `args` unless that host provides one.
 [`lang.overview`] tells how a host runs a script and gives it values.

@@ -21,11 +21,7 @@ def answer = fn -> 42
 ```
 
 A lambda can have no parameters, like `answer`.
-You call it with empty parentheses.
 The parameters may also be written in parentheses, as in `fn (x, y) -> x + y` or `fn () -> 42`.
-
-Defining a function does not run its body.
-The body runs each time the function is called.
 
 ## Defining functions with defn
 
@@ -71,8 +67,8 @@ describe({item: 'apple', qty: 3, price: 2})
 #= {result: '3 x apple: 6'}
 ```
 
-A function body needs no `do`: write `fn x -> { ... }`.
-You need `do { ... }` for statements in other places, such as an `if` branch (see [Making decisions](frost:intro.decisions)).
+A function body takes its braces directly: write `fn x -> { ... }`.
+Use `do { ... }` for statements in other places, such as an `if` branch (see [Making decisions](frost:intro.decisions)).
 
 There is no `return`.
 A function's value is always its last expression, so this is rejected:

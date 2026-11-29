@@ -52,8 +52,7 @@ qty * price
 ```
 
 Once bound, a name cannot be changed.
-There is no assignment: `=` appears only in a `def`.
-So the second line below, common in other languages, is rejected:
+`=` appears only in a `def`, so the second line below, common in other languages, is rejected:
 
 ```rejected-frost
 def price = 2
@@ -63,7 +62,8 @@ price = price - 1
 Writing `def price = price - 1` is rejected too.
 In one scope, such as the top level of a script, a name can be bound only once.
 Functions and blocks have scopes of their own; [`lang.bindings`] covers scopes in full.
-Instead, bind the new value to a new name:
+
+Bind the new value to a new name instead:
 
 ```frost
 def price = 2
@@ -112,7 +112,6 @@ def item = 'apple'
 #= {result: ['apple pie', 5]}
 ```
 
-`+` does not turn a number into text for you.
 Adding a number to a String raises an error:
 
 ```frost

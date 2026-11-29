@@ -20,24 +20,9 @@ def xs = [1, 'two', 3.0, null, [4], {five: 5}]
 ```
 
 An empty Array is written `[]`.
-Arrays can be nested:
+An empty element, as in `[1,, 2]`, is rejected.
 
-```frost
-[[], [[]], [1, [2, [3]]]]
-#= {result: [[], [[]], [1, [2, [3]]]]}
-```
-
-Elements can be any expressions, such as arithmetic, calls, and `if` expressions:
-
-```frost
-def n = 4
-[n * 2, len('abc'), if n > 3: 'big' else: 'small']
-#= {result: [8, 3, 'big']}
-```
-
-Inside the brackets, a line break may come before or after any element or comma.
-A trailing comma after the last element is allowed.
-[`lang.lexical`] has the full rules for line breaks and commas.
+Inside the brackets, a line break may come before or after any element or comma, and a trailing comma may follow the last element ([`lang.lexical`]).
 For example, an Array is often written with each element on its own line and a trailing comma after the last:
 
 ```frost
@@ -58,13 +43,9 @@ def xs = [
 ]
 ```
 
-Separate elements with exactly one comma; a trailing comma after the last is optional.
-There are no empty elements, so `[1,, 2]` and `[, 1]` are rejected.
-
 ### Evaluation order
 
-Elements are evaluated left to right.
-If one raises an error, the elements after it are not evaluated:
+Elements are evaluated left to right, and an error stops the rest:
 
 ```frost
 [print('a'), 1 / 0, print('b')]
@@ -84,22 +65,15 @@ def point = {x: 1, y: 2}
 #= {result: [1, 2, 0]}
 ```
 
-A value can be anything.
-A key must be a Bool, Int, Float, String, or Bytes (see Map keys, below).
+A value can be anything; a key has one of five types (see Map keys, below).
 
-Line breaks and a trailing comma work as in an Array, with one exception: a key and its colon must be on the same line ([`lang.lexical`]).
-Entries on separate lines need commas between them, as elements do.
+Line breaks and commas work as in an Array, with one exception: a key and its colon must be on the same line.
 
 ### Name keys
 
 A key written as a name ([`lang.lexical`]), `name: value`, is the String key `'name'`.
 This is the usual way to write a String key.
-`{a: 1}` and `{['a']: 1}` (a computed key, below) are the same Map:
-
-```frost
-{a: 1} == {['a']: 1}
-#= {result: true}
-```
+`{a: 1}` and `{['a']: 1}` (a computed key, below) are the same Map.
 
 A name key is the name itself, never the value bound to that name.
 With `k` bound to `'a'`, `{k: 1}` has the key `'k'`.
@@ -112,8 +86,7 @@ def k = 'a'
 ```
 
 `_` and the type names count as names here, so `{_: 1}` and `{Int: 1}` have the keys `'_'` and `'Int'`.
-A keyword such as `if`, a `$` placeholder ([`lang.functions`]), and a word with non-ASCII letters are not names.
-To use any String that is not a name as a key, such as `'my-key'` or `'if'`, write a computed key.
+Any other String key, such as `'my-key'` or the keyword `'if'`, is written as a computed key.
 
 ### Computed keys
 
@@ -133,9 +106,6 @@ def m = {
 #= {result: ['two', 'yes', 'dashed', 'keyword']}
 ```
 
-Any expression can go in the brackets, even one that starts with `[` or `{`.
-
-Every key that is not a name needs the brackets, whether it is a literal or a longer expression.
 Keys written as in JSON or Python are rejected:
 
 ```rejected-frost
@@ -156,13 +126,6 @@ def price = 30
 {sku, qty: 2, price}
 #= {result: {sku: 'A-1', qty: 2, price: 30}}
 ```
-
-A shorthand entry can use any name in scope, including a global:
-`{len}` holds the global [`global@len`] under the key `'len'`.
-The name must be bound: a name that is not defined is a compile error, not a `null` value.
-`_` is never bound, so `{_}` in a Map literal is also a compile error.
-(In a Map pattern, `{_}` names the `'_'` key instead; see [`lang.patterns`].)
-There is no computed shorthand: `{[1]}` is rejected, and the entry must be written in full, as `{[1]: value}`.
 
 ### Duplicate keys
 
@@ -198,8 +161,7 @@ def m = {a: null}
 
 ### Evaluation order
 
-Entries are evaluated in the order written, each key before its value.
-A nested literal is finished before the next entry starts:
+Entries are evaluated in the order written, each key before its value:
 
 ```frost
 defn note(label, v) -> {
@@ -208,25 +170,14 @@ defn note(label, v) -> {
 }
 
 {
-    [note('key 1', 1)]: [note('x', 'x'), note('y', 'y')],
-    [note('key 2', 2)]: note('z', 'z'),
+    [note('key 1', 1)]: note('value 1', 'a'),
+    [note('key 2', 2)]: note('value 2', 'b'),
 }
-#= {result: {[1]: ['x', 'y'], [2]: 'z'}, printed: ['key 1', 'x', 'y', 'key 2', 'z']}
+#= {result: {[1]: 'a', [2]: 'b'}, printed: ['key 1', 'value 1', 'key 2', 'value 2']}
 ```
 
-If a key or a value raises an error, the literal stops there, and the entries after it are not evaluated.
-A key that raises an error does so before its value is evaluated:
-
-```frost
-{
-    a: print('a'),
-    [1 / 0]: print('value'),
-    c: print('c'),
-}
-#= {raises: 'by zero', printed: ['a']}
-```
-
-An invalid key is the exception: see Invalid keys, below, for when it raises an error.
+If a key or a value raises an error, the entries after it are not evaluated.
+An invalid key is the exception: see Invalid keys, below.
 
 ### Braces are a Map, not a block
 
@@ -247,36 +198,11 @@ do { y + 1 }
 #= {result: 2}
 ```
 
-The braces of a `do` expression hold statements, never Map entries, so `do { k: 1 }` is rejected.
-Write a Map without `do`.
-
-Outside a `do` expression, braces hold a block only as a lambda's body after `->`.
-Even there, braces that are empty or begin like a Map entry, as in `fn -> {a: 1}` or `fn -> {name}`, are a Map.
-[`lang.functions`] gives the exact rule.
-
-A field access or indexing can follow a Map literal, even at the start of a statement:
-
-```frost
-{a: [1, 2]}.a[1]
-#= {result: 2}
-```
+Besides `do`, braces hold a block only as a lambda's body after `->`, and then only when they do not hold Map syntax ([`lang.functions`]).
 
 ## Map keys
 
-A Map key is a Bool, Int, Float, String, or Bytes:
-
-```frost
-def m = {
-    [true]: 'Bool',
-    [1]: 'Int',
-    [1.5]: 'Float',
-    ['s']: 'String',
-    [x'00']: 'Bytes',
-}
-
-[m[true], m[1], m[1.5], m['s'], m[x'00']]
-#= {result: ['Bool', 'Int', 'Float', 'String', 'Bytes']}
-```
+A Map key is a Bool, Int, Float, String, or Bytes.
 
 ### Invalid keys
 
@@ -297,17 +223,7 @@ A literal raises this error only after every entry has been evaluated, so the la
 #= {raises: 'Map key', printed: ['evaluated']}
 ```
 
-The delay covers only the literal's own keys.
-A nested literal is evaluated as a whole, like any other key or value, so its invalid key raises an error at once, before the outer literal's later entries:
-
-```frost
-{a: {[null]: 1}, b: print('outer')}
-#= {raises: 'Map key', printed: []}
-```
-
-A literal used as a statement is still built, even though its value is unused ([`lang.overview`]), so an invalid key in it still raises an error.
-
-Looking up a key of an invalid type raises an error too (see Map indexes, below).
+The delay covers only the literal's own keys: a nested literal raises the error for its invalid key as soon as it is built, before the outer literal's later entries.
 
 ### Distinct keys
 
@@ -321,10 +237,7 @@ So keys of different types are always different keys, and keys of the same type 
 | `'1'` and `1` | a String of digits is not an Int |
 | `'a'` and `x'61'` | String is not Bytes ([`lang.types.text`]) |
 | `0.0` and `-0.0` | the two zeros are different Floats ([`lang.types.numbers`]) |
-| `0.1 + 0.2` and `0.3` | Float keys compare exactly, and `0.1 + 0.2` is not exactly `0.3` |
-| `'a'` and `'A'` | String keys are case-sensitive |
 | `'\u{e9}'` and `'e\u{301}'` | String keys are not normalized, though both show as the same accented letter |
-| `'a'` and `'a\0'` | a NUL is a character like any other |
 
 These five keys are all different:
 
@@ -341,18 +254,10 @@ def m = {
 #= {result: [5, 'Int', 'Float', 'String']}
 ```
 
-So a lookup with a key that is not exactly equal finds nothing:
-
-```frost
-[{[1]: 'x'}[1.0], {[0.1 + 0.2]: 'sum'}[0.3]]
-#= {result: [null, null]}
-```
-
 ### Key order
 
-A Map's entries are always sorted by key.
-The order in which entries were written or added does not matter.
-Two Maps with the same entries are equal, and they display and iterate in the same order:
+A Map's entries are always sorted by key, regardless of the order they were written or added in.
+So two Maps with the same entries are equal, and they display and iterate in the same order:
 
 ```frost
 [{c: 3, a: 1, b: 2} @ keys(), {b: 1, a: 2} == {a: 2, b: 1}]
@@ -366,8 +271,8 @@ Keys sort first by type, then by value within each type:
 | 1 | Bool | `false`, then `true` |
 | 2 | Int | numeric, negative first |
 | 3 | Float | numeric, negative first; `-0.0` before `0.0` |
-| 4 | String | by code point: the empty String first, a String before longer ones that start with it, uppercase ASCII before lowercase, ASCII before other characters |
-| 5 | Bytes | octet by octet, unsigned: the empty Bytes first, a Bytes before longer ones that start with it, `x'ff'` last |
+| 4 | String | by code point, not alphabetically |
+| 5 | Bytes | octet by octet, unsigned |
 
 ```frost
 def m = {
@@ -394,25 +299,17 @@ def m = {[0.5]: 'a', [100]: 'b', [-7.5]: 'c', [-5]: 'd'}
 #= {result: [[-5, 100, -7.5, 0.5], false]}
 ```
 
-The two zeros are different keys, and `-0.0` comes first:
-
-```frost
-def m = {[0.0]: 'positive', [-0.0]: 'negative'}
-[len(m), m @ keys(), m[-0.0]]
-#= {result: [2, [-0.0, 0.0], 'negative']}
-```
-
-String keys sort by code point, not alphabetically:
+Since String keys sort by code point, uppercase ASCII letters come before lowercase ones:
 
 ```frost
 {['b']: 1, ['B']: 2, ['ab']: 3, ['a']: 4, ['']: 5, ['\u{e9}']: 6} @ keys()
 #= {result: ['', 'B', 'a', 'ab', 'b', '\u{e9}']}
 ```
 
-Key order holds however a Map is made, whether by a literal or by merging with `+`.
-Everything that walks through a Map's entries follows it:
+Everything that walks through a Map's entries follows key order:
 [`global@keys`], [`global@values`], [`global@map`], [`global@filter`], [`global@reduce`], [`global@each`],
 and the display by [`global@to_string`], which interpolation and [`global@print`] use.
+A Map made by merging with `+` is sorted too:
 
 ```frost
 def merged = {[3]: 'c', [1]: 'a'} + {[4]: 'd', [2]: 'b'}
@@ -420,25 +317,19 @@ def merged = {[3]: 'c', [1]: 'a'} + {[4]: 'd', [2]: 'b'}
 #= {result: [['a', 'b', 'c', 'd'], '{ ["a"]: 2, ["b"]: 1 }']}
 ```
 
-In a Map's String form, every key is written in brackets, and a String key in double quotes ([`lang.types`]).
-
 ## Indexing
 
 Indexing, written `x[k]`, reads an element of an Array or the value of an entry in a Map.
-The target `x` and the index `k` can be any expressions.
-Indexing is a postfix operation (see [`lang.expressions`] and [`lang.operators`]), and it can be chained:
+It is a postfix operation ([`lang.operators`]), and it can be chained:
 
 ```frost
 def grid = [[1, 2], [3, 4]]
-def k = 'a'
-[grid[1][0], grid[2 - 1][1], {a: {b: [5]}}[k]['b'][0], [10, 20][1]]
-#= {result: [3, 4, 5, 20]}
+grid[1][0]
+#= {result: 3}
 ```
 
-Indexing only reads a value.
-Assigning to `x[k]` is rejected; to get a changed collection, use `+` or the globals under Related globals, below.
-
-A space may come before the `[`, but the `[` must be on the same line as the target ([`lang.lexical`]).
+Assigning to `x[k]` is rejected.
+The `[` must be on the same line as the target ([`lang.lexical`]).
 
 ### Array indexes
 
@@ -456,7 +347,7 @@ def xs = [10, 20, 30]
 An element that is `null` and an index out of range both give `null` ([`global@has`] tells them apart).
 
 An index of any other type raises an error, even on an empty Array.
-The index is never converted, so a whole Float such as `1.0` or a String of digits such as `'1'` raises an error too:
+The index is never converted, so a whole Float such as `1.0` or a String of digits such as `'1'` raises an error:
 
 ```frost
 [10, 20, 30][1.0]
@@ -474,9 +365,8 @@ def m = {name: 'Ada', [1]: 'one'}
 #= {result: ['Ada', 'one', null, null]}
 ```
 
-A lookup finds a key by the rule in Distinct keys, above, so `{[1]: 'x'}[1.0]` is `null`.
-A Map is never read by position.
-A negative Int is an ordinary key: it finds only the entry with that Int as its key:
+A lookup matches keys by the rule in Distinct keys, above, so `{[1]: 'x'}[1.0]` is `null`.
+A Map is never read by position, so a negative Int is an ordinary key:
 
 ```frost
 def m = {[-1]: 'minus one', [0]: 'zero', [5]: 'five'}
@@ -484,7 +374,7 @@ def m = {[-1]: 'minus one', [0]: 'zero', [5]: 'five'}
 #= {result: ['minus one', null, null]}
 ```
 
-A key of an invalid type raises an error, as it does in a literal (see Map keys, above), even on an empty Map:
+A key of an invalid type raises an error, as in a literal, even on an empty Map:
 
 ```frost
 {a: 1}[null]
@@ -521,17 +411,8 @@ So an error in the target or the index is raised before the lookup checks any ty
 #= {raises: 'by zero'}
 ```
 
-A literal target is built in full before the lookup.
-So an error in an element that the index does not pick still raises:
-
-```frost
-[1, {[null]: 1}][0]
-#= {raises: 'Map key'}
-```
-
 ### Taking part of an Array
 
-Indexing reads one element.
 To take part of an Array, use the globals [`global@slice`], [`global@take`], and [`global@drop`]:
 
 ```frost
@@ -540,23 +421,21 @@ def xs = [1, 2, 3, 4]
 #= {result: [[2, 3], [1, 2], [3, 4]]}
 ```
 
-There is no slice or range syntax inside the brackets, as some languages have:
+The brackets of an index hold exactly one expression, so slice and range syntax from other languages is rejected:
 
 ```rejected-frost
 xs[1:3]
 xs[1..3]
+xs[0, 1]
 ```
-
-The brackets also hold exactly one expression, so `xs[0, 1]` is rejected.
-To read several elements, index once for each, as in `[xs[0], xs[1]]`.
 
 ## Length, truthiness, and operators
 
 The length of a collection, given by [`global@len`], counts its top-level elements or entries:
 
 ```frost
-[len([[1, 2], [3]]), len({a: {b: 1, c: 2}}), len([]), len({})]
-#= {result: [2, 1, 0, 0]}
+[len([[1, 2], [3]]), len({a: {b: 1, c: 2}})]
+#= {result: [2, 1]}
 ```
 
 Empty collections are truthy ([`lang.expressions`] defines truthiness).
@@ -570,7 +449,7 @@ Empty collections are truthy ([`lang.expressions`] defines truthiness).
 Some collection forms from other languages are written differently in Frost:
 
 - There are no tuples and no set literals. Use an Array, such as `[1, 2]`.
-- There is no spread in a literal, such as `[...xs]` or `{**m}`. Combine collections with `+`. (A call has no spread either; see [`lang.expressions`].)
+- There is no spread in a literal, such as `[...xs]` or `{**m}`. Combine collections with `+`.
 - There are no comprehensions ([`lang.overview`]). Use [`global@map`] and [`global@filter`].
 - A Map entry is always written `key: value`, never `key = value` or `key => value`.
 

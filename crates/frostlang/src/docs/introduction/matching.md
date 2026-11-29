@@ -9,7 +9,6 @@ It also shows that the same patterns work in `def`.
 
 A `match` takes a value and a list of arms.
 Each arm is written `pattern => result`.
-(Frost has no `switch`, and an arm does not start with `case`.)
 Frost tries the arms from top to bottom, and the first arm that matches gives the value of the whole `match`:
 
 ```frost
@@ -89,7 +88,6 @@ In the second, `(wanted)` compares `'apple'` with `'pear'`, so it does not match
 The parentheses can hold any expression, such as `(limit + 1)`.
 
 `_`, the discard, matches any value like a name, but binds nothing.
-That is why it works as the catch-all arm.
 
 ## Type constraints
 

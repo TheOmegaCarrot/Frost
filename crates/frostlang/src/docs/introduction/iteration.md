@@ -7,7 +7,6 @@ Along the way, the shop's orders get a total, a few summaries, and a printed rec
 
 ## Functions instead of loops
 
-In Frost, functions do the iterating.
 Here [`global@each`] calls a function once for every element:
 
 ```frost
@@ -17,7 +16,6 @@ each(items, fn item -> print(item))
 #= {result: 'done', printed: ['apple', 'pear']}
 ```
 
-There is no `for` loop, no `while` loop, and no list comprehension.
 Where another language would use a `for` loop, use `each`, as above, or `map` when you want the results.
 For anything the globals do not cover, use recursion (see [Functions](frost:intro.functions), and [`lang.functions`] for the full story).
 [`lang.overview`] explains how Frost repeats work without loops.

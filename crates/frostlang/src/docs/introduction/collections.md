@@ -167,8 +167,7 @@ Two Maps with the same entries are equal, whatever order they were written in.
 ## Making updated copies
 
 A value never changes once it is made, and Arrays and Maps are values like any other (see [`lang.types`]).
-So you never change an Array or a Map.
-Instead, you make a new one from the old one.
+To update an Array or a Map, make a new one from the old one.
 
 `+` joins two Arrays end to end:
 
@@ -234,7 +233,7 @@ $'${n} x ${item}'
 #= {result: '3 x apple'}
 ```
 
-A Map pattern does not need to name every key.
+A Map pattern may name only some of the keys.
 Every key it names must be present, though.
 To make a key optional, mark it with `?`, as in `{coupon?}`; if the key is missing, the name is bound to `null`.
 
