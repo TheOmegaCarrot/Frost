@@ -1,7 +1,7 @@
 //! Walking a document's content, noting where each entry, example, and link sits.
 
 use crate::place::{DocumentId, Target};
-use crate::{Block, Disambiguator, Expectation, Inline, LinkTarget};
+use crate::{Block, CallForm, Disambiguator, Expectation, Inline, LinkTarget};
 
 /// What a document's content holds, each part with the item it sits under.
 #[derive(Default)]
@@ -16,6 +16,14 @@ pub(crate) struct FoundEntry<'a> {
     pub(crate) path: &'a str,
     // The type the entry is a member of, if any.
     pub(crate) member_of: Option<&'a str>,
+    // Its signature, which reading places first in its body, if it has one.
+    pub(crate) signature: Option<FoundSignature<'a>>,
+}
+
+pub(crate) struct FoundSignature<'a> {
+    // The path its lines call.
+    pub(crate) path: &'a str,
+    pub(crate) forms: &'a [CallForm],
 }
 
 pub(crate) struct FoundExample<'a> {
@@ -124,7 +132,8 @@ impl<'a> Walker<'a> {
                     expect: expect.as_ref(),
                 });
             }
-            Block::Code { .. } => {}
+            // An entry notes its own signature.
+            Block::Code { .. } | Block::Signature { .. } => {}
             Block::Section { title, content } => {
                 self.inlines(title, scope);
                 self.blocks(content, scope);
@@ -134,9 +143,14 @@ impl<'a> Walker<'a> {
                 summary,
                 body,
             } => {
+                let signature = match body.first() {
+                    Some(Block::Signature { path, forms }) => Some(FoundSignature { path, forms }),
+                    _ => None,
+                };
                 self.contents.entries.push(FoundEntry {
                     path,
                     member_of: scope.type_name,
+                    signature,
                 });
                 let inner = Scope {
                     item: Some(FoundItem::Entry(path)),

@@ -320,6 +320,11 @@ impl PageRenderer<'_> {
                 language: language.clone(),
                 code: code.clone(),
             },
+            // Not marked as Frost: a signature line is not code to run, and `...name` is no Frost expression.
+            Block::Signature { path, forms } => Block::Code {
+                language: None,
+                code: emit::signature_lines(path, forms),
+            },
             Block::Section { title, content } => Block::Section {
                 title: self.inlines(title),
                 content: self.blocks(content),

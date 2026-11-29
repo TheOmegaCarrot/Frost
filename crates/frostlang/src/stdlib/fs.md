@@ -23,7 +23,7 @@ Only [`absolute`], [`canonical`], and [`cwd`] look at the file system; the other
 
 Joins two paths.
 
-```frost illustrative
+```frost signature
 fs.concat(base, path)
 ```
 
@@ -44,7 +44,7 @@ fs.concat('/home/ana', '/etc/hosts')
 
 Returns the last component of a path.
 
-```frost illustrative
+```frost signature
 fs.filename(path)
 ```
 
@@ -60,7 +60,7 @@ A trailing `/` is ignored.
 
 Returns the last component of a path without its extension.
 
-```frost illustrative
+```frost signature
 fs.stem(path)
 ```
 
@@ -76,7 +76,7 @@ A filename whose only `.` is its first character, such as `'.bashrc'`, has no ex
 
 Returns the extension of a path's last component, with its leading `.`.
 
-```frost illustrative
+```frost signature
 fs.extension(path)
 ```
 
@@ -92,7 +92,7 @@ It is the empty String if the filename has no extension, including a filename wh
 
 Returns a path without its last component.
 
-```frost illustrative
+```frost signature
 fs.parent(path)
 ```
 
@@ -108,7 +108,7 @@ A trailing `/` is ignored.
 
 Returns the absolute form of a path.
 
-```frost illustrative
+```frost signature
 fs.absolute(path)
 ```
 
@@ -122,7 +122,7 @@ Neither symlinks nor `..` are resolved against the file system; to resolve both,
 
 Returns the absolute path of an existing file, with every symlink, `.`, and `..` resolved.
 
-```frost illustrative
+```frost signature
 fs.canonical(path)
 ```
 
@@ -132,7 +132,7 @@ fs.canonical(path)
 
 Returns the working directory of the host running the script.
 
-```frost illustrative
+```frost signature
 fs.cwd()
 ```
 
@@ -146,7 +146,7 @@ The `is_*` functions return `false` when nothing is at the path.
 
 Tests whether anything, such as a file or a directory, exists at a path.
 
-```frost illustrative
+```frost signature
 fs.exists(path)
 ```
 
@@ -156,7 +156,7 @@ A symlink is followed, so `exists` returns `false` for a symlink to nothing; [`i
 
 Tests whether a path is a regular file, following a symlink.
 
-```frost illustrative
+```frost signature
 fs.is_file(path)
 ```
 
@@ -164,7 +164,7 @@ fs.is_file(path)
 
 Tests whether a path is a directory, following a symlink.
 
-```frost illustrative
+```frost signature
 fs.is_directory(path)
 ```
 
@@ -172,7 +172,7 @@ fs.is_directory(path)
 
 Tests whether a path is a symlink, even one to nothing.
 
-```frost illustrative
+```frost signature
 fs.is_symlink(path)
 ```
 
@@ -180,7 +180,7 @@ fs.is_symlink(path)
 
 Tests whether a path is a block device, following a symlink.
 
-```frost illustrative
+```frost signature
 fs.is_block(path)
 ```
 
@@ -190,7 +190,7 @@ It is always `false` except on Unix.
 
 Tests whether a path is a character device, such as `/dev/null`, following a symlink.
 
-```frost illustrative
+```frost signature
 fs.is_character(path)
 ```
 
@@ -200,7 +200,7 @@ It is always `false` except on Unix.
 
 Tests whether a path is a named pipe (a FIFO), following a symlink.
 
-```frost illustrative
+```frost signature
 fs.is_fifo(path)
 ```
 
@@ -210,7 +210,7 @@ It is always `false` except on Unix.
 
 Tests whether a path is a Unix domain socket, following a symlink.
 
-```frost illustrative
+```frost signature
 fs.is_socket(path)
 ```
 
@@ -220,7 +220,7 @@ It is always `false` except on Unix.
 
 Returns a Map describing the file at a path.
 
-```frost illustrative
+```frost signature
 fs.stat(path)
 ```
 
@@ -253,7 +253,7 @@ def info = fs.stat('notes.txt')
 
 Returns the size of a regular file in octets, following a symlink.
 
-```frost illustrative
+```frost signature
 fs.size(path)
 ```
 
@@ -264,7 +264,7 @@ fs.size(path)
 
 Returns where a symlink points, exactly as the symlink holds it.
 
-```frost illustrative
+```frost signature
 fs.read_link(path)
 ```
 
@@ -282,7 +282,7 @@ These functions list what a directory holds, or find the paths that match a patt
 
 Returns the paths of everything in a directory, sorted.
 
-```frost illustrative
+```frost signature
 fs.list(path)
 ```
 
@@ -300,7 +300,7 @@ fs.list('photos')   # ['photos/beach.jpg', 'photos/old', 'photos/snow.jpg']
 
 Returns the paths of everything inside a directory, at any depth, sorted.
 
-```frost illustrative
+```frost signature
 fs.list_recursively(path)
 ```
 
@@ -318,7 +318,7 @@ fs.list_recursively('site')   # ['site/css', 'site/css/main.css', 'site/index.ht
 
 Returns the paths that match a pattern with wildcards, sorted.
 
-```frost illustrative
+```frost signature
 fs.glob(pattern)
 fs.glob(pattern, options)
 ```
@@ -376,7 +376,7 @@ To read a file a piece at a time, or write one over time, open a stream with [`o
 
 Reads a whole file as a String.
 
-```frost illustrative
+```frost signature
 fs.read(path)
 ```
 
@@ -386,7 +386,7 @@ fs.read(path)
 
 Reads a whole file as Bytes.
 
-```frost illustrative
+```frost signature
 fs.read_bytes(path)
 ```
 
@@ -394,7 +394,7 @@ fs.read_bytes(path)
 
 Writes a String or Bytes to a file, replacing what it held.
 
-```frost illustrative
+```frost signature
 fs.write(path, text)
 ```
 
@@ -405,7 +405,7 @@ Raises an error if the file cannot be written, such as when its directory does n
 
 Adds a String or Bytes to the end of a file.
 
-```frost illustrative
+```frost signature
 fs.append(path, text)
 ```
 
@@ -416,7 +416,7 @@ Raises an error if the file cannot be written, such as when its directory does n
 
 Opens a file for reading, returning a `reader` stream.
 
-```frost illustrative
+```frost signature
 fs.open_read(path)
 ```
 
@@ -431,7 +431,7 @@ input.close()
 
 Opens a file for writing, returning a `writer` stream.
 
-```frost illustrative
+```frost signature
 fs.open_write(path)
 ```
 
@@ -449,7 +449,7 @@ out.close()
 
 Opens a file for adding to its end, returning a `writer` stream.
 
-```frost illustrative
+```frost signature
 fs.open_append(path)
 ```
 
@@ -464,7 +464,7 @@ These functions create, copy, move, link, and remove files and directories.
 
 Creates a directory, and any missing directories above it.
 
-```frost illustrative
+```frost signature
 fs.mkdir(path)
 ```
 
@@ -475,7 +475,7 @@ Raises an error if something other than a directory is in the way, at `path` or 
 
 Copies a file, or a directory and everything in it.
 
-```frost illustrative
+```frost signature
 fs.copy(source, destination)
 ```
 
@@ -495,7 +495,7 @@ If `source` is a symlink, what it points to is copied; a symlink inside a copied
 
 Moves or renames a file or directory.
 
-```frost illustrative
+```frost signature
 fs.move(source, destination)
 ```
 
@@ -510,7 +510,7 @@ To move a file into a directory, name its new path in full, as in `fs.move('note
 
 Creates a symlink at `link` pointing to `target`.
 
-```frost illustrative
+```frost signature
 fs.symlink(target, link)
 ```
 
@@ -525,7 +525,7 @@ fs.symlink('releases/v2', 'current')
 
 Removes a file, a symlink, or an empty directory.
 
-```frost illustrative
+```frost signature
 fs.remove(path)
 ```
 
@@ -537,7 +537,7 @@ Removing a symlink removes the link, not what it points to.
 
 Removes a file or a directory and everything in it, returning how many files and directories it removed.
 
-```frost illustrative
+```frost signature
 fs.remove_recursively(path)
 ```
 
@@ -560,7 +560,7 @@ Standard input, in [`std.os`], and the in-memory readers of [`std.string.reader`
 
 Reads the next line, without its line ending.
 
-```frost illustrative
+```frost signature
 reader.read_line()
 ```
 
@@ -577,7 +577,7 @@ def input = fs.open_read('names.txt')   # the file holds 'Ana\nBo\n'
 
 Reads the next character (one Unicode code point), as a String.
 
-```frost illustrative
+```frost signature
 reader.read_one()
 ```
 
@@ -587,7 +587,7 @@ reader.read_one()
 
 Reads everything left, as a String.
 
-```frost illustrative
+```frost signature
 reader.read_rest()
 ```
 
@@ -597,7 +597,7 @@ reader.read_rest()
 
 Reads up to `count` octets, as Bytes.
 
-```frost illustrative
+```frost signature
 reader.read_bytes(count)
 ```
 
@@ -609,7 +609,7 @@ Raises an error if `count` is negative.
 
 Reads everything left, as Bytes.
 
-```frost illustrative
+```frost signature
 reader.read_rest_bytes()
 ```
 
@@ -619,7 +619,7 @@ reader.read_rest_bytes()
 
 Tests whether there is nothing left to read.
 
-```frost illustrative
+```frost signature
 reader.eof()
 ```
 
@@ -627,7 +627,7 @@ reader.eof()
 
 Returns the reader's position.
 
-```frost illustrative
+```frost signature
 reader.tell()
 ```
 
@@ -635,7 +635,7 @@ reader.tell()
 
 Moves the reader to `position`.
 
-```frost illustrative
+```frost signature
 reader.seek(position)
 ```
 
@@ -646,7 +646,7 @@ A position past the end is allowed; reading there finds nothing.
 
 Closes the reader.
 
-```frost illustrative
+```frost signature
 reader.close()
 ```
 
@@ -657,7 +657,7 @@ Closing a closed reader does nothing.
 
 Tests whether the reader is still open.
 
-```frost illustrative
+```frost signature
 reader.is_open()
 ```
 
@@ -679,7 +679,7 @@ Once the writer is closed, every function but `close` and `is_open` raises an er
 
 Writes a String or Bytes.
 
-```frost illustrative
+```frost signature
 writer.write(text)
 ```
 
@@ -689,7 +689,7 @@ writer.write(text)
 
 Writes a String or Bytes, then a line ending, `\n`.
 
-```frost illustrative
+```frost signature
 writer.writeln(text)
 ```
 
@@ -699,7 +699,7 @@ writer.writeln(text)
 
 Writes out to the file everything written so far.
 
-```frost illustrative
+```frost signature
 writer.flush()
 ```
 
@@ -709,7 +709,7 @@ writer.flush()
 
 Returns the writer's position.
 
-```frost illustrative
+```frost signature
 writer.tell()
 ```
 
@@ -717,7 +717,7 @@ writer.tell()
 
 Moves the writer to `position`, where the next write goes.
 
-```frost illustrative
+```frost signature
 writer.seek(position)
 ```
 
@@ -738,7 +738,7 @@ fs.read('greeting.txt')   # 'Jello'
 
 Writes out everything left, then closes the writer.
 
-```frost illustrative
+```frost signature
 writer.close()
 ```
 
@@ -750,6 +750,6 @@ Closing a closed writer does nothing.
 
 Tests whether the writer is still open.
 
-```frost illustrative
+```frost signature
 writer.is_open()
 ```

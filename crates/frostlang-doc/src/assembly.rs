@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use frostlang::bytecode::GLOBAL_NAMES;
 use frostlang::docs::DocsSource;
 use frostlang::{Docs, is_identifier_like_and_not_keyword};
 
@@ -65,10 +64,7 @@ impl Assembly {
         let language = reader.read_pages(LANGUAGE, frostlang::docs::language());
         let mut dropped = BTreeMap::new();
         let mut read_modules = BTreeMap::new();
-        let mut items = BTreeMap::from([(
-            DocumentId::Globals,
-            Items::of_functions(GLOBAL_NAMES.iter().copied()),
-        )]);
+        let mut items = BTreeMap::from([(DocumentId::Globals, Items::globals())]);
         for ModuleToAssemble {
             path,
             docs,

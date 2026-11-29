@@ -16,6 +16,10 @@ Shapes and their measures.
 
 Twice a number, as [`units.half`] halves one.
 
+```frost signature
+geometry.double(n)
+```
+
 ## `origin`
 
 The origin.
@@ -27,6 +31,10 @@ A pen.
 ### `pen.ink`
 
 The pen's ink.
+
+```frost signature
+pen.ink()
+```
 ";
 
 /// The origin of the document of `units`, as failures name it.
@@ -42,6 +50,10 @@ Conversions, used by [`double`].
 ## `units.half`
 
 Half a number.
+
+```frost signature
+units.half(n)
+```
 
 ```frost
 units.half(4)
@@ -346,6 +358,10 @@ Metric units.
 
 Half a number.
 
+```frost signature
+metric.half(n)
+```
+
 ```frost
 metric.half(4)
 #= {result: 2}
@@ -536,9 +552,17 @@ Pins, placed with [`maps.find`].
 
 Finds a pin.
 
+```frost signature
+pins.find()
+```
+
 ## `pins.rare`
 
 Present only with `maps`.
+
+```frost signature
+pins.rare()
+```
 ";
 
 /// The documentation of `ext.atlas`, with documents for `maps` and `pins`.
@@ -554,6 +578,10 @@ See [`maps`] and [`maps.find`].
 ## `find`
 
 Finds.
+
+```frost signature
+atlas.find()
+```
 ",
         ),
         Docs::new(
@@ -566,6 +594,10 @@ Maps.
 ## `maps.find`
 
 Finds a map.
+
+```frost signature
+maps.find()
+```
 ",
         ),
         Docs::new("atlas.pins", "the pins docs", PINS),

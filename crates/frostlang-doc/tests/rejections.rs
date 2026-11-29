@@ -504,6 +504,274 @@ x
     );
 }
 
+/// A case whose body is the entry `f` with a signature fence holding `lines`,
+/// its error pointing to `line` of the fence's content, from 1, or to the fence for 0.
+fn signature_case(name: &'static str, lines: &str, fragment: &'static str, line: u32) -> Rejection {
+    let body = format!(
+        r"## `f`
+
+F.
+
+```frost signature
+{lines}
+```
+"
+    );
+    // The fence opens on the body's fifth line.
+    in_body(name, &body, fragment, 5 + line, 1)
+}
+
+#[test]
+fn a_malformed_signature_is_rejected() {
+    check(
+        &[
+            signature_case("empty", "", "at least one line", 0),
+            signature_case(
+                "blank line between forms",
+                "f(a)\n\nf(a, b)",
+                "no blank lines",
+                2,
+            ),
+            signature_case("blank last line", "f(a)\n", "no blank lines", 2),
+            signature_case("whitespace line", "f(a)\n  ", "no blank lines", 2),
+            signature_case("no parentheses", "f", "a signature line is a path", 1),
+            signature_case("unclosed", "f(a", "a signature line is a path", 1),
+            signature_case("text after", "f(a) # one", "a signature line is a path", 1),
+            signature_case("trailing space", "f(a) ", "a signature line is a path", 1),
+            signature_case(
+                "leading space",
+                " f(a)",
+                "path is names separated by `.`",
+                1,
+            ),
+            signature_case(
+                "no space after comma",
+                "f(a,b)",
+                "a signature line is a path",
+                1,
+            ),
+            signature_case(
+                "space before comma",
+                "f(a , b)",
+                "a signature line is a path",
+                1,
+            ),
+            signature_case("padded list", "f( a )", "a signature line is a path", 1),
+            signature_case("trailing comma", "f(a, )", "a signature line is a path", 1),
+            signature_case("empty name", "f(, a)", "a signature line is a path", 1),
+            signature_case("default", "f(a = 1)", "a signature line is a path", 1),
+            signature_case("pattern", "f([a, b])", "a signature line is a path", 1),
+            signature_case("nested call", "f(g(a))", "a signature line is a path", 1),
+            signature_case("keyword name", "f(if)", "a signature line is a path", 1),
+            signature_case("keyword rest", "f(...if)", "a signature line is a path", 1),
+            signature_case("bare rest", "f(...)", "a signature line is a path", 1),
+            signature_case("spaced rest", "f(... a)", "a signature line is a path", 1),
+            signature_case("dollar name", "f($)", "a signature line is a path", 1),
+            signature_case("rest first", "f(...a, b)", "only the last name", 1),
+            signature_case("two rests", "f(...a, ...b)", "only the last name", 1),
+            signature_case("repeated name", "f(a, a)", "`a` appears twice", 1),
+            signature_case(
+                "rest repeating a name",
+                "f(a, ...a)",
+                "`a` appears twice",
+                1,
+            ),
+            signature_case("empty path", "(a)", "path is names separated by `.`", 1),
+            signature_case("bad path", "a..b(a)", "path is names separated by `.`", 1),
+            signature_case("keyword path", "if(a)", "path is names separated by `.`", 1),
+            signature_case(
+                "keyword in path",
+                "a.if(a)",
+                "path is names separated by `.`",
+                1,
+            ),
+            signature_case(
+                "two paths",
+                "f(a)\ng(a, b)",
+                "calls the same path: `f`, then `g`",
+                2,
+            ),
+            signature_case(
+                "repeated line",
+                "f(a)\nf(a, b)\nf(a)",
+                "`f(a)` appears twice",
+                3,
+            ),
+        ],
+        read_module,
+    );
+}
+
+#[test]
+fn a_misplaced_signature_is_rejected() {
+    const MISPLACED: &str = "the first block after an entry's summary";
+    check(
+        &[
+            in_body(
+                "after a paragraph",
+                r"## `f`
+
+F.
+
+More.
+
+```frost signature
+f(a)
+```
+",
+                MISPLACED,
+                7,
+                1,
+            ),
+            in_body(
+                "after an example",
+                r"## `f`
+
+F.
+
+```frost illustrative
+f(1)
+```
+
+```frost signature
+f(a)
+```
+",
+                MISPLACED,
+                9,
+                1,
+            ),
+            in_body(
+                "a second signature",
+                r"## `f`
+
+F.
+
+```frost signature
+f(a)
+```
+
+```frost signature
+f(a, b)
+```
+",
+                MISPLACED,
+                9,
+                1,
+            ),
+            in_body(
+                "in a section of an entry",
+                r"## `f`
+
+F.
+
+### Forms
+
+```frost signature
+f(a)
+```
+",
+                MISPLACED,
+                7,
+                1,
+            ),
+            in_body(
+                "in a list of an entry",
+                r"## `f`
+
+F.
+
+- The forms:
+
+  ```frost signature
+  f(a)
+  ```
+",
+                MISPLACED,
+                7,
+                3,
+            ),
+            in_body(
+                "in the module's body",
+                r"```frost signature
+f(a)
+```
+",
+                MISPLACED,
+                1,
+                1,
+            ),
+            in_body(
+                "in a section",
+                r"## Forms
+
+```frost signature
+f(a)
+```
+",
+                MISPLACED,
+                3,
+                1,
+            ),
+            in_body(
+                "in a type's body",
+                r"## `rng` {.type}
+
+A generator.
+
+```frost signature
+rng(a)
+```
+",
+                MISPLACED,
+                5,
+                1,
+            ),
+            in_body(
+                "unclosed",
+                r"## `f`
+
+F.
+
+```frost signature
+f(a)
+",
+                "closed by a matching fence line",
+                5,
+                1,
+            ),
+            in_body(
+                "info string spaced",
+                r"## `f`
+
+F.
+
+```frost  signature
+f(a)
+```
+",
+                "not `frost  signature`",
+                5,
+                1,
+            ),
+        ],
+        read_module,
+    );
+    check(
+        &[in_body(
+            "in a page",
+            r"```frost signature
+f(a)
+```
+",
+            MISPLACED,
+            1,
+            1,
+        )],
+        read_page,
+    );
+}
+
 #[test]
 fn a_malformed_expectation_is_rejected() {
     // An example of `1` whose expectation is `expectation`.

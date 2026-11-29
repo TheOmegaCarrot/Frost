@@ -4,6 +4,8 @@ The functions every script may call without importing anything.
 
 The globals are grouped by what they work on.
 
+In a signature, `...name` stands for any number of further arguments (see [rest parameters](frost:lang.functions)).
+
 ## Types and conversion
 
 These functions test a value's type, write a value as text, and convert a value to another type.
@@ -14,7 +16,7 @@ Each returns `true` exactly when its type constraint matches in a pattern: `is_i
 
 Tests whether a value is `null`.
 
-```frost illustrative
+```frost signature
 is_null(value)
 ```
 
@@ -29,7 +31,7 @@ is_null(value)
 
 Tests whether a value is an Int.
 
-```frost illustrative
+```frost signature
 is_int(value)
 ```
 
@@ -44,7 +46,7 @@ A Float with no fractional part, such as `3.0`, is not an Int:
 
 Tests whether a value is a Float.
 
-```frost illustrative
+```frost signature
 is_float(value)
 ```
 
@@ -52,7 +54,7 @@ is_float(value)
 
 Tests whether a value is a Bool: `true` or `false`.
 
-```frost illustrative
+```frost signature
 is_bool(value)
 ```
 
@@ -60,7 +62,7 @@ is_bool(value)
 
 Tests whether a value is a String.
 
-```frost illustrative
+```frost signature
 is_string(value)
 ```
 
@@ -68,7 +70,7 @@ is_string(value)
 
 Tests whether a value is Bytes.
 
-```frost illustrative
+```frost signature
 is_bytes(value)
 ```
 
@@ -76,7 +78,7 @@ is_bytes(value)
 
 Tests whether a value is an Array.
 
-```frost illustrative
+```frost signature
 is_array(value)
 ```
 
@@ -91,7 +93,7 @@ A Map is not an Array, even when its keys are Ints:
 
 Tests whether a value is a Map.
 
-```frost illustrative
+```frost signature
 is_map(value)
 ```
 
@@ -99,7 +101,7 @@ is_map(value)
 
 Tests whether a value is a function.
 
-```frost illustrative
+```frost signature
 is_function(value)
 ```
 
@@ -107,7 +109,7 @@ is_function(value)
 
 Tests whether a value is an Opaque.
 
-```frost illustrative
+```frost signature
 is_opaque(value)
 ```
 
@@ -117,7 +119,7 @@ An Opaque is a value made by the host or a native module, which a script can pas
 
 Tests whether a value is anything but `null`.
 
-```frost illustrative
+```frost signature
 is_nonnull(value)
 ```
 
@@ -133,7 +135,7 @@ It is `true` for `false`:
 
 Tests whether a value is a number: an Int or a Float.
 
-```frost illustrative
+```frost signature
 is_numeric(value)
 ```
 
@@ -148,7 +150,7 @@ It is `false` for a String that holds a number:
 
 Tests whether a value is Null, a Bool, an Int, a Float, a String, or Bytes.
 
-```frost illustrative
+```frost signature
 is_primitive(value)
 ```
 
@@ -156,7 +158,7 @@ is_primitive(value)
 
 Tests whether a value is an Array or a Map.
 
-```frost illustrative
+```frost signature
 is_structured(value)
 ```
 
@@ -164,7 +166,7 @@ is_structured(value)
 
 Tests whether a value is a String or Bytes.
 
-```frost illustrative
+```frost signature
 is_flat(value)
 ```
 
@@ -172,7 +174,7 @@ is_flat(value)
 
 Returns the name of a value's type.
 
-```frost illustrative
+```frost signature
 type(value)
 ```
 
@@ -185,7 +187,7 @@ To test for one type, the `is_` functions, such as [`global@is_int`], read more 
 
 Returns a value's text form, as a String.
 
-```frost illustrative
+```frost signature
 to_string(value)
 ```
 
@@ -230,7 +232,7 @@ To write an Int in another base, use [`std.encoding.fmt_int`].
 
 Returns a value's text form, with Arrays and Maps laid out across lines.
 
-```frost illustrative
+```frost signature
 pretty(value)
 ```
 
@@ -263,7 +265,7 @@ Like `to_string`, `pretty` abbreviates a very deeply nested or very large Array 
 
 Converts a number, or a String holding a whole number, to an Int.
 
-```frost illustrative
+```frost signature
 to_int(value)
 ```
 
@@ -293,7 +295,7 @@ To read a whole number in another base, use [`std.encoding.parse_int`].
 
 Converts a number, or a String holding a number, to a Float.
 
-```frost illustrative
+```frost signature
 to_float(value)
 ```
 
@@ -323,7 +325,7 @@ Raises an error if `value` is not an Int, a Float, or a String.
 
 Encodes a String as UTF-8, returning Bytes.
 
-```frost illustrative
+```frost signature
 to_bytes(text)
 ```
 
@@ -344,7 +346,7 @@ See [`lang.types.text`] for Strings and Bytes.
 
 Decodes UTF-8 Bytes into a String.
 
-```frost illustrative
+```frost signature
 from_utf8(bytes)
 ```
 
@@ -369,7 +371,7 @@ Many also work on Bytes, and on a mix of Strings and Bytes, where each String co
 
 Splits a String at each occurrence of a separator.
 
-```frost illustrative
+```frost signature
 split(text, separator)
 ```
 
@@ -414,7 +416,7 @@ Raises an error if `text` or `separator` is neither a String nor Bytes.
 
 Splits a String in two at the first occurrence of a separator.
 
-```frost illustrative
+```frost signature
 split_once(text, separator)
 ```
 
@@ -444,7 +446,7 @@ To split at every occurrence, use [`global@split`].
 
 Splits a String into its lines.
 
-```frost illustrative
+```frost signature
 lines(text)
 ```
 
@@ -465,7 +467,7 @@ Raises an error if `text` is not a String.
 
 Joins an Array of Strings into one String, with a separator between neighboring elements.
 
-```frost illustrative
+```frost signature
 join(pieces, separator)
 ```
 
@@ -491,7 +493,7 @@ To join other values, convert them first, for example with [`global@to_string`]:
 
 Replaces every occurrence of a substring in a String.
 
-```frost illustrative
+```frost signature
 replace(text, substring, replacement)
 ```
 
@@ -517,7 +519,7 @@ To replace the matches of a regular expression, use [`std.regex.replace`].
 
 Removes whitespace from both ends of a String.
 
-```frost illustrative
+```frost signature
 trim(text)
 ```
 
@@ -535,7 +537,7 @@ Raises an error if `text` is not a String.
 
 Removes whitespace from the start of a String.
 
-```frost illustrative
+```frost signature
 trim_left(text)
 ```
 
@@ -547,7 +549,7 @@ Raises an error if `text` is not a String.
 
 Removes whitespace from the end of a String.
 
-```frost illustrative
+```frost signature
 trim_right(text)
 ```
 
@@ -559,7 +561,7 @@ Raises an error if `text` is not a String.
 
 Converts a String to uppercase.
 
-```frost illustrative
+```frost signature
 to_upper(text)
 ```
 
@@ -577,7 +579,7 @@ To test whether a String is uppercase, use [`std.string.is_uppercase`].
 
 Converts a String to lowercase.
 
-```frost illustrative
+```frost signature
 to_lower(text)
 ```
 
@@ -589,7 +591,7 @@ To test whether a String is lowercase, use [`std.string.is_lowercase`].
 
 Tests whether a String starts with a prefix.
 
-```frost illustrative
+```frost signature
 starts_with(text, prefix)
 ```
 
@@ -604,7 +606,7 @@ Raises an error if `text` or `prefix` is neither a String nor Bytes.
 
 Tests whether a String ends with a suffix.
 
-```frost illustrative
+```frost signature
 ends_with(text, suffix)
 ```
 
@@ -631,7 +633,7 @@ zip_with(times, prices, counts) @ reduce(plus)
 
 Adds, joins, or merges two values.
 
-```frost illustrative
+```frost signature
 plus(left, right)
 ```
 
@@ -642,7 +644,7 @@ plus(left, right)
 
 Subtracts one number from another.
 
-```frost illustrative
+```frost signature
 minus(left, right)
 ```
 
@@ -653,7 +655,7 @@ minus(left, right)
 
 Multiplies two numbers.
 
-```frost illustrative
+```frost signature
 times(left, right)
 ```
 
@@ -664,7 +666,7 @@ times(left, right)
 
 Divides one number by another.
 
-```frost illustrative
+```frost signature
 divide(left, right)
 ```
 
@@ -675,7 +677,7 @@ divide(left, right)
 
 Returns the remainder of dividing one Int by another.
 
-```frost illustrative
+```frost signature
 mod(left, right)
 ```
 
@@ -686,7 +688,7 @@ mod(left, right)
 
 Tests whether two values are equal.
 
-```frost illustrative
+```frost signature
 equal(left, right)
 ```
 
@@ -697,7 +699,7 @@ equal(left, right)
 
 Tests whether two values are not equal.
 
-```frost illustrative
+```frost signature
 not_equal(left, right)
 ```
 
@@ -708,7 +710,7 @@ not_equal(left, right)
 
 Tests whether one value is less than another.
 
-```frost illustrative
+```frost signature
 less_than(left, right)
 ```
 
@@ -719,7 +721,7 @@ less_than(left, right)
 
 Tests whether one value is less than or equal to another.
 
-```frost illustrative
+```frost signature
 less_than_or_equal(left, right)
 ```
 
@@ -730,7 +732,7 @@ less_than_or_equal(left, right)
 
 Tests whether one value is greater than another.
 
-```frost illustrative
+```frost signature
 greater_than(left, right)
 ```
 
@@ -741,7 +743,7 @@ greater_than(left, right)
 
 Tests whether one value is greater than or equal to another.
 
-```frost illustrative
+```frost signature
 greater_than_or_equal(left, right)
 ```
 
@@ -756,7 +758,7 @@ A collection never changes ([`lang.overview`]): a function that updates one retu
 
 Returns a Map's keys as an Array.
 
-```frost illustrative
+```frost signature
 keys(map)
 ```
 
@@ -772,7 +774,7 @@ Raises an error if `map` is not a Map.
 
 Returns a Map's values as an Array.
 
-```frost illustrative
+```frost signature
 values(map)
 ```
 
@@ -788,7 +790,7 @@ Raises an error if `map` is not a Map.
 
 Returns a copy of a Map with each key replaced by the result of a function.
 
-```frost illustrative
+```frost signature
 map_keys(map, function)
 ```
 
@@ -808,7 +810,7 @@ To change values as well as keys, use [`global@map`], whose function receives bo
 
 Returns a copy of a Map with each value replaced by the result of a function.
 
-```frost illustrative
+```frost signature
 map_values(map, function)
 ```
 
@@ -820,7 +822,7 @@ Raises an error if `map` is not a Map.
 
 Returns the length of a String, Bytes, Array, or Map.
 
-```frost illustrative
+```frost signature
 len(value)
 ```
 
@@ -837,7 +839,7 @@ Any other type of value raises an error.
 
 Tests whether a Map has an entry with a key, or an Array has an element at an index.
 
-```frost illustrative
+```frost signature
 has(map, key)
 has(array, index)
 ```
@@ -869,7 +871,7 @@ To look for a value in an Array, use [`global@contains`].
 
 Tests whether an Array holds a given value, or a String or Bytes holds a substring.
 
-```frost illustrative
+```frost signature
 contains(array, value)
 contains(text, substring)
 ```
@@ -895,7 +897,7 @@ To find where a substring starts in a String, use [`std.string.index_of`]; to te
 
 Makes a function that reads one key or index from a collection.
 
-```frost illustrative
+```frost signature
 index(key)
 ```
 
@@ -917,7 +919,7 @@ people @ map(index('name'))
 
 Reads the value at a path of keys and indexes, or returns `null` if a step is missing.
 
-```
+```frost signature
 dig(collection, ...keys)
 ```
 
@@ -954,7 +956,7 @@ call(dig, [order] + path)
 
 Returns a copy of a collection with the value at a path of keys and indexes replaced.
 
-```
+```frost signature
 dig_set(collection, value, ...keys)
 ```
 
@@ -992,7 +994,7 @@ config @ dig_set(443, 'proxy', 'port')
 
 Returns a copy of a collection with the value at a path of keys and indexes replaced by the result of a function.
 
-```
+```frost signature
 dig_update(collection, function, ...keys)
 ```
 
@@ -1020,7 +1022,7 @@ With no keys, `function` receives `collection` itself.
 
 Returns a Map's entries as an Array of Maps, each with a `key` and a `value`.
 
-```frost illustrative
+```frost signature
 to_entries(map)
 ```
 
@@ -1037,7 +1039,7 @@ Raises an error if `map` is not a Map.
 
 Builds a Map from an Array of Maps, each with a `key` and a `value`.
 
-```frost illustrative
+```frost signature
 from_entries(entries)
 ```
 
@@ -1057,7 +1059,7 @@ Raises an error if `entries` is not an Array, if an element is not a Map or has 
 
 Returns a copy of a Map without the entries for the given keys.
 
-```
+```frost signature
 dissoc(map, ...keys)
 ```
 
@@ -1077,7 +1079,7 @@ Raises an error if `map` is not a Map, or if a key is not a Bool, Int, Float, St
 
 Merges two Maps, merging the Maps nested inside them too.
 
-```frost illustrative
+```frost signature
 deep_merge(left, right)
 ```
 
@@ -1102,7 +1104,7 @@ Raises an error if either argument is not a Map.
 
 Calls a function on each element of an Array and merges the Maps it returns into one.
 
-```frost illustrative
+```frost signature
 map_into(array, function)
 ```
 
@@ -1135,7 +1137,7 @@ A function here that takes a sequence returns a sequence of the same type: a par
 
 Makes an Array of Ints counting from a start toward a stop.
 
-```frost illustrative
+```frost signature
 range(stop)
 range(start, stop)
 range(start, stop, step)
@@ -1165,7 +1167,7 @@ When `start` is already at `stop`, or beyond it in the direction `step` moves, t
 
 Makes an Array of `count` nulls.
 
-```frost illustrative
+```frost signature
 nulls(count)
 ```
 
@@ -1176,7 +1178,7 @@ Raises an error if `count` is negative.
 
 Makes an Array holding `count` copies of a value.
 
-```frost illustrative
+```frost signature
 repeat(value, count)
 ```
 
@@ -1192,7 +1194,7 @@ Raises an error if `count` is negative.
 
 Joins `count` copies of a sequence into one sequence of the same type.
 
-```frost illustrative
+```frost signature
 tile(sequence, count)
 ```
 
@@ -1209,7 +1211,7 @@ Raises an error if `count` is negative.
 
 Takes the elements of a sequence from one index up to another.
 
-```frost illustrative
+```frost signature
 slice(sequence, start)
 slice(sequence, start, end)
 ```
@@ -1248,7 +1250,7 @@ Use [`global@tail`] instead.
 
 Takes the elements of a sequence at indexes `0`, `step`, `2 * step`, and so on.
 
-```frost illustrative
+```frost signature
 stride(sequence, step)
 ```
 
@@ -1263,7 +1265,7 @@ Raises an error if `step` is less than `1`.
 
 Takes the first `count` elements of a sequence.
 
-```frost illustrative
+```frost signature
 take(sequence, count)
 ```
 
@@ -1279,7 +1281,7 @@ Raises an error if `count` is negative.
 
 Drops the first `count` elements of a sequence and returns the rest.
 
-```frost illustrative
+```frost signature
 drop(sequence, count)
 ```
 
@@ -1297,7 +1299,7 @@ Raises an error if `count` is negative.
 
 Takes the last `count` elements of a sequence.
 
-```frost illustrative
+```frost signature
 tail(sequence, count)
 ```
 
@@ -1313,7 +1315,7 @@ Raises an error if `count` is negative.
 
 Drops the last `count` elements of a sequence and returns the rest.
 
-```frost illustrative
+```frost signature
 drop_tail(sequence, count)
 ```
 
@@ -1331,7 +1333,7 @@ Raises an error if `count` is negative.
 
 Makes an Array of every window of `size` consecutive elements of an Array, in order.
 
-```frost illustrative
+```frost signature
 slide(array, size)
 ```
 
@@ -1350,7 +1352,7 @@ To split an Array into pieces that do not overlap, use [`global@chunk`].
 
 Splits an Array into consecutive Arrays of `size` elements.
 
-```frost illustrative
+```frost signature
 chunk(array, size)
 ```
 
@@ -1369,7 +1371,7 @@ To split where the elements change rather than by count, use [`global@chunk_by`]
 
 Reverses the order of a sequence's elements.
 
-```frost illustrative
+```frost signature
 reverse(sequence)
 ```
 
@@ -1377,7 +1379,7 @@ reverse(sequence)
 
 Takes the elements at the start of an Array for which a predicate returns a truthy value.
 
-```frost illustrative
+```frost signature
 take_while(array, predicate)
 ```
 
@@ -1396,7 +1398,7 @@ The result ends just before the first element for which `predicate` returns a fa
 
 Drops the elements at the start of an Array for which a predicate returns a truthy value, and returns the rest.
 
-```frost illustrative
+```frost signature
 drop_while(array, predicate)
 ```
 
@@ -1414,7 +1416,7 @@ The result begins with the first element for which `predicate` returns a falsy v
 
 Splits an Array into runs, starting a new run wherever a predicate returns a falsy value for an element and the one before it.
 
-```frost illustrative
+```frost signature
 chunk_by(array, predicate)
 ```
 
@@ -1443,7 +1445,7 @@ To group elements by a key a function gives them, wherever they are in the Array
 
 Makes an Array with the nesting removed, putting each inner Array's elements where the inner Array was.
 
-```frost illustrative
+```frost signature
 flatten(array)
 flatten(array, depth)
 ```
@@ -1466,7 +1468,7 @@ def nested = [1, [2, [3, 4]], 5]
 
 Pairs up the elements of two or more Arrays by position.
 
-```
+```frost signature
 zip(first, second, ...more)
 ```
 
@@ -1491,7 +1493,7 @@ To combine each position's elements with a function instead, use [`global@zip_wi
 
 Calls a function on the elements of two or more Arrays at each position, and returns an Array of the results.
 
-```
+```frost signature
 zip_with(function, first, second, ...more)
 ```
 
@@ -1504,11 +1506,18 @@ zip_with(plus, [1, 2, 3], [10, 20, 30])
 #= {result: [11, 22, 33]}
 ```
 
+With a third Array, `function` takes three arguments:
+
+```frost
+zip_with(fn a, b, c -> a + b + c, [1, 2], [10, 20], [100, 200])
+#= {result: [111, 222]}
+```
+
 ### `xprod`
 
 Makes every combination of one element from each of two or more Arrays: their Cartesian product.
 
-```
+```frost signature
 xprod(first, second, ...more)
 ```
 
@@ -1521,13 +1530,20 @@ If any argument is empty, there are no combinations, and the result is empty.
 #= {result: [[1, 'a'], [1, 'b'], [2, 'a'], [2, 'b']]}
 ```
 
+With a third Array, each combination holds three elements:
+
+```frost
+xprod([1, 2], ['a', 'b'], [true])
+#= {result: [[1, 'a', true], [1, 'b', true], [2, 'a', true], [2, 'b', true]]}
+```
+
 To pass each combination to a function instead, use [`global@xprod_with`].
 
 ### `xprod_with`
 
 Calls a function on every combination of one element from each of two or more Arrays, and returns an Array of the results.
 
-```
+```frost signature
 xprod_with(function, first, second, ...more)
 ```
 
@@ -1540,6 +1556,13 @@ If any Array is empty, `function` is never called, and the result is empty.
 xprod_with(plus, ['a', 'b'], ['1', '2'])
 #= {result: ['a1', 'a2', 'b1', 'b2']}
 ```
+
+With a third Array, `function` takes three arguments:
+
+```frost
+xprod_with(fn a, b, c -> a + b + c, ['a', 'b'], ['1', '2'], ['!'])
+#= {result: ['a1!', 'a2!', 'b1!', 'b2!']}
+```
 ## Iterating
 
 These globals work through the elements of an Array, or the entries of a Map: they transform, select, combine, sort, search, and group them.
@@ -1549,7 +1572,7 @@ Frost has no loops, so these functions do that work instead ([`lang.overview`]).
 
 Calls a function on each element of an Array, or each entry of a Map, and returns the results.
 
-```frost illustrative
+```frost signature
 map(collection, function)
 ```
 
@@ -1579,7 +1602,7 @@ For an Array, [`global@map_into`] merges the returned Maps in the same way.
 
 Calls a function on each element of an Array and joins the results into one Array.
 
-```frost illustrative
+```frost signature
 flat_map(array, function)
 ```
 
@@ -1598,7 +1621,7 @@ Only that one level is joined: an Array inside the returned Array stays an Array
 
 Keeps the elements of an Array, or the entries of a Map, for which a predicate returns a truthy value.
 
-```frost illustrative
+```frost signature
 filter(collection, predicate)
 ```
 
@@ -1617,7 +1640,7 @@ Given a Map, `filter` calls `predicate` with each entry's key and value and retu
 
 Keeps the elements of an Array, or the entries of a Map, for which a predicate returns a falsy value: the opposite of [`global@filter`].
 
-```frost illustrative
+```frost signature
 reject(collection, predicate)
 ```
 
@@ -1627,7 +1650,7 @@ It takes the same arguments as `filter`, and calls `predicate` the same way.
 
 Combines the elements of an Array, or the entries of a Map, into one value.
 
-```frost illustrative
+```frost signature
 reduce(collection, function)
 reduce(collection, initial, function)
 ```
@@ -1665,7 +1688,7 @@ A Map needs `initial`: without it, `reduce` raises an error, even for an empty M
 
 Combines the elements of an Array as [`global@reduce`] does, and returns the running value after each element.
 
-```frost illustrative
+```frost signature
 scan(array, function)
 scan(array, initial, function)
 ```
@@ -1686,7 +1709,7 @@ An empty Array gives `[]`.
 
 Calls a function on each element of an Array, or each entry of a Map, for its effects.
 
-```frost illustrative
+```frost signature
 each(collection, function)
 ```
 
@@ -1706,7 +1729,7 @@ To keep what the function returns, use [`global@map`].
 
 Adds up the elements of an Array.
 
-```frost illustrative
+```frost signature
 sum(array)
 ```
 
@@ -1724,7 +1747,7 @@ To get `0` for an empty Array, write `sum(array) or 0`.
 
 Multiplies the elements of an Array.
 
-```frost illustrative
+```frost signature
 product(array)
 ```
 
@@ -1741,7 +1764,7 @@ An empty Array gives `null`.
 
 Returns the elements of an Array in order, least first.
 
-```frost illustrative
+```frost signature
 sorted(array)
 sorted(array, comparator)
 ```
@@ -1771,7 +1794,7 @@ To sort by one property of each element, [`global@sort_by`] is simpler.
 
 Sorts the elements of an Array by a key that a function returns for each.
 
-```frost illustrative
+```frost signature
 sort_by(array, function)
 ```
 
@@ -1786,7 +1809,7 @@ For the greatest first, use [`global@sorted`] with a comparator.
 
 Returns the least element of an Array.
 
-```frost illustrative
+```frost signature
 minimum(array)
 minimum(array, comparator)
 ```
@@ -1804,7 +1827,7 @@ Without `comparator`, `minimum` raises an error if two elements cannot be ordere
 
 Returns the greatest element of an Array.
 
-```frost illustrative
+```frost signature
 maximum(array)
 maximum(array, comparator)
 ```
@@ -1832,7 +1855,7 @@ defn shorter(a, b) -> if len(a) == len(b): a < b else: len(a) < len(b)
 
 Returns the element of an Array for which a function returns the least key.
 
-```frost illustrative
+```frost signature
 min_by(array, function)
 ```
 
@@ -1845,7 +1868,7 @@ Raises an error if two of the keys cannot be ordered ([`lang.operators`]).
 
 Returns the element of an Array for which a function returns the greatest key.
 
-```frost illustrative
+```frost signature
 max_by(array, function)
 ```
 
@@ -1864,7 +1887,7 @@ Here `'kiwi'` and `'pear'` tie for longest, and the first wins:
 
 Tests whether any element of an Array passes a predicate.
 
-```frost illustrative
+```frost signature
 any(array)
 any(array, predicate)
 ```
@@ -1887,7 +1910,7 @@ Without `predicate`, `any` tests whether any element is itself truthy ([truthine
 
 Tests whether every element of an Array passes a predicate.
 
-```frost illustrative
+```frost signature
 all(array)
 all(array, predicate)
 ```
@@ -1907,7 +1930,7 @@ Without `predicate`, `all` tests whether every element is itself truthy ([truthi
 
 Tests whether no element of an Array passes a predicate.
 
-```frost illustrative
+```frost signature
 none(array)
 none(array, predicate)
 ```
@@ -1927,7 +1950,7 @@ Without `predicate`, `none` tests whether no element is itself truthy ([truthine
 
 Returns the first element of an Array that passes a predicate.
 
-```frost illustrative
+```frost signature
 find(array, predicate)
 ```
 
@@ -1942,7 +1965,7 @@ Since an element may itself be `null`, a `null` result can also mean a match; [`
 
 Returns the index of the first element of an Array that passes a predicate.
 
-```frost illustrative
+```frost signature
 find_index(array, predicate)
 ```
 
@@ -1954,7 +1977,7 @@ If no element passes, `find_index` returns `null`.
 
 Removes repeated values from an Array, keeping the first of each.
 
-```frost illustrative
+```frost signature
 unique(array)
 ```
 
@@ -1972,7 +1995,7 @@ unique([3, 1, 3, 1.0, 1])
 
 Keeps the first element of an Array for each key that a function returns.
 
-```frost illustrative
+```frost signature
 unique_by(array, function)
 ```
 
@@ -1983,7 +2006,7 @@ It keeps the first element for each distinct key (compared with `==`), in their 
 
 Groups the elements of an Array by a key that a function returns for each.
 
-```frost illustrative
+```frost signature
 group_by(array, function)
 ```
 
@@ -2004,7 +2027,7 @@ Its value is an Array of the elements that produced that result, in their origin
 
 Counts the elements of an Array by a key that a function returns for each.
 
-```frost illustrative
+```frost signature
 count_by(array, function)
 ```
 
@@ -2025,7 +2048,7 @@ Here [`global@id`] returns each element itself, so the count is of equal element
 
 Splits an Array in two by a predicate.
 
-```frost illustrative
+```frost signature
 partition(array, predicate)
 ```
 
@@ -2050,7 +2073,7 @@ They also raise errors, catch them, and check conditions.
 
 Writes a value as a line of output.
 
-```frost illustrative
+```frost signature
 print(value)
 ```
 
@@ -2074,7 +2097,7 @@ To write to standard output or standard error specifically, use [`std.os.stdout.
 
 Fills in the placeholders of a template String from a Map.
 
-```frost illustrative
+```frost signature
 mformat(template, replacements)
 ```
 
@@ -2118,7 +2141,7 @@ Raises an error if a placeholder's key is not in `replacements`, if a placeholde
 
 Prints a String filled in from a Map.
 
-```frost illustrative
+```frost signature
 mprint(template, replacements)
 ```
 
@@ -2135,7 +2158,7 @@ It raises an error wherever `mformat` does, and then prints nothing.
 
 Returns a String showing a value, with any String in quotes.
 
-```frost illustrative
+```frost signature
 debug_dump(value)
 ```
 
@@ -2155,7 +2178,7 @@ To show a large value over several lines, use [`global@pretty`].
 
 Raises an error carrying a value.
 
-```frost illustrative
+```frost signature
 error(value)
 ```
 
@@ -2183,7 +2206,7 @@ To raise an error only when a condition fails, use [`global@assert`].
 
 Calls a function and catches any error it raises.
 
-```frost illustrative
+```frost signature
 try_call(function)
 try_call(function, arguments)
 ```
@@ -2242,7 +2265,7 @@ When that function is `function` itself, the trace is empty.
 
 Ends the script's run at once, passing a value to the host.
 
-```frost illustrative
+```frost signature
 fatal(value)
 ```
 
@@ -2267,7 +2290,7 @@ The call to [`global@import`] then raises an ordinary error, which the importer 
 
 Raises an error if a condition is falsy, and otherwise returns the condition.
 
-```frost illustrative
+```frost signature
 assert(condition)
 assert(condition, message)
 ```
@@ -2300,7 +2323,7 @@ These globals work with functions and their arguments: calling them, building ne
 
 Returns its argument unchanged.
 
-```frost illustrative
+```frost signature
 id(value)
 ```
 
@@ -2315,7 +2338,7 @@ It is useful where a function is expected, such as keeping the truthy elements o
 
 Calls a function with the elements of an Array as its arguments.
 
-```frost illustrative
+```frost signature
 call(function)
 call(function, arguments)
 ```
@@ -2339,7 +2362,7 @@ Raises an error if `function` is not a Function, if `arguments` is not an Array,
 
 Calls a function on a value, unless the value is `null`.
 
-```frost illustrative
+```frost signature
 and_then(value, function)
 ```
 
@@ -2362,7 +2385,7 @@ Raises an error if `function` is not a Function, even when `value` is `null`.
 
 Returns a value, or calls a function for a fallback if the value is `null`.
 
-```frost illustrative
+```frost signature
 or_else(value, function)
 ```
 
@@ -2388,7 +2411,7 @@ Raises an error if `function` is not a Function, even when `value` is not `null`
 
 Makes a function that applies `not` to another function's result.
 
-```frost illustrative
+```frost signature
 inv(function)
 ```
 
@@ -2401,7 +2424,7 @@ Raises an error if `function` is not a Function.
 
 Makes a function that calls another with its first arguments filled in.
 
-```
+```frost signature
 curry(function, ...fixed)
 ```
 
@@ -2429,7 +2452,7 @@ Raises an error if `function` is not a Function.
 
 Makes a function that calls another with its last arguments filled in.
 
-```
+```frost signature
 bcurry(function, ...fixed)
 ```
 
@@ -2455,7 +2478,7 @@ Raises an error if `function` is not a Function.
 
 Returns its arguments as an Array.
 
-```
+```frost signature
 collect(...values)
 ```
 
@@ -2465,7 +2488,7 @@ With no arguments, `collect` returns `[]`.
 
 Makes a function that takes an Array and calls another function with its elements.
 
-```frost illustrative
+```frost signature
 spread(function)
 ```
 
@@ -2484,7 +2507,7 @@ The new function raises an error if it is not given exactly one argument, or if 
 
 Makes a function that passes its arguments to another function in reverse order.
 
-```frost illustrative
+```frost signature
 rev_args(function)
 ```
 
@@ -2501,7 +2524,7 @@ Raises an error if `function` is not a Function.
 
 Calls a function on a value for its effect, then returns the value.
 
-```frost illustrative
+```frost signature
 tap(value, function)
 ```
 
@@ -2521,7 +2544,7 @@ Raises an error if `function` is not a Function.
 
 Makes a function that ignores its arguments and returns `value`.
 
-```frost illustrative
+```frost signature
 const(value)
 ```
 
@@ -2529,7 +2552,7 @@ const(value)
 
 Chains functions into one that runs them left to right, passing each result to the next.
 
-```
+```frost signature
 compose(first, second, ...more)
 ```
 
@@ -2548,13 +2571,20 @@ compose(plus, $($ * 2))(3, 4)
 #= {result: 14}
 ```
 
+Any further functions continue the chain:
+
+```frost
+compose($($ + 1), $($ * 2), to_string)(3)
+#= {result: '8'}
+```
+
 Raises an error if given fewer than two arguments, or if any argument is not a Function.
 
 ### `mutual`
 
 Builds functions that call each other.
 
-```frost illustrative
+```frost signature
 mutual(functions)
 ```
 
@@ -2587,7 +2617,7 @@ These functions load modules and tell a script whether it was imported.
 
 Loads a module by name and returns its value.
 
-```frost illustrative
+```frost signature
 import(name)
 ```
 
@@ -2630,7 +2660,7 @@ To handle any of these errors, call `import` through [`global@try_call`].
 
 Returns `true` if another script imported the running script, and `false` if the host ran it directly.
 
-```frost illustrative
+```frost signature
 imported()
 ```
 
@@ -2650,7 +2680,7 @@ See [`lang.modules`] for importing and exports.
 
 Makes a cell: a container holding one value, which the script can replace with another value.
 
-```frost illustrative
+```frost signature
 mutable_cell()
 mutable_cell(initial)
 ```
@@ -2692,7 +2722,7 @@ A cell, as [`global@mutable_cell`] makes it: a Map of the functions `get`, `exch
 
 Returns the value the cell holds.
 
-```frost illustrative
+```frost signature
 cell.get()
 ```
 
@@ -2700,7 +2730,7 @@ cell.get()
 
 Puts a new value in the cell and returns the value it held before.
 
-```frost illustrative
+```frost signature
 cell.exchange(value)
 ```
 
@@ -2710,6 +2740,6 @@ cell.exchange(value)
 
 Returns the value the cell holds and leaves `null` in its place, as `cell.exchange(null)` does.
 
-```frost illustrative
+```frost signature
 cell.take()
 ```

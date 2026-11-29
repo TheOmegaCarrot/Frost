@@ -414,6 +414,7 @@ fn entry_and_type_blocks<'a, L>(
             Block::Paragraph { .. }
             | Block::Example { .. }
             | Block::Code { .. }
+            | Block::Signature { .. }
             | Block::Table { .. } => continue,
         };
         found.extend(target.map(|target| (target, block)));

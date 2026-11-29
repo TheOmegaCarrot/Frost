@@ -9,3 +9,7 @@ Find one with `maps`[`.find`](frost:maps.find), where provided.
 ## `measure`
 
 Measures, unlike [`ext.geometry.double`].
+
+```frost signature
+survey.measure()
+```

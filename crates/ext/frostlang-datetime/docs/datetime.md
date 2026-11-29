@@ -235,7 +235,7 @@ Text that names the zone may round such an offset to the minute, as many other p
 
 Returns the components of a time value.
 
-```frost illustrative
+```frost signature
 datetime.components(value)
 datetime.components(value, zone)
 ```
@@ -262,7 +262,7 @@ For the day of the week, use [`weekday`].
 
 Returns the moment a time value refers to, as Int microseconds since the Unix epoch.
 
-```frost illustrative
+```frost signature
 datetime.instant(value)
 datetime.instant(value, zone)
 ```
@@ -285,7 +285,7 @@ To write in another form, use [`format`].
 
 Returns a time value as text in the standard form of its kind.
 
-```frost illustrative
+```frost signature
 datetime.to_string(value)
 datetime.to_string(value, zone)
 ```
@@ -311,7 +311,7 @@ The zone's name is not written; [`to_rfc9557`] writes it.
 
 Returns a time value as an RFC 3339 timestamp, such as `'2024-03-16T10:30:00-04:00'`.
 
-```frost illustrative
+```frost signature
 datetime.to_rfc3339(value)
 datetime.to_rfc3339(value, zone)
 ```
@@ -329,7 +329,7 @@ datetime.to_rfc3339('2024-03-16T10:30', 'America/New_York')
 
 Returns a time value as an RFC 3339 timestamp with the zone's name added in brackets, as RFC 9557 allows.
 
-```frost illustrative
+```frost signature
 datetime.to_rfc9557(value)
 datetime.to_rfc9557(value, zone)
 ```
@@ -393,7 +393,7 @@ A flag between the `%` and the letter adjusts what a directive writes: `-` drops
 
 Writes a time value as text, by a pattern.
 
-```frost illustrative
+```frost signature
 datetime.format(value, pattern)
 datetime.format(value, pattern, zone)
 ```
@@ -415,7 +415,7 @@ datetime.format('2024-03-16', '%H:%M')
 
 Reads text by a pattern, returning its components, or `null` if the text does not match.
 
-```frost illustrative
+```frost signature
 datetime.parse(text, pattern)
 ```
 
@@ -461,7 +461,7 @@ datetime.parse('2024-03', '%Y-%m')
 
 Returns the ISO weekday of a time value's date, from 1 for Monday to 7 for Sunday.
 
-```frost illustrative
+```frost signature
 datetime.weekday(value)
 datetime.weekday(value, zone)
 ```
@@ -486,7 +486,7 @@ For the weekday's name, use [`format`] with `%A`.
 
 Returns whether one time value comes before another.
 
-```frost illustrative
+```frost signature
 datetime.before(value, other)
 ```
 
@@ -511,7 +511,7 @@ datetime.before('2024-03-16', 1710599400000000)
 
 Returns the IANA name of the local zone, the time zone of the system running the script, such as `'Europe/Paris'`.
 
-```frost illustrative
+```frost signature
 datetime.local_zone()
 ```
 
@@ -527,7 +527,8 @@ Months and years vary in length, so they are not durations; to move a date by mo
 ### `parse_duration`
 
 Returns the Int microseconds that duration text names, or `null` if the text is not a duration.
-```frost illustrative
+
+```frost signature
 datetime.parse_duration(text)
 ```
 
@@ -562,7 +563,7 @@ For a number of a single unit, [`std.time.hours`] and its kin build the duration
 
 Writes Int microseconds as duration text, such as `'1h 30m'`, which [`parse_duration`] reads back as the same duration.
 
-```frost illustrative
+```frost signature
 datetime.format_duration(duration)
 ```
 

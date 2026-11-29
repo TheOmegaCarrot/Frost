@@ -71,6 +71,7 @@ impl<L> Block<L> {
             },
             Self::Example { code, expect } => Block::Example { code, expect },
             Self::Code { language, code } => Block::Code { language, code },
+            Self::Signature { path, forms } => Block::Signature { path, forms },
             Self::Section { title, content } => Block::Section {
                 title: map_inlines(title, f),
                 content: map_blocks(content, f),
@@ -180,6 +181,13 @@ pub enum Block<L = LinkTarget> {
         /// The code.
         code: String,
     },
+    /// The forms a function is called in: the signature of the entry whose body it begins.
+    Signature {
+        /// The function's path, as the document's examples call it, as `split`, `math.round`, or `rng.int`.
+        path: String,
+        /// Each form, in the order written.
+        forms: Vec<CallForm>,
+    },
     /// A titled section, holding the content under its heading.
     Section {
         /// The heading's text.
@@ -221,6 +229,26 @@ pub enum Block<L = LinkTarget> {
         /// The body rows, each a list of cells.
         rows: Vec<Vec<Vec<Inline<L>>>>,
     },
+}
+
+/// One form a function is called in, as one line of a [`Block::Signature`] writes it:
+/// a name for each argument, and perhaps a rest, as `dig(collection, ...keys)`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CallForm {
+    /// The name of each fixed argument, in order.
+    pub parameters: Vec<String>,
+    /// The name of the rest, standing for any number of further arguments, if the form has one.
+    #[serde(serialize_with = "as_nullable")]
+    pub rest: Option<String>,
+}
+
+impl CallForm {
+    /// This form as a signature line writes it, called by `path`, as `dig(collection, ...keys)`.
+    pub fn written(&self, path: &str) -> String {
+        let rest = self.rest.iter().map(|rest| format!("...{rest}"));
+        let names: Vec<String> = self.parameters.iter().cloned().chain(rest).collect();
+        format!("{path}({})", names.join(", "))
+    }
 }
 
 /// What running a tested example is expected to do, as its `#=` lines say.

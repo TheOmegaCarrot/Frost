@@ -30,7 +30,7 @@ def small = msgpack.decode(x'cf000000000000002a')
 
 Reads an unsigned integer from its decimal text.
 
-```frost illustrative
+```frost signature
 u64.from_string(text)
 ```
 
@@ -58,7 +58,7 @@ Negative text, and text beyond the 64-bit range, give `null`:
 
 Returns the decimal text of an unsigned integer.
 
-```frost illustrative
+```frost signature
 u64.to_string(integer)
 ```
 
@@ -78,7 +78,7 @@ def big = u64.from_string('18446744073709551615')
 
 Returns the Float nearest an unsigned integer.
 
-```frost illustrative
+```frost signature
 u64.to_float(integer)
 ```
 

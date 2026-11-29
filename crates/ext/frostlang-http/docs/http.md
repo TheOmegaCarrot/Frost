@@ -32,7 +32,7 @@ URLs ([`parse_url`], [`build_url`]), form bodies ([`form`]), and authorization h
 
 Makes a client, which sends requests.
 
-```frost illustrative
+```frost signature
 http.client()
 http.client(config)
 ```
@@ -150,7 +150,7 @@ result.error.kind   # 'connect'
 
 Sends a request that a Map describes.
 
-```frost illustrative
+```frost signature
 http_client.request(config)
 ```
 
@@ -232,7 +232,7 @@ http.client().request({url: 'https://example.com/', headers: {host: 'example.org
 
 Sends a `GET` request.
 
-```frost illustrative
+```frost signature
 http_client.get(url)
 http_client.get(url, options)
 ```
@@ -252,7 +252,7 @@ def result = api.get('users', {query: {page: 2}, timeout: time.seconds(5)})
 
 Sends a `HEAD` request, whose response has headers but an empty body.
 
-```frost illustrative
+```frost signature
 http_client.head(url)
 http_client.head(url, options)
 ```
@@ -263,7 +263,7 @@ Same arguments and result as [`http_client.get`].
 
 Sends a `DELETE` request.
 
-```frost illustrative
+```frost signature
 http_client.delete(url)
 http_client.delete(url, options)
 ```
@@ -274,7 +274,7 @@ Same arguments and result as [`http_client.get`].
 
 Sends a `POST` request.
 
-```frost illustrative
+```frost signature
 http_client.post(url)
 http_client.post(url, options)
 ```
@@ -295,7 +295,7 @@ api.post('users', {
 
 Sends a `PUT` request.
 
-```frost illustrative
+```frost signature
 http_client.put(url)
 http_client.put(url, options)
 ```
@@ -306,7 +306,7 @@ Same arguments and result as [`http_client.get`], with the body as for [`http_cl
 
 Sends a `PATCH` request.
 
-```frost illustrative
+```frost signature
 http_client.patch(url)
 http_client.patch(url, options)
 ```
@@ -317,7 +317,7 @@ Same arguments and result as [`http_client.get`], with the body as for [`http_cl
 
 Sends several requests at once, and returns their results in the same order.
 
-```frost illustrative
+```frost signature
 http_client.request_all(configs)
 http_client.request_all(configs, options)
 ```
@@ -343,7 +343,7 @@ http.client().request_all([{url: 'https://example.com/'}, {url: 'users'}])
 
 Parses an http or https URL into a URL Map.
 
-```frost illustrative
+```frost signature
 http.parse_url(url)
 ```
 
@@ -394,7 +394,7 @@ http.parse_url('example.com/users')
 
 Builds the text of a URL from a URL Map.
 
-```frost illustrative
+```frost signature
 http.build_url(parts)
 ```
 
@@ -430,7 +430,7 @@ http.build_url({host: 'localhost:8080', path: '/', tls: false})
 
 Encodes a Map as a URL-encoded form body.
 
-```frost illustrative
+```frost signature
 http.form(fields)
 ```
 
@@ -457,7 +457,7 @@ api.post('signup', {
 
 Returns an `authorization` header carrying a bearer token.
 
-```frost illustrative
+```frost signature
 http.auth.bearer(token)
 ```
 
@@ -474,7 +474,7 @@ http.auth.bearer('abc123') + {accept: 'application/json'}
 
 Returns an `authorization` header carrying a user and password, for Basic authentication.
 
-```frost illustrative
+```frost signature
 http.auth.basic(user, password)
 ```
 

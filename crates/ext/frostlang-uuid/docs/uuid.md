@@ -36,7 +36,7 @@ So v7 UUIDs sort by creation time, and [`timestamp`] reads the time back.
 
 Returns a new random UUID of version 4, as canonical text.
 
-```frost illustrative
+```frost signature
 uuid.v4()
 ```
 
@@ -46,7 +46,7 @@ Two v4 UUIDs are practically never equal.
 
 Returns a new version 7 UUID for the current time, as canonical text.
 
-```frost illustrative
+```frost signature
 uuid.v7()
 ```
 
@@ -62,7 +62,7 @@ uuid.v7() < uuid.v7()
 
 Reads a UUID from a String and returns its 16 Bytes.
 
-```frost illustrative
+```frost signature
 uuid.to_bytes(text)
 ```
 
@@ -84,7 +84,7 @@ uuid.to_bytes('{017F22E2-79B0-7CC3-98C4-DC0C0C07398F}')
 
 Returns the canonical text of a UUID held as 16 Bytes.
 
-```frost illustrative
+```frost signature
 uuid.to_string(bytes)
 ```
 
@@ -100,7 +100,7 @@ uuid.to_string(x'017f22e279b07cc398c4dc0c0c07398f')
 
 Returns the version of a UUID, an Int.
 
-```frost illustrative
+```frost signature
 uuid.version(id)
 ```
 
@@ -123,7 +123,7 @@ It returns `null` for any other UUID, such as the nil UUID (all zeros) or the ma
 
 Returns the time a version 7 UUID records, in Int microseconds since the Unix epoch.
 
-```frost illustrative
+```frost signature
 uuid.timestamp(id)
 ```
 
@@ -163,7 +163,7 @@ def id = uuid.ulid.to_string(bytes)
 
 Returns a new ULID for the current time, as canonical text.
 
-```frost illustrative
+```frost signature
 uuid.ulid.new()
 ```
 
@@ -179,7 +179,7 @@ uuid.ulid.new() < uuid.ulid.new()
 
 Reads a ULID from a String and returns its 16 Bytes.
 
-```frost illustrative
+```frost signature
 uuid.ulid.to_bytes(text)
 ```
 
@@ -195,7 +195,7 @@ uuid.ulid.to_bytes('01arz3ndektsv4rrffq69g5fav')
 
 Returns the canonical text of a ULID held as 16 Bytes.
 
-```frost illustrative
+```frost signature
 uuid.ulid.to_string(bytes)
 ```
 
@@ -210,7 +210,7 @@ uuid.ulid.to_string(x'01563e3ab5d3d6764c61efb99302bd5b')
 
 Returns the time a ULID records, in Int microseconds since the Unix epoch.
 
-```frost illustrative
+```frost signature
 uuid.ulid.timestamp(id)
 ```
 

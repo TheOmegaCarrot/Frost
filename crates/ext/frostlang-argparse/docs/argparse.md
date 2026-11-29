@@ -42,7 +42,7 @@ Run as `greet`, without `who`, it ends the script with [`global@fatal`].
 
 Parses a command line as a spec describes it.
 
-```frost illustrative
+```frost signature
 argparse.parse(args, spec)
 ```
 

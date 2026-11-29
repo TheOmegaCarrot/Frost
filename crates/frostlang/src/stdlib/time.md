@@ -32,7 +32,7 @@ Each raises an error if the count is not an Int or a Float, or if the duration i
 
 Returns a number of milliseconds as Int microseconds.
 
-```frost illustrative
+```frost signature
 time.milliseconds(count)
 ```
 
@@ -40,7 +40,7 @@ time.milliseconds(count)
 
 Returns a number of seconds as Int microseconds.
 
-```frost illustrative
+```frost signature
 time.seconds(count)
 ```
 
@@ -53,7 +53,7 @@ time.seconds(1.5)
 
 Returns a number of minutes as Int microseconds.
 
-```frost illustrative
+```frost signature
 time.minutes(count)
 ```
 
@@ -61,7 +61,7 @@ time.minutes(count)
 
 Returns a number of hours as Int microseconds.
 
-```frost illustrative
+```frost signature
 time.hours(count)
 ```
 
@@ -69,7 +69,7 @@ time.hours(count)
 
 Returns a number of days as Int microseconds.
 
-```frost illustrative
+```frost signature
 time.days(count)
 ```
 
@@ -79,7 +79,7 @@ A day is always 24 hours.
 
 Returns a number of weeks as Int microseconds.
 
-```frost illustrative
+```frost signature
 time.weeks(count)
 ```
 
@@ -97,7 +97,7 @@ A Float holds about 16 significant digits ([`lang.types.numbers`]), so for a dur
 
 Returns a duration in Int microseconds as a Float count of milliseconds.
 
-```frost illustrative
+```frost signature
 time.as_milliseconds(duration)
 ```
 
@@ -105,7 +105,7 @@ time.as_milliseconds(duration)
 
 Returns a duration in Int microseconds as a Float count of seconds.
 
-```frost illustrative
+```frost signature
 time.as_seconds(duration)
 ```
 
@@ -118,7 +118,7 @@ time.as_seconds(time.minutes(2))
 
 Returns a duration in Int microseconds as a Float count of minutes.
 
-```frost illustrative
+```frost signature
 time.as_minutes(duration)
 ```
 
@@ -126,7 +126,7 @@ time.as_minutes(duration)
 
 Returns a duration in Int microseconds as a Float count of hours.
 
-```frost illustrative
+```frost signature
 time.as_hours(duration)
 ```
 
@@ -134,7 +134,7 @@ time.as_hours(duration)
 
 Returns a duration in Int microseconds as a Float count of days, each 24 hours.
 
-```frost illustrative
+```frost signature
 time.as_days(duration)
 ```
 
@@ -142,6 +142,6 @@ time.as_days(duration)
 
 Returns a duration in Int microseconds as a Float count of weeks.
 
-```frost illustrative
+```frost signature
 time.as_weeks(duration)
 ```

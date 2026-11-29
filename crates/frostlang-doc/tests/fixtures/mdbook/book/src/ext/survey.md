@@ -9,3 +9,7 @@ Find one with `maps.find`, where provided.
 ## `measure` {#item.measure}
 
 Measures, unlike [`ext.geometry.double`](geometry.md#item.double).
+
+```
+survey.measure()
+```

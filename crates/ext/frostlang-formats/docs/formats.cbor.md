@@ -38,7 +38,7 @@ cbor.decode(cbor.encode(scores)) == scores
 
 Encodes a value as CBOR data.
 
-```frost illustrative
+```frost signature
 cbor.encode(value)
 ```
 
@@ -60,7 +60,7 @@ or Arrays and Maps nested more than 127 deep.
 
 Decodes CBOR data into a value.
 
-```frost illustrative
+```frost signature
 cbor.decode(data)
 ```
 

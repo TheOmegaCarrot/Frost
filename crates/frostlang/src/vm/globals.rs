@@ -288,3 +288,12 @@ impl GlobalSet {
         &self.0[idx]
     }
 }
+
+/// The global named `name`, the value every script sees by that name without importing anything,
+/// or `None` if no global has that name.
+///
+/// It is the same value a script gets: a global Function compares equal to the one a script returns.
+pub fn global(name: &str) -> Option<Value> {
+    let slot = GLOBAL_NAMES.iter().position(|global| *global == name)?;
+    Some(GlobalSet::defaults().get(slot).clone())
+}

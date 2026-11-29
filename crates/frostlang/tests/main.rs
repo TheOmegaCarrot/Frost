@@ -45,6 +45,7 @@ mod fuel_consumed;
 mod function_propagation;
 mod generated_globals;
 mod global_purity;
+mod global_values;
 mod identifier_like;
 mod if_expressions;
 mod image;

@@ -68,6 +68,10 @@ A pen.
 ### `pen.ink`
 
 The pen's ink.
+
+```frost signature
+pen.ink()
+```
 ",
     );
     let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
@@ -112,6 +116,10 @@ A point.
 
 Half a number.
 
+```frost signature
+geometry.units.half(n)
+```
+
 ## `pen` {.type}
 
 A pen.
@@ -119,6 +127,10 @@ A pen.
 ### `pen.ink`
 
 The pen's ink.
+
+```frost signature
+pen.ink()
+```
 ",
     );
     let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
@@ -169,9 +181,17 @@ Shapes and their measures.
 
 Twice a number.
 
+```frost signature
+geometry.double(n)
+```
+
 ## `units.half`
 
 Half a number.
+
+```frost signature
+geometry.units.half(n)
+```
 
 ## `origin`
 
@@ -228,9 +248,17 @@ Shapes and their measures.
 
 Twice a number.
 
+```frost signature
+geometry.double(n)
+```
+
 ## `units.half`
 
 Half a number.
+
+```frost signature
+geometry.units.half(n)
+```
 
 ## `origin`
 
@@ -243,6 +271,10 @@ A pen.
 ### `pen.ink`
 
 The pen's ink.
+
+```frost signature
+pen.ink()
+```
 
 ### `pen.erase`
 
@@ -261,6 +293,10 @@ fn coverage_is_of_the_union_of_the_configurations() {
     let more = r"## `extra`
 
 Present in one configuration.
+
+```frost signature
+geometry.extra()
+```
 ";
     let configurations = [geometry::extension(false), geometry::extension(true)];
     let checked = check_extension(&geometry::docs(more), configurations);
@@ -341,6 +377,10 @@ fn extra_example(code: &str, expectation: &str) -> String {
 
 Present in one configuration.
 
+```frost signature
+geometry.extra()
+```
+
 ```frost
 {code}
 #= {expectation}
@@ -365,6 +405,10 @@ fn a_passing_example_may_print_raise_and_import() {
     let more = r"## `extra`
 
 Present in one configuration.
+
+```frost signature
+geometry.extra()
+```
 
 ```frost
 print('one')
@@ -497,6 +541,10 @@ Shapes and their measures.
 
 Twice a number.
 
+```frost signature
+geometry.double(n)
+```
+
 ```frost
 1
 #= {result: 1}
@@ -513,6 +561,10 @@ Twice a number.
 
 Half a number.
 
+```frost signature
+geometry.units.half(n)
+```
+
 ## `origin`
 
 The origin.
@@ -524,6 +576,10 @@ A pen.
 ### `pen.ink`
 
 The pen's ink.
+
+```frost signature
+pen.ink()
+```
 ",
     );
     let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
@@ -546,6 +602,10 @@ fn an_illustrative_example_must_parse_but_is_not_run() {
     let more = r"## `extra`
 
 Present in one configuration.
+
+```frost signature
+geometry.extra()
+```
 
 ```frost illustrative
 unbound_shape.area()
@@ -850,6 +910,10 @@ Shapes and their measures.
 
 Twice a number.
 
+```frost signature
+geometry.double(n)
+```
+
 - For instance:
 
   ```frost
@@ -860,6 +924,10 @@ Twice a number.
 ### `units.half`
 
 Half a number.
+
+```frost signature
+geometry.units.half(n)
+```
 
 ## Values
 
@@ -874,6 +942,10 @@ A pen.
 #### `pen.ink`
 
 The pen's ink.
+
+```frost signature
+pen.ink()
+```
 ",
     );
     let failures = failures(check_extension(&[docs], [geometry::extension(false)]));

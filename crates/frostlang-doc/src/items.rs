@@ -1,8 +1,12 @@
 //! The items of a live module: what its documentation must and may name, and what kind of value each is.
 
+#[cfg(test)]
+mod globals_tests;
+
 use std::collections::{BTreeMap, BTreeSet};
 
-use frostlang::{MapKey, Value};
+use frostlang::bytecode::GLOBAL_NAMES;
+use frostlang::{Arity, MapKey, Value};
 use serde::Serialize;
 
 /// What kind of value an item of a module is, as the live module holds it.
@@ -22,16 +26,6 @@ pub enum ItemKind {
 }
 
 impl ItemKind {
-    /// The kind of `value`.
-    fn of(value: &Value) -> Self {
-        match value {
-            Value::NativeFunction(_) | Value::Closure(_) => Self::Function,
-            Value::Opaque(_) => Self::Opaque,
-            Value::Map(_) => Self::Namespace,
-            _ => Self::Constant,
-        }
-    }
-
     /// Whether an item of this kind must have an entry.
     fn needs_entry(self) -> bool {
         matches!(self, Self::Function | Self::Opaque)
@@ -41,14 +35,51 @@ impl ItemKind {
 /// The paths within a module that its documentation may name, and those it must.
 #[derive(Default)]
 pub(crate) struct Items {
-    // Every leaf and namespace Map, with its kind.
-    // In the union of several configurations, an item whose kind differs among them has the first's.
-    kinds: BTreeMap<String, ItemKind>,
+    // Every leaf and namespace Map, with its kind and, for a Function, its arity.
+    // In the union of several configurations, an item that differs among them is the first's, kind and arity together.
+    items: BTreeMap<String, Item>,
     // The Function and Opaque leaves: the items that must have an entry, in any configuration.
     required: BTreeSet<String>,
     // The namespace Maps, in any configuration:
     // a type named like one, such as a closure bundle the module holds, has its members checked against its keys.
     namespaces: BTreeSet<String>,
+}
+
+/// What one configuration holds at a path: an item of one [`ItemKind`], a Function with its arity.
+#[derive(Clone, Copy)]
+enum Item {
+    Function(Arity),
+    Opaque,
+    Constant,
+    Namespace,
+}
+
+impl Item {
+    fn of(value: &Value) -> Self {
+        match value {
+            Value::NativeFunction(function) => Self::Function(function.arity()),
+            Value::Closure(closure) => Self::Function(closure.arity()),
+            Value::Opaque(_) => Self::Opaque,
+            Value::Map(_) => Self::Namespace,
+            _ => Self::Constant,
+        }
+    }
+
+    fn kind(self) -> ItemKind {
+        match self {
+            Self::Function(_) => ItemKind::Function,
+            Self::Opaque => ItemKind::Opaque,
+            Self::Constant => ItemKind::Constant,
+            Self::Namespace => ItemKind::Namespace,
+        }
+    }
+
+    fn arity(self) -> Option<Arity> {
+        match self {
+            Self::Function(arity) => Some(arity),
+            Self::Opaque | Self::Constant | Self::Namespace => None,
+        }
+    }
 }
 
 impl Items {
@@ -60,32 +91,34 @@ impl Items {
         items
     }
 
-    /// Items named `names`, each a Function.
-    pub(crate) fn of_functions<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
+    /// The globals: the functions every script may call without importing anything.
+    pub(crate) fn globals() -> Self {
         let mut items = Self::default();
-        for name in names {
-            items.insert(name.to_string(), ItemKind::Function);
+        for &name in GLOBAL_NAMES {
+            let value = frostlang::global(name).expect("every global name has a value");
+            items.insert(name.to_string(), Item::of(&value));
         }
         items
     }
 
     /// Adds the items of `other`, for checking against the union of several configurations.
     pub(crate) fn add(&mut self, other: Self) {
-        for (path, kind) in other.kinds {
-            self.kinds.entry(path).or_insert(kind);
+        for (path, item) in other.items {
+            self.items.entry(path).or_insert(item);
         }
         self.required.extend(other.required);
         self.namespaces.extend(other.namespaces);
     }
 
-    fn insert(&mut self, path: String, kind: ItemKind) {
+    fn insert(&mut self, path: String, item: Item) {
+        let kind = item.kind();
         if kind.needs_entry() {
             self.required.insert(path.clone());
         }
         if kind == ItemKind::Namespace {
             self.namespaces.insert(path.clone());
         }
-        self.kinds.insert(path, kind);
+        self.items.insert(path, item);
     }
 
     fn add_content(&mut self, prefix: Option<&str>, value: &Value) {
@@ -102,13 +135,18 @@ impl Items {
                 None => key.as_str().to_string(),
             };
             self.add_content(Some(&path), value);
-            self.insert(path, ItemKind::of(value));
+            self.insert(path, Item::of(value));
         }
     }
 
     /// The kind of the item at `path`, if there is one.
     pub(crate) fn kind(&self, path: &str) -> Option<ItemKind> {
-        self.kinds.get(path).copied()
+        self.items.get(path).map(|item| item.kind())
+    }
+
+    /// The arity of the Function at `path`, if there is one.
+    pub(crate) fn arity(&self, path: &str) -> Option<Arity> {
+        self.items.get(path).and_then(|item| item.arity())
     }
 
     /// Whether an entry at `path`, a member of the type `member_of` if any, names nothing.
@@ -117,7 +155,7 @@ impl Items {
     pub(crate) fn names_nothing(&self, path: &str, member_of: Option<&str>) -> bool {
         match member_of {
             Some(type_name) if !self.namespaces.contains(type_name) => false,
-            _ => !self.kinds.contains_key(path),
+            _ => !self.items.contains_key(path),
         }
     }
 

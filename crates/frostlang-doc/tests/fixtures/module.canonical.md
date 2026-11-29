@@ -56,6 +56,11 @@ shape.area()
 
 The shape, scaled.
 
+```frost signature
+shape.scale(factor)
+shape.scale(x, y)
+```
+
 ##### Details
 
 Scaling by a negative factor mirrors the shape.
@@ -63,6 +68,10 @@ Scaling by a negative factor mirrors the shape.
 ## `circle`
 
 A circle of a radius.
+
+```frost signature
+geometry.circle(radius, ...options)
+```
 
 - A list item.
 - An item with `code` and *emphasis*.

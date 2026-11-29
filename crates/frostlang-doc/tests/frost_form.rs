@@ -172,6 +172,47 @@ plain
 }
 
 #[test]
+fn a_signature_takes_its_frost_form() {
+    let markdown = r"# Title
+
+Summary.
+
+## `dig`
+
+Reads a path.
+
+```frost signature
+dig(collection)
+dig(collection, ...keys)
+```
+";
+    let module =
+        Document::read_module(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+    let value = to_value(&module).expect("the module serializes");
+    // Compared whole, so that no key is more or fewer: an absent rest is Null.
+    let source = r"
+        match doc.body {
+            [{kind: 'entry', body: [signature]}] => signature == {
+                kind: 'signature',
+                path: 'dig',
+                forms: [
+                    {parameters: ['collection'], rest: null},
+                    {parameters: ['collection'], rest: 'keys'},
+                ],
+            },
+            _ => doc.body,
+        }
+    ";
+    let result = run_with_doc(source, value);
+    assert_eq!(
+        result,
+        Value::Bool(true),
+        "the signature's Frost form, in its entry's body, was {}",
+        result.to_pretty_string()
+    );
+}
+
+#[test]
 fn an_expectation_takes_the_form_of_its_written_map() {
     // Each expectation, and the Frost Map it must equal exactly: no key more, none fewer.
     // The Map has the keys and shape of a written expectation,

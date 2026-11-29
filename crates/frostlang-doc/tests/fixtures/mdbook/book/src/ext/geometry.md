@@ -8,6 +8,10 @@ Shapes and their *measures*. See also [the guide](https://example.com/guide).
 
 Twice a number, as [`units.half`](geometry/units.md#item.units.half) halves one, and unlike `std.math`.
 
+```
+geometry.double(n)
+```
+
 ```frost
 geometry.double(2)
 # => 4
@@ -45,6 +49,10 @@ A pen, whose title is not `\{{#title Replaced}}`.
 ### `pen.ink` {#item.pen.ink}
 
 The pen's ink, which **matters** to [`double`](#item.double). Templates write `\{{#include a}}` or `{{#playground b}}`.
+
+```
+pen.ink()
+```
 
 ```text
 \{{#include ../../book.toml}}

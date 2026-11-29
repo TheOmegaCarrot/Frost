@@ -5,3 +5,7 @@ Plots of [`land`](../land.md), each measured as [`ext.geometry.double`](../../ge
 ## `land.plots.measure` {#item.land.plots.measure}
 
 Measures a plot.
+
+```
+plots.measure()
+```

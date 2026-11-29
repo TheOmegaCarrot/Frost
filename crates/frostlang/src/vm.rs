@@ -25,7 +25,7 @@ pub use function::{
     Arity, Closure, CompiledFunction, CompiledProgram, MissingCaptures, NameEntry,
     WellFormedProgram, closure_function, program_from_function, program_function,
 };
-pub use globals::{GLOBAL_NAMES, GLOBAL_PURITY, Purity};
+pub use globals::{GLOBAL_NAMES, GLOBAL_PURITY, Purity, global};
 pub use import::{
     ComponentBuilder, Extension, ExtensionBuilder, ExtensionError, HostComponent,
     HostComponentBuilder, HostComponentError, ImportCtx, ImportResolver, Importer, ImporterBuilder,

@@ -2,10 +2,12 @@
 
 use std::fmt;
 
+use frostlang::Arity;
 use frostlang::docs::DocsSource;
 
+use crate::ingest::SIGNATURE;
 use crate::place::{DocumentId, Location, Target};
-use crate::{Disambiguator, IngestError};
+use crate::{Disambiguator, IngestError, ItemKind};
 
 /// Why documentation failed a check: all of its [`Failure`]s.
 #[derive(Clone, Debug, PartialEq)]
@@ -136,6 +138,41 @@ pub enum Problem {
         /// The parser's message.
         message: String,
     },
+    /// The entry at the failure's location documents a Function, but has no signature.
+    MissingSignature,
+    /// The entry at the failure's location has a signature, but documents something other than a Function.
+    SignatureOnNonFunction {
+        /// What the entry documents.
+        kind: ItemKind,
+    },
+    /// The signature of the entry at the failure's location calls another path than the document's examples call the entry by:
+    /// a global by its path, as `split`; an item of a module by the module's name and its path, as `math.round`;
+    /// an item in a namespace's document by the namespace's name and its path within it, as `json.encode`;
+    /// and a type's member by its own path, as `rng.int`.
+    SignaturePathMismatch {
+        /// The path the signature calls.
+        written: String,
+        /// The path the examples call the entry by.
+        expected: String,
+    },
+    /// A line of the signature of the entry at the failure's location does not fit the Function's arity
+    /// (see [`check`](crate::check) for the rules).
+    SignatureLineMisfit {
+        /// The line, as written.
+        line: String,
+        /// The Function's arity.
+        arity: Arity,
+    },
+    /// The signature of the entry at the failure's location lacks a line the Function's arity calls for
+    /// (see [`check`](crate::check) for the rules).
+    SignatureLacksLine {
+        /// How many names the missing line has before any rest.
+        count: usize,
+        /// Whether the missing line ends with a rest.
+        rest: bool,
+        /// The Function's arity.
+        arity: Arity,
+    },
     /// A Frost link resolves to nothing.
     BrokenLink {
         /// The link's path, without its disambiguator.
@@ -152,6 +189,47 @@ pub enum Problem {
         /// What it may point to.
         candidates: Vec<Candidate>,
     },
+}
+
+/// `count` names, as a failure counts a signature line's.
+fn counted_names(count: usize) -> String {
+    match count {
+        1 => "1 name".to_string(),
+        count => format!("{count} names"),
+    }
+}
+
+/// The arguments a Function of `arity` takes, as a failure describes them, as `2 to 3 arguments`.
+fn arguments_taken(arity: Arity) -> String {
+    let noun = |count: usize| if count == 1 { "argument" } else { "arguments" };
+    match arity {
+        Arity::Exact(n) => format!("exactly {n} {}", noun(n)),
+        Arity::Between(low, high) => format!("{low} to {high} {}", noun(high)),
+        Arity::AtLeast(0) => "any number of arguments".to_string(),
+        Arity::AtLeast(n) => format!("at least {n} {}", noun(n)),
+    }
+}
+
+/// The rule the lines of a signature for a Function of `arity` follow, as a failure states it.
+fn arity_rule(arity: Arity) -> String {
+    match arity {
+        Arity::Exact(n) => format!("every line has {} and no rest", counted_names(n)),
+        Arity::Between(low, high) => format!("every line has {low} to {high} names and no rest"),
+        Arity::AtLeast(n) => format!(
+            "a line without a rest has at least {}, and one with a rest exactly {n} before it",
+            counted_names(n)
+        ),
+    }
+}
+
+/// An item of `kind`, with its article, as a failure names it: `a Function`.
+fn kind_with_article(kind: ItemKind) -> &'static str {
+    match kind {
+        ItemKind::Function => "a Function",
+        ItemKind::Opaque => "an Opaque",
+        ItemKind::Constant => "a constant",
+        ItemKind::Namespace => "a namespace",
+    }
 }
 
 /// One of the things an ambiguous Frost link may point to.
@@ -220,6 +298,32 @@ impl fmt::Display for Problem {
             Self::Unparsable { ordinal, message } => {
                 write!(f, "example {ordinal} is not valid Frost: {message}")
             }
+            Self::MissingSignature => write!(
+                f,
+                "the entry documents a Function, so a `{SIGNATURE}` fence follows its summary"
+            ),
+            Self::SignatureOnNonFunction { kind } => write!(
+                f,
+                "the entry documents {}, not a Function, so it has no signature",
+                kind_with_article(*kind)
+            ),
+            Self::SignaturePathMismatch { written, expected } => write!(
+                f,
+                "the signature calls `{written}`, but the examples call the entry `{expected}`"
+            ),
+            Self::SignatureLineMisfit { line, arity } => write!(
+                f,
+                "the signature line `{line}` does not fit the Function, which takes {}: {}",
+                arguments_taken(*arity),
+                arity_rule(*arity)
+            ),
+            Self::SignatureLacksLine { count, rest, arity } => write!(
+                f,
+                "the signature has no line of {}{}, which the Function, taking {}, calls for",
+                counted_names(*count),
+                if *rest { " then a rest" } else { "" },
+                arguments_taken(*arity)
+            ),
             Self::BrokenLink {
                 path,
                 disambiguator,

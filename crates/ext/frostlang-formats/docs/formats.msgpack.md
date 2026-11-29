@@ -37,7 +37,7 @@ msgpack.decode(msgpack.encode(user)) == user
 
 Encodes a value as MessagePack data.
 
-```frost illustrative
+```frost signature
 msgpack.encode(value)
 ```
 
@@ -67,7 +67,7 @@ msgpack.encode({name: 'Ada', callback: fn x -> x})
 
 Decodes MessagePack data into a value.
 
-```frost illustrative
+```frost signature
 msgpack.decode(data)
 ```
 

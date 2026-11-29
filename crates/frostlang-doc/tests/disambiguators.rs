@@ -73,6 +73,10 @@ Shapes and their measures.
 
 Twice a number.
 
+```frost signature
+geometry.double(n)
+```
+
 ## `origin`
 
 The origin.
@@ -84,6 +88,10 @@ A pen.
 ### `pen.ink`
 
 The pen's ink.
+
+```frost signature
+pen.ink()
+```
 
 ## `units` {{.type}}
 
@@ -98,6 +106,10 @@ Conversions.
 ## `units.half`
 
 Half a number.
+
+```frost signature
+units.half(n)
+```
 ";
     vec![
         Docs::new("geometry", ORIGIN, own),

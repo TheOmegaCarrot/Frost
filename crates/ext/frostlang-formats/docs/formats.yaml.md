@@ -33,7 +33,7 @@ Arrays and Maps nest at most 64 deep.
 
 Decodes YAML text into the value it holds.
 
-```frost illustrative
+```frost signature
 yaml.decode(text)
 ```
 
@@ -148,7 +148,7 @@ To decode YAML held in Bytes, convert them to a String first with [`global@from_
 
 Encodes a value as YAML text.
 
-```frost illustrative
+```frost signature
 yaml.encode(value)
 ```
 

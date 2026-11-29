@@ -3,8 +3,8 @@
 use frostlang::is_identifier_like_and_not_keyword;
 
 use crate::expect;
-use crate::ingest::{FROST_SCHEME, ILLUSTRATIVE, TESTED, TYPE_CLASS};
-use crate::{Alignment, Block, Disambiguator, Document, Inline, LinkTarget};
+use crate::ingest::{FROST_SCHEME, ILLUSTRATIVE, SIGNATURE, TESTED, TYPE_CLASS};
+use crate::{Alignment, Block, CallForm, Disambiguator, Document, Inline, LinkTarget};
 
 impl Document {
     /// This document as Markdown.
@@ -114,6 +114,9 @@ fn blocks(chunks: &mut Vec<String>, body: &[Block], level: usize, headings: &dyn
             Block::Code { language, code } => {
                 chunks.push(fence(language.as_deref().unwrap_or(""), code));
             }
+            Block::Signature { path, forms } => {
+                chunks.push(fence(SIGNATURE, &signature_lines(path, forms)));
+            }
             Block::Table {
                 alignments,
                 header,
@@ -136,6 +139,15 @@ fn documented_item(
     chunks.push(heading(level, title));
     chunks.push(inlines(summary, InlineContext::LINE));
     blocks(chunks, body, level, headings);
+}
+
+/// The lines of a signature calling `path` in each of `forms`.
+pub(crate) fn signature_lines(path: &str, forms: &[CallForm]) -> String {
+    forms
+        .iter()
+        .map(|form| form.written(path))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn heading(level: usize, title: &str) -> String {

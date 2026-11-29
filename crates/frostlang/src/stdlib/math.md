@@ -30,7 +30,7 @@ These functions turn a number into an Int.
 
 Rounds a number to the nearest Int.
 
-```frost illustrative
+```frost signature
 math.round(number)
 ```
 
@@ -48,7 +48,7 @@ Raises an error if the result is outside the Int range.
 
 Rounds a number down to an Int.
 
-```frost illustrative
+```frost signature
 math.floor(number)
 ```
 
@@ -63,7 +63,7 @@ Raises an error if the result is outside the Int range.
 
 Rounds a number up to an Int.
 
-```frost illustrative
+```frost signature
 math.ceil(number)
 ```
 
@@ -78,7 +78,7 @@ Raises an error if the result is outside the Int range.
 
 Rounds a number toward zero, to an Int.
 
-```frost illustrative
+```frost signature
 math.trunc(number)
 ```
 
@@ -99,7 +99,7 @@ keep a number within a range, and interpolate between two numbers.
 
 Returns the absolute value of a number.
 
-```frost illustrative
+```frost signature
 math.abs(number)
 ```
 
@@ -110,7 +110,7 @@ Raises an error if `number` is the least Int, `-9223372036854775808`: its absolu
 
 Returns the lesser of two numbers.
 
-```frost illustrative
+```frost signature
 math.min(a, b)
 ```
 
@@ -127,7 +127,7 @@ For the least element of an Array, use [`global@minimum`].
 
 Returns the greater of two numbers.
 
-```frost illustrative
+```frost signature
 math.max(a, b)
 ```
 
@@ -144,7 +144,7 @@ For the greatest element of an Array, use [`global@maximum`].
 
 Keeps a number within a range.
 
-```frost illustrative
+```frost signature
 math.clamp(number, low, high)
 ```
 
@@ -155,7 +155,7 @@ Raises an error if `low` is greater than `high`.
 
 Returns the number a given fraction of the way from one number to another.
 
-```frost illustrative
+```frost signature
 math.lerp(start, end, fraction)
 ```
 
@@ -180,7 +180,7 @@ These functions raise numbers to powers and take roots.
 
 Raises a number to a power.
 
-```frost illustrative
+```frost signature
 math.pow(base, exponent)
 ```
 
@@ -217,7 +217,7 @@ or when a negative number is raised to a power that is not a whole number.
 
 Returns the square root of a number, as a Float.
 
-```frost illustrative
+```frost signature
 math.sqrt(number)
 ```
 
@@ -227,7 +227,7 @@ Raises an error if `number` is less than zero.
 
 Returns the cube root of a number, as a Float.
 
-```frost illustrative
+```frost signature
 math.cbrt(number)
 ```
 
@@ -237,7 +237,7 @@ Unlike [`sqrt`], it accepts a negative number.
 
 Returns the length of a vector, from its two or three coordinates.
 
-```frost illustrative
+```frost signature
 math.hypot(x, y)
 math.hypot(x, y, z)
 ```
@@ -255,7 +255,7 @@ Each returns a Float.
 
 Returns e raised to a power.
 
-```frost illustrative
+```frost signature
 math.exp(exponent)
 ```
 
@@ -266,7 +266,7 @@ The value of e is `math.nums.e`.
 
 Returns 2 raised to a power.
 
-```frost illustrative
+```frost signature
 math.exp2(exponent)
 ```
 
@@ -277,7 +277,7 @@ For an exact Int power of 2, use [`pow`].
 
 Returns e raised to a power, minus 1.
 
-```frost illustrative
+```frost signature
 math.expm1(exponent)
 ```
 
@@ -289,7 +289,7 @@ Raises an error if the result is too large for a Float, which happens when `expo
 
 Returns the natural logarithm of a number: its logarithm in base e.
 
-```frost illustrative
+```frost signature
 math.log(number)
 ```
 
@@ -306,7 +306,7 @@ math.log(8) / math.log(2)
 
 Returns the base-2 logarithm of a number.
 
-```frost illustrative
+```frost signature
 math.log2(number)
 ```
 
@@ -316,7 +316,7 @@ Raises an error if `number` is zero or less.
 
 Returns the base-10 logarithm of a number.
 
-```frost illustrative
+```frost signature
 math.log10(number)
 ```
 
@@ -326,7 +326,7 @@ Raises an error if `number` is zero or less.
 
 Returns the natural logarithm of 1 plus a number.
 
-```frost illustrative
+```frost signature
 math.log1p(number)
 ```
 
@@ -342,7 +342,7 @@ To convert an angle in degrees to radians, multiply it by `math.nums.pi / 180`.
 
 Returns the sine of an angle.
 
-```frost illustrative
+```frost signature
 math.sin(angle)
 ```
 
@@ -350,7 +350,7 @@ math.sin(angle)
 
 Returns the cosine of an angle.
 
-```frost illustrative
+```frost signature
 math.cos(angle)
 ```
 
@@ -358,7 +358,7 @@ math.cos(angle)
 
 Returns the tangent of an angle.
 
-```frost illustrative
+```frost signature
 math.tan(angle)
 ```
 
@@ -366,7 +366,7 @@ math.tan(angle)
 
 Returns the arcsine of a number: the angle whose sine is `number`, from -pi/2 to pi/2.
 
-```frost illustrative
+```frost signature
 math.asin(number)
 ```
 
@@ -376,7 +376,7 @@ Raises an error if `number` is less than -1 or greater than 1.
 
 Returns the arccosine of a number: the angle whose cosine is `number`, from 0 to pi.
 
-```frost illustrative
+```frost signature
 math.acos(number)
 ```
 
@@ -386,7 +386,7 @@ Raises an error if `number` is less than -1 or greater than 1.
 
 Returns the arctangent of a number: the angle whose tangent is `number`, from -pi/2 to pi/2.
 
-```frost illustrative
+```frost signature
 math.atan(number)
 ```
 
@@ -396,7 +396,7 @@ To find the angle of a point, use [`atan2`].
 
 Returns the angle from the positive x axis to the point `(x, y)`.
 
-```frost illustrative
+```frost signature
 math.atan2(y, x)
 ```
 
@@ -421,7 +421,7 @@ Each returns a Float.
 
 Returns the hyperbolic sine of a number.
 
-```frost illustrative
+```frost signature
 math.sinh(number)
 ```
 
@@ -431,7 +431,7 @@ Raises an error if the result is too large for a Float, which happens when `numb
 
 Returns the hyperbolic cosine of a number.
 
-```frost illustrative
+```frost signature
 math.cosh(number)
 ```
 
@@ -441,7 +441,7 @@ Raises an error if the result is too large for a Float, which happens when `numb
 
 Returns the hyperbolic tangent of a number.
 
-```frost illustrative
+```frost signature
 math.tanh(number)
 ```
 
@@ -449,7 +449,7 @@ math.tanh(number)
 
 Returns the inverse hyperbolic sine of a number.
 
-```frost illustrative
+```frost signature
 math.asinh(number)
 ```
 
@@ -457,7 +457,7 @@ math.asinh(number)
 
 Returns the inverse hyperbolic cosine of a number.
 
-```frost illustrative
+```frost signature
 math.acosh(number)
 ```
 
@@ -467,7 +467,7 @@ Raises an error if `number` is less than 1.
 
 Returns the inverse hyperbolic tangent of a number.
 
-```frost illustrative
+```frost signature
 math.atanh(number)
 ```
 
@@ -527,7 +527,7 @@ The gap between `1.0` and the next greater Float: `2.220446049250313e-16`.
 
 Returns NaN or an infinity, given its name.
 
-```frost illustrative
+```frost signature
 math.special_float(name)
 ```
 

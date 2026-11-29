@@ -16,7 +16,7 @@ These functions and values describe the process running the script and the syste
 
 Reads an environment variable.
 
-```frost illustrative
+```frost signature
 os.getenv(name)
 ```
 
@@ -28,7 +28,7 @@ On Windows, case does not matter in a name: `os.getenv('PATH')` reads the variab
 
 Returns every environment variable as a Map.
 
-```frost illustrative
+```frost signature
 os.env()
 ```
 
@@ -40,7 +40,7 @@ A variable that [`getenv`] cannot read is left out, such as one whose value is n
 
 Returns the ID of the process running the script, as an Int.
 
-```frost illustrative
+```frost signature
 os.pid()
 ```
 
@@ -74,7 +74,7 @@ They count time in Int microseconds, as [`std.time`] does; its functions convert
 
 Returns the current time, as Int microseconds since the Unix epoch (midnight UTC at the start of January 1, 1970).
 
-```frost illustrative
+```frost signature
 os.now()
 ```
 
@@ -86,7 +86,7 @@ On a system with no clock, `os.now()` returns `null`.
 
 Returns a reading of a clock that never decreases, as Int microseconds.
 
-```frost illustrative
+```frost signature
 os.monotonic()
 ```
 
@@ -98,7 +98,7 @@ On a system with no clock, `os.monotonic()` returns `null`.
 
 Pauses the script for a number of microseconds, then returns `null`.
 
-```frost illustrative
+```frost signature
 os.sleep(microseconds)
 ```
 
@@ -110,7 +110,7 @@ Raises an error if `microseconds` is negative or not an Int.
 
 Runs another program, waits for it to finish, and returns its output and how it ended.
 
-```frost illustrative
+```frost signature
 os.run(program, arguments)
 os.run(program, arguments, options)
 ```
@@ -188,7 +188,7 @@ From a terminal, input arrives a line at a time, when the user presses Enter.
 
 Tests whether standard input has ended, as [`std.fs.reader.eof`] does for a file.
 
-```frost illustrative
+```frost signature
 os.stdin.eof()
 ```
 
@@ -198,7 +198,7 @@ If no input is waiting, it waits until some arrives or the stream ends.
 
 Reads the next line of standard input, as [`std.fs.reader.read_line`] does for a file.
 
-```frost illustrative
+```frost signature
 os.stdin.read_line()
 ```
 
@@ -208,7 +208,7 @@ To read all of standard input at once, use [`stdin.read_rest`].
 
 Reads the next character of standard input, as [`std.fs.reader.read_one`] does for a file.
 
-```frost illustrative
+```frost signature
 os.stdin.read_one()
 ```
 
@@ -216,7 +216,7 @@ os.stdin.read_one()
 
 Reads up to `count` octets of standard input, as [`std.fs.reader.read_bytes`] does for a file.
 
-```frost illustrative
+```frost signature
 os.stdin.read_bytes(count)
 ```
 
@@ -226,7 +226,7 @@ It waits until `count` octets have arrived or the input ends.
 
 Reads the rest of standard input, until it ends, as [`std.fs.reader.read_rest`] does for a file.
 
-```frost illustrative
+```frost signature
 os.stdin.read_rest()
 ```
 
@@ -234,7 +234,7 @@ os.stdin.read_rest()
 
 Reads the rest of standard input, until it ends, as [`std.fs.reader.read_rest_bytes`] does for a file.
 
-```frost illustrative
+```frost signature
 os.stdin.read_rest_bytes()
 ```
 
@@ -254,7 +254,7 @@ Output may be held back; [`stdout.flush`] sends it at once.
 
 Writes a String or Bytes to standard output, as [`std.fs.writer.write`] does to a file.
 
-```frost illustrative
+```frost signature
 os.stdout.write(text)
 ```
 
@@ -262,7 +262,7 @@ os.stdout.write(text)
 
 Writes a String or Bytes and then a line ending to standard output, as [`std.fs.writer.writeln`] does to a file.
 
-```frost illustrative
+```frost signature
 os.stdout.writeln(text)
 ```
 
@@ -270,7 +270,7 @@ os.stdout.writeln(text)
 
 Sends any output held back, and returns `null`.
 
-```frost illustrative
+```frost signature
 os.stdout.flush()
 ```
 
@@ -290,7 +290,7 @@ It has the `write`, `writeln`, and `flush` of a [`std.fs.writer`].
 
 Writes a String or Bytes to standard error, as [`std.fs.writer.write`] does to a file.
 
-```frost illustrative
+```frost signature
 os.stderr.write(text)
 ```
 
@@ -298,7 +298,7 @@ os.stderr.write(text)
 
 Writes a String or Bytes and then a line ending to standard error, as [`std.fs.writer.writeln`] does to a file.
 
-```frost illustrative
+```frost signature
 os.stderr.writeln(text)
 ```
 
@@ -306,6 +306,6 @@ os.stderr.writeln(text)
 
 Sends any output held back, and returns `null`.
 
-```frost illustrative
+```frost signature
 os.stderr.flush()
 ```

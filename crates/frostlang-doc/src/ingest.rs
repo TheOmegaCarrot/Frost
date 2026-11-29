@@ -9,8 +9,8 @@ use pulldown_cmark::{
     BrokenLink, CodeBlockKind, CowStr, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd,
 };
 
-use crate::expect;
 use crate::{Alignment, Block, Disambiguator, Document, IngestError, Inline, LinkTarget};
+use crate::{expect, signature};
 
 /// The scheme of a link to something documented in Frost's documentation.
 pub(crate) const FROST_SCHEME: &str = "frost:";
@@ -20,6 +20,9 @@ pub(crate) const TESTED: &str = "frost";
 
 /// The fence info string of an example that is not run.
 pub(crate) const ILLUSTRATIVE: &str = "frost illustrative";
+
+/// The fence info string of an entry's signature.
+pub(crate) const SIGNATURE: &str = "frost signature";
 
 /// The heading class marking a type.
 pub(crate) const TYPE_CLASS: &str = "type";
@@ -332,11 +335,40 @@ impl<'a> Reader<'a> {
             return Err(self.error(offset, format!("the entry `{path}` is documented twice")));
         }
         let summary = self.summary(offset, "an entry's heading")?;
+        let mut body = Vec::new();
+        if self.signature_next() {
+            body.push(self.signature()?);
+        }
+        body.extend(self.blocks(level, &Context::Entry)?);
         Ok(Block::Entry {
             path: path.to_string(),
             summary,
-            body: self.blocks(level, &Context::Entry)?,
+            body,
         })
+    }
+
+    /// Whether the next event begins a signature fence.
+    fn signature_next(&self) -> bool {
+        matches!(
+            self.peek(),
+            Some(Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))) if info.trim() == SIGNATURE
+        )
+    }
+
+    /// The signature fence next, which [`signature_next`](Self::signature_next) has found.
+    fn signature(&mut self) -> IngestResult<Block> {
+        let (_, offset) = self.take()?;
+        let source = self.last_source();
+        let code = self.fenced_code(offset)?;
+        let (path, forms) = signature::read(&code).map_err(|error| {
+            // The fence's lines of code follow its opening line, one for one.
+            let line_offset = error
+                .line
+                .and_then(|line| source.match_indices('\n').nth(line))
+                .map_or(offset, |(newline, _)| offset + newline + 1);
+            self.error(line_offset, error.message)
+        })?;
+        Ok(Block::Signature { path, forms })
     }
 
     fn type_block(
@@ -381,11 +413,7 @@ impl<'a> Reader<'a> {
                 text: self.inlines(TagEnd::Paragraph)?,
             }),
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
-                // An unclosed fence runs to the end of the document, swallowing what follows.
-                if !is_closed_fence(self.last_source()) {
-                    return Err(self.error(offset, "a fence is closed by a matching fence line"));
-                }
-                let code = self.code_text()?;
+                let code = self.fenced_code(offset)?;
                 self.fence(offset, &info, code)
             }
             Event::Start(Tag::CodeBlock(CodeBlockKind::Indented)) => {
@@ -398,6 +426,15 @@ impl<'a> Reader<'a> {
             }
             other => Err(self.unsupported(offset, &other)),
         }
+    }
+
+    /// The contents of the fenced code block just begun at `offset`, through its end.
+    fn fenced_code(&mut self, offset: usize) -> IngestResult<String> {
+        // An unclosed fence runs to the end of the document, swallowing what follows.
+        if !is_closed_fence(self.last_source()) {
+            return Err(self.error(offset, "a fence is closed by a matching fence line"));
+        }
+        self.code_text()
     }
 
     /// The contents of a code block, through its end.
@@ -432,6 +469,12 @@ impl<'a> Reader<'a> {
                 }
                 Ok(Block::Example { code, expect: None })
             }
+            SIGNATURE => Err(self.error(
+                offset,
+                format!(
+                    "a `{SIGNATURE}` fence is the first block after an entry's summary, and an entry has at most one"
+                ),
+            )),
             "" => Ok(Block::Code {
                 language: None,
                 code,
@@ -444,7 +487,7 @@ impl<'a> Reader<'a> {
                     return Err(self.error(
                         offset,
                         format!(
-                            "a fence names one language, or is `{TESTED}` or `{ILLUSTRATIVE}`, not `{language}`"
+                            "a fence names one language, or is `{TESTED}`, `{ILLUSTRATIVE}`, or `{SIGNATURE}`, not `{language}`"
                         ),
                     ));
                 }

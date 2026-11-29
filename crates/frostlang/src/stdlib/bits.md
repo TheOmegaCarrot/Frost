@@ -27,15 +27,20 @@ These functions combine or flip bits one position at a time: each bit of the res
 
 Combines Ints bit by bit, keeping the bits set in all of them (bitwise "and").
 
-```
+```frost signature
 bits.band(a, b, ...more)
+```
+
+```frost
+bits.band(0b1110, 0b0111, 0b0110)
+#= {result: 6}
 ```
 
 ### `bor`
 
 Combines Ints bit by bit, keeping the bits set in any of them (bitwise "or").
 
-```
+```frost signature
 bits.bor(a, b, ...more)
 ```
 
@@ -43,7 +48,7 @@ bits.bor(a, b, ...more)
 
 Combines two Ints bit by bit, keeping the bits where they differ (bitwise "exclusive or").
 
-```frost illustrative
+```frost signature
 bits.bxor(a, b)
 ```
 
@@ -53,7 +58,7 @@ Unlike [`band`] and [`bor`], `bxor` takes exactly two Ints.
 
 Flips every bit of an Int (bitwise "not").
 
-```frost illustrative
+```frost signature
 bits.bnot(int)
 ```
 
@@ -68,7 +73,7 @@ A shift drops the bits that move past either end, and a rotation brings them bac
 
 Shifts the bits of an Int toward the high end by `count` positions, filling the low end with zeros.
 
-```frost illustrative
+```frost signature
 bits.shift_left(int, count)
 ```
 
@@ -86,7 +91,7 @@ Raises an error if `count` is outside 0 to 63.
 
 Shifts the bits of an Int toward the low end by `count` positions, filling the high end with copies of the sign bit.
 
-```frost illustrative
+```frost signature
 bits.shift_right_arithmetic(int, count)
 ```
 
@@ -105,7 +110,7 @@ Raises an error if `count` is outside 0 to 63.
 
 Shifts the bits of an Int toward the low end by `count` positions, filling the high end with zeros.
 
-```frost illustrative
+```frost signature
 bits.shift_right_logical(int, count)
 ```
 
@@ -123,7 +128,7 @@ Raises an error if `count` is outside 0 to 63.
 
 Rotates the bits of an Int toward the high end by `count` positions: bits moved past bit 63 come back in at bit 0.
 
-```frost illustrative
+```frost signature
 bits.rotate_left(int, count)
 ```
 
@@ -134,7 +139,7 @@ Raises an error if `count` is outside 0 to 63.
 
 Rotates the bits of an Int toward the low end by `count` positions: bits moved past bit 0 come back in at bit 63.
 
-```frost illustrative
+```frost signature
 bits.rotate_right(int, count)
 ```
 
@@ -147,7 +152,7 @@ Raises an error if `count` is outside 0 to 63.
 
 Counts the bits that are set in an Int.
 
-```frost illustrative
+```frost signature
 bits.popcount(int)
 ```
 
@@ -162,7 +167,7 @@ bits.popcount(-1)
 
 Counts the zero bits at the high end of an Int, from bit 63 down to the highest set bit.
 
-```frost illustrative
+```frost signature
 bits.leading_zeros(int)
 ```
 
@@ -172,7 +177,7 @@ It is 0 for a negative Int and 64 for `0`.
 
 Counts the zero bits at the low end of an Int, from bit 0 up to the lowest set bit.
 
-```frost illustrative
+```frost signature
 bits.trailing_zeros(int)
 ```
 
@@ -184,7 +189,7 @@ It is 64 for `0`.
 
 Reverses the order of the eight octets (8-bit groups) of an Int.
 
-```frost illustrative
+```frost signature
 bits.swap_bytes(int)
 ```
 
@@ -200,7 +205,7 @@ This suits hashes, checksums, and other calculations made modulo 2 to the power 
 
 Adds two Ints, wrapping around on overflow.
 
-```frost illustrative
+```frost signature
 bits.wrapping_add(a, b)
 ```
 
@@ -213,7 +218,7 @@ bits.wrapping_add(9223372036854775807, 1)
 
 Subtracts `b` from `a`, wrapping around on overflow.
 
-```frost illustrative
+```frost signature
 bits.wrapping_sub(a, b)
 ```
 
@@ -221,7 +226,7 @@ bits.wrapping_sub(a, b)
 
 Multiplies two Ints, wrapping around on overflow.
 
-```frost illustrative
+```frost signature
 bits.wrapping_mul(a, b)
 ```
 
@@ -234,7 +239,7 @@ bits.wrapping_mul(9223372036854775807, 2)
 
 Negates an Int, wrapping around on overflow.
 
-```frost illustrative
+```frost signature
 bits.wrapping_neg(int)
 ```
 
@@ -251,7 +256,7 @@ bits.wrapping_neg(-9223372036854775808)
 
 Returns the bits of a Float's IEEE 754 binary64 encoding, as an Int.
 
-```frost illustrative
+```frost signature
 bits.float_to_bits(float)
 ```
 
@@ -270,7 +275,7 @@ An Int raises an error; convert it with [`global@to_float`] first.
 
 Reads an Int as the bits of an IEEE 754 binary64 encoding, and returns the Float it encodes.
 
-```frost illustrative
+```frost signature
 bits.float_from_bits(int)
 ```
 

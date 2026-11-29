@@ -36,7 +36,7 @@ json.encode([3, 3.0]) @ json.decode()
 
 Encodes a value as JSON text.
 
-```frost illustrative
+```frost signature
 json.encode(value)
 json.encode(value, options)
 ```
@@ -83,7 +83,7 @@ json.encode({id: 7, key: encoding.b64.encode(x'00ff')})
 
 Decodes JSON text into the value it holds.
 
-```frost illustrative
+```frost signature
 json.decode(text)
 ```
 

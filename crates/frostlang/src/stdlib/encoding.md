@@ -20,7 +20,7 @@ An argument of the wrong type raises an error.
 
 Formats an Int as a String in a given base.
 
-```frost illustrative
+```frost signature
 encoding.fmt_int(number, base)
 ```
 
@@ -40,7 +40,7 @@ encoding.fmt_int(255, 16)
 
 Parses an Int from a String in a given base.
 
-```frost illustrative
+```frost signature
 encoding.parse_int(text, base)
 ```
 
@@ -67,7 +67,7 @@ For decimal text, [`global@to_int`] also works.
 
 Formats a number as a String with a fixed number of decimal places.
 
-```frost illustrative
+```frost signature
 encoding.fmt_fixed(number, places)
 ```
 
@@ -103,7 +103,7 @@ To round a number and keep it a number, use [`std.math.round`].
 
 Lists the octets of a String or Bytes as Ints.
 
-```frost illustrative
+```frost signature
 encoding.to_ints(text)
 ```
 
@@ -125,7 +125,7 @@ encoding.to_ints('\u{e9}')
 
 Makes Bytes from an Array of Ints.
 
-```frost illustrative
+```frost signature
 encoding.from_ints(ints)
 ```
 
@@ -155,7 +155,7 @@ encoding.from_ints([72, 105]) @ from_utf8()
 
 Encodes a String or Bytes in Base64.
 
-```frost illustrative
+```frost signature
 encoding.b64.encode(text)
 ```
 
@@ -175,7 +175,7 @@ For text that goes in a URL or a file name, use [`b64.urlencode`].
 
 Decodes standard Base64 text into Bytes.
 
-```frost illustrative
+```frost signature
 encoding.b64.decode(text)
 ```
 
@@ -210,7 +210,7 @@ encoding.b64.decode(lines(wrapped) @ join(''))
 
 Encodes a String or Bytes in URL-safe Base64.
 
-```frost illustrative
+```frost signature
 encoding.b64.urlencode(text)
 ```
 
@@ -237,7 +237,7 @@ encoding.b64.urlencode('hi') @ replace('=', '')
 
 Decodes URL-safe Base64 text into Bytes.
 
-```frost illustrative
+```frost signature
 encoding.b64.urldecode(text)
 ```
 
@@ -266,7 +266,7 @@ encoding.b64.urldecode(add_padding('aGk')) @ from_utf8()
 
 Encodes a String or Bytes as hex.
 
-```frost illustrative
+```frost signature
 encoding.hex.encode(text)
 ```
 
@@ -283,7 +283,7 @@ encoding.hex.encode('Hi')
 
 Decodes hex text into Bytes.
 
-```frost illustrative
+```frost signature
 encoding.hex.decode(text)
 ```
 
@@ -307,7 +307,7 @@ encoding.hex.decode('486')
 
 Percent-encodes a String or Bytes for use in a URL.
 
-```frost illustrative
+```frost signature
 encoding.url.encode(text)
 ```
 
@@ -335,7 +335,7 @@ encoding.url.encode('a/b?c=d&e')
 
 Decodes percent-encoded text into a String.
 
-```frost illustrative
+```frost signature
 encoding.url.decode(text)
 ```
 

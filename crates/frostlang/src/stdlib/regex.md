@@ -145,7 +145,7 @@ Every function that takes a pattern raises an error if the pattern is not valid:
 
 Tests whether a pattern matches the whole of a String.
 
-```frost illustrative
+```frost signature
 regex.matches(text, pattern)
 ```
 
@@ -167,7 +167,7 @@ Each alternative is tried against the whole text, so `'a|ab'` matches `'ab'` thr
 
 Tests whether a pattern matches anywhere in a String.
 
-```frost illustrative
+```frost signature
 regex.contains(text, pattern)
 ```
 
@@ -177,7 +177,7 @@ To search for fixed text rather than a pattern, use [`global@contains`].
 
 Replaces every match of a pattern in a String.
 
-```frost illustrative
+```frost signature
 regex.replace(text, pattern, replacement)
 ```
 
@@ -228,7 +228,7 @@ To replace fixed text rather than a pattern, use [`global@replace`].
 
 Replaces the first match of a pattern in a String.
 
-```frost illustrative
+```frost signature
 regex.replace_first(text, pattern, replacement)
 ```
 
@@ -238,7 +238,7 @@ regex.replace_first(text, pattern, replacement)
 
 Replaces every match of a pattern in a String with what a function returns for it.
 
-```frost illustrative
+```frost signature
 regex.replace_with(text, pattern, function)
 ```
 
@@ -259,7 +259,7 @@ Raises an error if `function` is not a Function.
 
 Splits a String around each match of a pattern.
 
-```frost illustrative
+```frost signature
 regex.split(text, pattern)
 ```
 
@@ -286,7 +286,7 @@ To split at fixed text rather than a pattern, use [`global@split`].
 
 Finds every match of a pattern in a String, with its groups.
 
-```frost illustrative
+```frost signature
 regex.scan_matches(text, pattern)
 ```
 
@@ -349,7 +349,7 @@ scanned.matches @ map($($.groups[1].value))
 
 Compiles a pattern once, for use many times.
 
-```frost illustrative
+```frost signature
 regex.compile(pattern)
 ```
 
@@ -376,7 +376,7 @@ A pattern compiled by [`compile`]: a Map of functions that each use that pattern
 
 Tests whether the pattern matches the whole of a String, as [`matches`] does.
 
-```frost illustrative
+```frost signature
 compiled_regex.matches(text)
 ```
 
@@ -384,7 +384,7 @@ compiled_regex.matches(text)
 
 Tests whether the pattern matches anywhere in a String, as [`contains`] does.
 
-```frost illustrative
+```frost signature
 compiled_regex.contains(text)
 ```
 
@@ -392,7 +392,7 @@ compiled_regex.contains(text)
 
 Replaces every match of the pattern in a String, as [`replace`] does.
 
-```frost illustrative
+```frost signature
 compiled_regex.replace(text, replacement)
 ```
 
@@ -400,7 +400,7 @@ compiled_regex.replace(text, replacement)
 
 Replaces the first match of the pattern in a String, as [`replace_first`] does.
 
-```frost illustrative
+```frost signature
 compiled_regex.replace_first(text, replacement)
 ```
 
@@ -408,7 +408,7 @@ compiled_regex.replace_first(text, replacement)
 
 Replaces every match of the pattern in a String with what a function returns for it, as [`replace_with`] does.
 
-```frost illustrative
+```frost signature
 compiled_regex.replace_with(text, function)
 ```
 
@@ -416,7 +416,7 @@ compiled_regex.replace_with(text, function)
 
 Splits a String around each match of the pattern, as [`split`] does.
 
-```frost illustrative
+```frost signature
 compiled_regex.split(text)
 ```
 
@@ -424,6 +424,6 @@ compiled_regex.split(text)
 
 Finds every match of the pattern in a String, with its groups, as [`scan_matches`] does.
 
-```frost illustrative
+```frost signature
 compiled_regex.scan_matches(text)
 ```

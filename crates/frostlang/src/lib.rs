@@ -56,7 +56,7 @@ pub use vm::{
     ImporterBuilder, InvalidComponentName, InvalidParams, MissingCaptures, ModuleId, NativeCtx,
     NativeFn, NativeFunction, Param, Params, PrintSink, ProgramParts, ProgramResult,
     RegisteredModule, RunError, RunErrorKind, SourceLocation, Stdlib, StdlibError, StdlibModule,
-    StdoutSink, Vm, VmFactory, VmRuntimeConfiguration, WellFormedProgram,
+    StdoutSink, Vm, VmFactory, VmRuntimeConfiguration, WellFormedProgram, global,
 };
 
 /// Makes a Frost function from a Rust function.

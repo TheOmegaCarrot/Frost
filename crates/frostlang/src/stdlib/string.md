@@ -20,7 +20,7 @@ When either argument is Bytes, positions count octets instead of characters.
 
 Finds where a substring first occurs in a String.
 
-```frost illustrative
+```frost signature
 string.index_of(text, substring)
 ```
 
@@ -42,7 +42,7 @@ A position counts characters, but octets when Bytes are involved:
 
 Finds where a substring last occurs in a String.
 
-```frost illustrative
+```frost signature
 string.last_index_of(text, substring)
 ```
 
@@ -57,7 +57,7 @@ Raises an error if `text` or `substring` is neither a String nor Bytes.
 
 Counts how many times a substring occurs in a String, without overlaps.
 
-```frost illustrative
+```frost signature
 string.count(text, substring)
 ```
 
@@ -79,7 +79,7 @@ When either argument is Bytes, the result is Bytes, even when nothing is removed
 
 Removes a prefix from a String, if the String starts with it.
 
-```frost illustrative
+```frost signature
 string.strip_prefix(text, prefix)
 ```
 
@@ -99,7 +99,7 @@ Only one copy of `prefix` is removed:
 
 Removes a suffix from a String, if the String ends with it.
 
-```frost illustrative
+```frost signature
 string.strip_suffix(text, suffix)
 ```
 
@@ -115,7 +115,7 @@ Raises an error if `text` or `suffix` is neither a String nor Bytes.
 
 Splits a String into its characters.
 
-```frost illustrative
+```frost signature
 string.chars(text)
 ```
 
@@ -135,7 +135,7 @@ A letter followed by a combining accent is two characters ([`lang.types.text`]),
 
 Converts a String to the code points of its characters.
 
-```frost illustrative
+```frost signature
 string.to_code_points(text)
 ```
 
@@ -150,7 +150,7 @@ Raises an error if `text` is not a String.
 
 Makes a String from an Array of Unicode code points.
 
-```frost illustrative
+```frost signature
 string.from_code_points(code_points)
 ```
 
@@ -174,7 +174,7 @@ string.from_code_points([72, -1])
 
 Tests whether a String or Bytes is empty.
 
-```frost illustrative
+```frost signature
 string.is_empty(text)
 ```
 
@@ -184,7 +184,7 @@ Raises an error if `text` is neither a String nor Bytes.
 
 Tests whether every character of a String is ASCII.
 
-```frost illustrative
+```frost signature
 string.is_ascii(text)
 ```
 
@@ -195,7 +195,7 @@ Raises an error if `text` is not a String.
 
 Tests whether a String holds only the digits `0` to `9`.
 
-```frost illustrative
+```frost signature
 string.is_digit(text)
 ```
 
@@ -214,7 +214,7 @@ Raises an error if `text` is not a String.
 
 Tests whether a String holds only letters.
 
-```frost illustrative
+```frost signature
 string.is_alpha(text)
 ```
 
@@ -227,7 +227,7 @@ Raises an error if `text` is not a String.
 
 Tests whether a String holds only letters and numerals.
 
-```frost illustrative
+```frost signature
 string.is_alphanumeric(text)
 ```
 
@@ -245,7 +245,7 @@ Raises an error if `text` is not a String.
 
 Tests whether a String holds only whitespace.
 
-```frost illustrative
+```frost signature
 string.is_whitespace(text)
 ```
 
@@ -258,7 +258,7 @@ Raises an error if `text` is not a String.
 
 Tests whether a String has letters with case and all of them are uppercase.
 
-```frost illustrative
+```frost signature
 string.is_uppercase(text)
 ```
 
@@ -278,7 +278,7 @@ Raises an error if `text` is not a String.
 
 Tests whether a String has letters with case and all of them are lowercase.
 
-```frost illustrative
+```frost signature
 string.is_lowercase(text)
 ```
 
@@ -296,7 +296,7 @@ These functions add a fill character to a String until it is a given number of c
 
 Pads a String on the left to a width.
 
-```frost illustrative
+```frost signature
 string.pad_left(text, width)
 string.pad_left(text, width, fill)
 ```
@@ -317,7 +317,7 @@ or if `fill` is given but is not a String of exactly one character (even when no
 
 Pads a String on the right to a width.
 
-```frost illustrative
+```frost signature
 string.pad_right(text, width)
 string.pad_right(text, width, fill)
 ```
@@ -329,7 +329,7 @@ The arguments and errors are as for [`pad_left`].
 
 Pads a String on both sides to a width, centering it.
 
-```frost illustrative
+```frost signature
 string.center(text, width)
 string.center(text, width, fill)
 ```
@@ -358,7 +358,7 @@ Unlike a position in a String, this position counts octets of the UTF-8 encoding
 
 Makes a reader over a String or Bytes.
 
-```frost illustrative
+```frost signature
 string.reader(text)
 ```
 
@@ -378,7 +378,7 @@ def input = string.reader('first\nsecond')
 
 Makes a writer that keeps what is written to it.
 
-```frost illustrative
+```frost signature
 string.writer()
 ```
 
@@ -403,7 +403,7 @@ It has the reading functions of a file's [`std.fs.reader`], which documents them
 
 Reads the next line, as a String without its line ending.
 
-```frost illustrative
+```frost signature
 buffer_reader.read_line()
 ```
 
@@ -413,7 +413,7 @@ See [`std.fs.reader.read_line`].
 
 Reads the next character, as a String.
 
-```frost illustrative
+```frost signature
 buffer_reader.read_one()
 ```
 
@@ -423,7 +423,7 @@ See [`std.fs.reader.read_one`].
 
 Reads up to `count` octets, as Bytes.
 
-```frost illustrative
+```frost signature
 buffer_reader.read_bytes(count)
 ```
 
@@ -433,7 +433,7 @@ See [`std.fs.reader.read_bytes`].
 
 Reads everything left, as a String.
 
-```frost illustrative
+```frost signature
 buffer_reader.read_rest()
 ```
 
@@ -443,7 +443,7 @@ See [`std.fs.reader.read_rest`].
 
 Reads everything left, as Bytes.
 
-```frost illustrative
+```frost signature
 buffer_reader.read_rest_bytes()
 ```
 
@@ -453,7 +453,7 @@ See [`std.fs.reader.read_rest_bytes`].
 
 Tests whether there is nothing left to read.
 
-```frost illustrative
+```frost signature
 buffer_reader.eof()
 ```
 
@@ -463,7 +463,7 @@ See [`std.fs.reader.eof`].
 
 Returns the reader's position, in octets from the start.
 
-```frost illustrative
+```frost signature
 buffer_reader.tell()
 ```
 
@@ -473,7 +473,7 @@ See [`std.fs.reader.tell`].
 
 Moves the reader to a position, in octets from the start.
 
-```frost illustrative
+```frost signature
 buffer_reader.seek(position)
 ```
 
@@ -491,7 +491,7 @@ Writes take effect at once, so it needs no flushing or closing.
 
 Writes a String or Bytes.
 
-```frost illustrative
+```frost signature
 buffer_writer.write(text)
 ```
 
@@ -501,7 +501,7 @@ See [`std.fs.writer.write`].
 
 Writes a String or Bytes, then a line ending, `\n`.
 
-```frost illustrative
+```frost signature
 buffer_writer.writeln(text)
 ```
 
@@ -511,7 +511,7 @@ See [`std.fs.writer.writeln`].
 
 Returns everything written, as a String.
 
-```frost illustrative
+```frost signature
 buffer_writer.get()
 ```
 
@@ -525,7 +525,7 @@ use `get_bytes` for such content.
 
 Returns everything written, as Bytes.
 
-```frost illustrative
+```frost signature
 buffer_writer.get_bytes()
 ```
 
@@ -542,7 +542,7 @@ output.get_bytes()
 
 Returns the writer's position, in octets from the start.
 
-```frost illustrative
+```frost signature
 buffer_writer.tell()
 ```
 
@@ -552,7 +552,7 @@ See [`std.fs.writer.tell`].
 
 Moves the writer to a position, in octets from the start, where the next write goes.
 
-```frost illustrative
+```frost signature
 buffer_writer.seek(position)
 ```
 

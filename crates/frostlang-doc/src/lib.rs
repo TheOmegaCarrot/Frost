@@ -60,6 +60,12 @@
 //!   it is still checked to be valid Frost syntax.
 //!   A fence naming another language, or none, is code that is not run.
 //!   Every fence is closed.
+//! - A `frost signature` fence is an entry's signature: the forms its function is called in, one per line, as in
+//!   `reduce(collection, function)` above `reduce(collection, initial, function)`.
+//!   It is the first block after an entry's summary, and nothing else has one.
+//!   A line is the function's path, as the document's examples call it, then in parentheses a name for each argument, separated by `, `.
+//!   The last name may be a rest, `...name`, standing for any number of further arguments, as in `dig(collection, ...keys)`.
+//!   Every line calls the same path, names each argument once, and differs from the others; there are no blank lines.
 //! - A link is written inline: to a URL, `[text](url)`, or, by the `frost:` scheme, to something documented, `[text](frost:path)`.
 //!   The shortcut ``[`path`]`` is a Frost link too. [`DocSet::resolve`] gives what a path may name.
 //!   A path may begin with a [`Disambiguator`], as ``[`type@u64`]``, where it alone could name several things;
@@ -73,7 +79,7 @@
 //! # Checking
 //!
 //! A module's own crate checks its documentation against the module, in a test,
-//! with [`check`], or [`check_extension`] for an extension: entries against items, examples against their expectations, and links.
+//! with [`check`], or [`check_extension`] for an extension: entries against items, signatures against arities, examples against their expectations, and links.
 //! [`check_core`] checks the core's own documentation.
 //!
 //! A [`DocSet`] holds the documentation of a whole build, checked together, and exists only once its checks pass.
@@ -99,6 +105,7 @@ pub mod mdbook;
 mod place;
 mod resolve;
 mod run;
+mod signature;
 mod walk;
 
 pub use check::{check, check_core, check_extension};
@@ -107,7 +114,7 @@ pub use documents::DocumentedModule;
 pub use error::IngestError;
 pub use failure::{Candidate, CheckError, Failure, Problem};
 pub use ir::{
-    Alignment, Block, Disambiguator, Document, Expectation, Inline, LinkTarget, Outcome,
+    Alignment, Block, CallForm, Disambiguator, Document, Expectation, Inline, LinkTarget, Outcome,
     ResolvedLink,
 };
 pub use items::ItemKind;

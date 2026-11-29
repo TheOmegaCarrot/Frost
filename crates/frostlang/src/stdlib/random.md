@@ -26,7 +26,7 @@ so never use it for passwords, tokens, keys, or anything else that must stay sec
 
 Makes a new engine from an Int seed.
 
-```frost illustrative
+```frost signature
 random.seed(seed)
 ```
 
@@ -85,7 +85,7 @@ rng.choice(['heads', 'tails'])
 
 Draws an Int from a range, including both ends.
 
-```frost illustrative
+```frost signature
 rng.int(low, high)
 ```
 
@@ -103,7 +103,7 @@ range(3) @ map(fn _ -> dice.int(1, 6))
 
 Draws a Float from a range, including both ends.
 
-```frost illustrative
+```frost signature
 rng.float(low, high)
 ```
 
@@ -120,7 +120,7 @@ random.seed(4).float(1, 1)
 
 Draws a Bool.
 
-```frost illustrative
+```frost signature
 rng.bool()
 rng.bool(probability)
 ```
@@ -134,7 +134,7 @@ Raises an error if `probability` is not an Int or a Float, or is outside 0 to 1.
 
 Draws one element of an Array.
 
-```frost illustrative
+```frost signature
 rng.choice(array)
 ```
 
@@ -147,7 +147,7 @@ To draw several elements without repeats, use [`rng.sample`].
 
 Draws `count` elements of an Array, each from a different position.
 
-```frost illustrative
+```frost signature
 rng.sample(array, count)
 ```
 
@@ -168,7 +168,7 @@ To draw one element, use [`rng.choice`].
 
 Returns an Array's elements in a random order.
 
-```frost illustrative
+```frost signature
 rng.shuffle(array)
 ```
 

@@ -41,7 +41,7 @@ Arrays and Maps nest at most 81 deep, counting the document's own Map.
 
 Reads TOML text into a Map.
 
-```frost illustrative
+```frost signature
 toml.decode(text)
 ```
 
@@ -96,7 +96,7 @@ toml.decode('id = 9223372036854775808')
 
 Writes a Map as TOML text.
 
-```frost illustrative
+```frost signature
 toml.encode(document)
 toml.encode(document, options)
 ```
@@ -151,7 +151,7 @@ toml.encode({name: 'frost', license: null})
 
 Parses the text of a TOML date, time, or datetime into a [`TomlDatetime`].
 
-```frost illustrative
+```frost signature
 toml.datetime(text)
 ```
 

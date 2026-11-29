@@ -64,6 +64,10 @@ Shapes and their measures.
 
 Twice a number, as [`units.half`] halves one.
 
+```frost signature
+geometry.double(n)
+```
+
 ```frost
 geometry.double(2)
 #= {result: 4}
@@ -72,6 +76,10 @@ geometry.double(2)
 ## `units.half`
 
 Half a number.
+
+```frost signature
+geometry.units.half(n)
+```
 
 ## `origin`
 
@@ -84,6 +92,10 @@ A pen.
 ### `pen.ink`
 
 The pen's ink.
+
+```frost signature
+pen.ink()
+```
 ";
 
 /// The documentation of the extension: everything but `extra`, followed by `more`.

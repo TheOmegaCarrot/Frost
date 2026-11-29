@@ -33,7 +33,7 @@ A script that can import this module can open, read, and change any database fil
 
 Opens the database in a file for reading and writing, creating the file if it does not exist.
 
-```frost illustrative
+```frost signature
 sqlite.open(path)
 ```
 
@@ -57,7 +57,7 @@ db.exec('INSERT INTO notes VALUES (?)', ['buy milk'])
 
 Opens an existing database in a file for reading only.
 
-```frost illustrative
+```frost signature
 sqlite.open_readonly(path)
 ```
 
@@ -75,7 +75,7 @@ db.query('SELECT body FROM notes')
 
 Opens a new, empty database held in memory.
 
-```frost illustrative
+```frost signature
 sqlite.open_memory()
 ```
 
@@ -187,7 +187,7 @@ Reading TEXT that is not valid UTF-8 raises an error.
 
 Runs one SQL statement and returns how many rows it changed.
 
-```frost illustrative
+```frost signature
 db.exec(sql)
 db.exec(sql, bindings)
 ```
@@ -212,7 +212,7 @@ db.exec('UPDATE stock SET count = count - 1 WHERE count > ?', [0])
 
 Runs one SQL statement and returns its rows, as an Array of Maps.
 
-```frost illustrative
+```frost signature
 db.query(sql)
 db.query(sql, bindings)
 ```
@@ -235,7 +235,7 @@ db.query('SELECT name FROM users WHERE age > :min ORDER BY name', {min: 30})
 
 Runs one SQL statement and combines its rows into one value, by calling a function on each in turn.
 
-```frost illustrative
+```frost signature
 db.reduce(sql, initial, function)
 db.reduce(sql, bindings, initial, function)
 ```
@@ -271,7 +271,7 @@ An error from `function` ends the statement, and `reduce` raises it.
 
 Runs several SQL statements, separated by semicolons, and returns how many rows they changed in all.
 
-```frost illustrative
+```frost signature
 db.script(sql)
 ```
 
@@ -293,7 +293,7 @@ db.script('''
 
 Returns the [rowid](https://www.sqlite.org/lang_createtable.html#rowid) of the row last inserted on the connection, or `0` if none has been.
 
-```frost illustrative
+```frost signature
 db.last_insert_rowid()
 ```
 
@@ -313,7 +313,7 @@ db.last_insert_rowid()
 
 Calls a function in a transaction, so that its changes are all made, or none are.
 
-```frost illustrative
+```frost signature
 db.transaction(function)
 ```
 
@@ -361,7 +361,7 @@ If an error's payload holds a Function, or an Opaque that may hold one, the resu
 
 Closes the connection.
 
-```frost illustrative
+```frost signature
 db.close()
 ```
 
