@@ -44,7 +44,7 @@ Conversions, used by [`double`].
 Half a number.
 
 ```frost
-geometry.units.half(4)
+units.half(4)
 #= {{result: 2}}
 ```
 
@@ -177,7 +177,7 @@ A third of a number.
 #[test]
 fn an_example_in_a_namespace_document_fails_there() {
     let more = r"```frost
-geometry.units.half(4)
+units.half(4)
 #= {result: 3}
 ```
 ";
@@ -298,6 +298,66 @@ fn an_entry_belongs_in_the_innermost_namespace_document_holding_it() {
     );
     DocSet::complete(&[nested("", "", METER)])
         .expect("the entry is in the document of the innermost namespace holding it");
+}
+
+#[test]
+fn a_namespace_document_s_examples_have_the_namespace_bound_by_its_own_name() {
+    // As a script importing `ext.geometry.units` would: by `units`, and not the module, by `geometry`.
+    let by_module = r"```frost
+geometry.double(2)
+#= {result: 4}
+```
+";
+    let failures = failures(check_extension(
+        &split("", by_module),
+        [geometry::extension(false)],
+    ));
+    let [failure] = failures.as_slice() else {
+        panic!("one failure, not {failures:?}");
+    };
+    assert!(
+        matches!(&failure.problem, Problem::FailedExample { ordinal: 2, reasons } if reasons.iter().any(|r| r.contains("geometry"))),
+        "the module's own name is not bound in a namespace's document: {failure}"
+    );
+}
+
+#[frost_fn]
+fn half(n: i64) -> i64 {
+    n / 2
+}
+
+#[test]
+fn a_nested_namespace_document_s_examples_have_it_bound_by_its_last_segment() {
+    let fixture = Extension::builder("geometry")
+        .module("units", |units| {
+            units.module("metric", |metric| metric.function(half_frost()))
+        })
+        .build();
+    let docs = vec![
+        Docs::new("geometry", ORIGIN, "# Geometry\n\nShapes.\n"),
+        Docs::new(
+            "geometry.units.metric",
+            "the metric docs",
+            r"# Metric
+
+Metric units.
+
+## `units.metric.half`
+
+Half a number.
+
+```frost
+metric.half(4)
+#= {result: 2}
+```
+",
+        ),
+    ];
+    assert_eq!(
+        check_extension(&docs, [fixture]),
+        Ok(()),
+        "`ext.geometry.units.metric` is bound as `metric`"
+    );
 }
 
 #[test]

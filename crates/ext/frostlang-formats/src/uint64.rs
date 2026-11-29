@@ -1,16 +1,5 @@
 //! [`Uint64`]: an unsigned 64-bit integer beyond the Int range, shared by the
 //! formats that have such integers.
-//!
-//! Scripts handle these with the functions of `ext.formats.u64`, installed
-//! with any such format:
-//!
-//! - `from_string(text)`: the unsigned integer that `text`, decimal digits
-//!   optionally after a `+`, spells, as [`to_value`] gives it; Null if `text`
-//!   spells no unsigned 64-bit integer.
-//! - `to_string(n)`: the decimal text of `n`, an unsigned integer as
-//!   [`from_value`] takes it; anything else is an error.
-//! - `to_float(n)`: the Float nearest `n`, which need not equal it; anything
-//!   but an unsigned integer is an error.
 
 mod natives;
 

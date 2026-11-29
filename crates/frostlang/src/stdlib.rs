@@ -1,6 +1,9 @@
 //! The modules of Frost's standard library, one constructor each, and the
 //! [`Stdlib`] presets that gather them.
 //!
+//! The functions each module gives scripts are documented for script authors
+//! in FrostDoc (see [`docs`](crate::docs)), which `frost docs` writes as a book.
+//!
 //! A host chooses which modules its scripts may import. A preset is the usual
 //! start, and modules may still be added to it:
 //!

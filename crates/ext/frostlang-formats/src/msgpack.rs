@@ -1,9 +1,6 @@
 //! MessagePack.
 //!
 //! [`encode`] gives MessagePack data, Bytes, and [`decode`] reads it back.
-//! Scripts call them as `encode(value)` and `decode(bytes)` in
-//! `ext.formats.msgpack`. MessagePack has nothing to configure, so `encode`
-//! takes no options.
 //!
 //! # Type mapping
 //!

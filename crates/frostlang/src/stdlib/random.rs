@@ -26,13 +26,13 @@ pub struct RandomConfig {
     pub rng_seed: Option<i64>,
 }
 
-/// The `std.random` module: pseudo-random engines, which draw Ints, Floats, and
-/// Bools, choose and sample elements, and shuffle Arrays. `random.rng` is a
-/// default engine, seeded as `config` says; `random.seed(n)` makes another.
+/// The `std.random` module: pseudo-random numbers, from a default engine,
+/// `random.rng`, seeded as `config` says, and from engines scripts seed.
+/// Not for cryptography.
 ///
-/// The engine `random.rng` is built with the module, so every script importing
-/// one instance of the module draws from it in turn. A seeded engine's draws are
-/// reproducible within a Frost version, not across versions. Not for cryptography.
+/// `random.rng` is built with the module, so every script importing one
+/// instance of the module draws from it in turn. A seeded engine's draws are
+/// reproducible within a Frost version, not across versions.
 pub fn random(config: RandomConfig) -> StdlibModule {
     let rng_seed = config.rng_seed.map_or_else(os_seed, seed_bits);
     StdlibModule::builder("random")

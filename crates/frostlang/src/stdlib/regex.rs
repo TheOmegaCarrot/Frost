@@ -19,8 +19,8 @@ use crate::{
     frost_closure, frost_fn,
 };
 
-/// The `std.regex` module: testing, replacing, splitting, and scanning text by
-/// regular expression, and compiling a pattern for reuse.
+/// The `std.regex` module: searching, replacing, and splitting text by regular
+/// expression.
 ///
 /// It only computes: it reads and changes nothing outside the script.
 pub fn regex() -> StdlibModule {

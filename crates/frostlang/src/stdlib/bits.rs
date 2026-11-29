@@ -4,9 +4,8 @@
 use crate::native::{Nullable, Rest};
 use crate::{FrostError, FrostFloat, NativeCtx, StdlibModule, frost_fn};
 
-/// The `std.bits` module: an Int as 64 bits in two's complement rather than as
-/// a number, for bitwise logic, shifts, bit counts, and arithmetic that wraps
-/// instead of raising on overflow.
+/// The `std.bits` module: bitwise operations on Ints, and arithmetic that wraps
+/// on overflow.
 ///
 /// It only computes: it reads and changes nothing outside the script.
 pub fn bits() -> StdlibModule {

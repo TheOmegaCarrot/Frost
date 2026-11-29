@@ -21,10 +21,7 @@ use crate::{
     frost_closure, frost_fn,
 };
 
-/// The `std.fs` module: path manipulation, file metadata and type tests,
-/// directory listing and glob matching, reading and writing files whole or as
-/// streams, and
-/// creating, copying, moving, linking, and removing files and directories.
+/// The `std.fs` module: paths, files, and directories.
 ///
 /// It reaches outside the script: a script with it can read and change any
 /// file the host process can.

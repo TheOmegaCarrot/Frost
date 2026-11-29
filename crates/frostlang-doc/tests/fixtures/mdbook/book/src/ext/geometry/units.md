@@ -7,6 +7,6 @@ Conversions, used by [`double`](../geometry.md#item.double) on [the module's pag
 Half a number, rounded down.
 
 ```frost
-geometry.units.half(9)
+units.half(9)
 # => 4
 ```

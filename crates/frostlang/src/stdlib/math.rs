@@ -14,10 +14,7 @@ use crate::{
     frost_closure, frost_fn,
 };
 
-/// The `std.math` module: floating-point functions (roots, exponentials,
-/// logarithms, trigonometric and hyperbolic functions), rounding to Int, `pow`,
-/// `abs`, `min`, `max`, `clamp`, `lerp`, the numeric constants under `nums`, and
-/// `special_float`, which makes a [`SpecialFloat`] from its name.
+/// The `std.math` module: numeric functions and constants.
 ///
 /// It only computes: it reads and changes nothing outside the script.
 pub fn math() -> StdlibModule {

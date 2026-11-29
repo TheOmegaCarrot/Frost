@@ -1,14 +1,7 @@
 //! TOML (v1.1).
 //!
-//! [`encode`] gives a TOML document, a String, and [`decode`] reads one back.
-//! Scripts call them as `encode(document, options?)` and `decode(text)` in
-//! `ext.formats.toml`, where `options` is a Map holding:
-//!
-//! - `pretty`: a Bool, `false` by default, choosing pretty text as
-//!   [`EncodeOptions::pretty`] describes.
-//!
-//! Scripts make a [`Datetime`] with `datetime(text)`, from TOML's text for any
-//! kind of date or time; it gives Null for text that spells none.
+//! [`encode`] gives a TOML document, a String, laid out as its
+//! [`EncodeOptions`] say, and [`decode`] reads one back.
 //!
 //! The text is laid out as people usually write TOML: a table's plain values
 //! first, in key order, then its Maps and Arrays of Maps, in key order among

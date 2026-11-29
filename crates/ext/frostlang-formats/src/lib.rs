@@ -1,20 +1,18 @@
 //! Data formats for Frost: encoding values as text or binary data, and
-//! decoding them back, for hosts and scripts alike.
+//! decoding them back.
 //!
 //! Each format is a module of this crate, such as `json`, compiled in by the
 //! Cargo feature of the same name. None is on by default, so a build carries
 //! only the parsers of the formats it picks. The module [`uint64`] holds
 //! [`Uint64`](uint64::Uint64), which the formats with unsigned 64-bit
-//! integers share; scripts reach it as `ext.formats.u64`.
+//! integers share.
 //!
 //! # Encoding and decoding
 //!
-//! Every format has the same two functions, in its module here and, for
-//! scripts, in its module of the extension:
+//! Every format's module has the same two functions:
 //!
 //! - `encode` gives a value in the format: a String for a text format, Bytes
-//!   for a binary one. A format that has options takes them too, which a
-//!   script gives as a Map, or leaves out.
+//!   for a binary one. A format that has options takes them too.
 //! - `decode` takes what `encode` gives, and gives the value it holds.
 //!
 //! For every value `v` that encodes, `decode(encode(v)) == v`, and decoding
@@ -29,14 +27,14 @@
 //! - is not a document of the format, such as an Int in TOML;
 //! - is longer, or nests deeper, than the format allows.
 //!
-//! Decoding malformed input is a [`DecodeError`]. A script gets each as an
-//! error raised by the function.
+//! Decoding malformed input is a [`DecodeError`].
 //!
 //! # The extension
 //!
-//! A host installs the extension with [`extension`], choosing among the
-//! formats compiled in, and scripts import each format as a module of
-//! `ext.formats`, such as `ext.formats.json`:
+//! A host installs the extension `ext.formats` with [`extension`], choosing
+//! among the formats compiled in; each is a module of it. The functions it
+//! gives scripts are documented for script authors in FrostDoc, which
+//! [`docs`] returns and `frost docs` writes as a book.
 //!
 //! ```
 //! use frostlang::ImporterBuilder;
@@ -83,10 +81,9 @@ use frostlang::{Extension, ExtensionBuilder};
 
 pub use error::{DecodeError, EncodeError};
 
-/// The `ext.formats` extension, holding a module for each format in `formats`
-/// whose functions are those of the format's module of this crate; see the
-/// [crate docs](crate). With any format that has [`Uint64`](uint64::Uint64)s,
-/// it also holds the module `u64`, for handling them.
+/// The `ext.formats` extension, holding a module for each format in `formats`;
+/// see the [crate docs](crate). With any format that has
+/// [`Uint64`](uint64::Uint64)s, it also holds the module `u64`.
 pub fn extension(formats: Formats) -> Extension {
     let has_uint64s = formats.0.iter().any(|format| format.has_uint64s());
     formats

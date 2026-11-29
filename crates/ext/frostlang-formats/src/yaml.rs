@@ -1,8 +1,7 @@
 //! YAML.
 //!
-//! [`encode`] gives YAML text, a String, and [`decode`] reads it back. Scripts
-//! call them as `encode(value)` and `decode(text)` in `ext.formats.yaml`.
-//! Encoding writes block style and takes no options.
+//! [`encode`] gives YAML text, a String, and [`decode`] reads it back.
+//! Encoding writes block style.
 //!
 //! # Type mapping
 //!

@@ -1,8 +1,6 @@
 //! CBOR, as RFC 8949 defines it.
 //!
-//! [`encode`] gives CBOR data, Bytes, and [`decode`] reads it back. Scripts
-//! call them as `encode(value)` and `decode(bytes)` in `ext.formats.cbor`.
-//! CBOR has nothing to configure, so `encode` takes no options.
+//! [`encode`] gives CBOR data, Bytes, and [`decode`] reads it back.
 //!
 //! # Type mapping
 //!

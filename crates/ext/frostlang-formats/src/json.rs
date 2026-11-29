@@ -1,13 +1,7 @@
 //! JSON (RFC 8259).
 //!
-//! [`encode`] gives JSON text, a String, and [`decode`] reads it back. Scripts
-//! call them as `encode(value, options?)` and `decode(text)` in
-//! `ext.formats.json`, where `options` is a Map holding:
-//!
-//! - `pretty`: a Bool, `false` by default, choosing pretty text as
-//!   [`EncodeOptions::pretty`] describes.
-//! - `indent`: the spaces per level when `pretty`, as an [`Indent`] holds;
-//!   2 by default. Given without `pretty: true`, it is an error.
+//! [`encode`] gives JSON text, a String, laid out as its [`EncodeOptions`]
+//! say, and [`decode`] reads it back.
 //!
 //! # Type mapping
 //!
@@ -106,8 +100,7 @@ impl Indent {
     /// The most spaces per level.
     pub const MAX: u8 = 16;
 
-    /// Two spaces per level: the [`Default`], and a script's unless it gives
-    /// one.
+    /// Two spaces per level: the [`Default`].
     pub const DEFAULT: Indent = Indent(2);
 
     /// `spaces` per level, or `None` beyond [`MAX`](Self::MAX).

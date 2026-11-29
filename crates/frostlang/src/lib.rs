@@ -4,6 +4,10 @@
 //! program on a [`Vm`]. The [`Value`] type is how values pass between the host
 //! and Frost.
 //!
+//! The functions Frost gives scripts, the globals and the standard library's
+//! alike, are documented for script authors in FrostDoc (see [`docs`]), which
+//! `frost docs` writes as a book.
+//!
 //! # Features
 //!
 //! - `compile` (default): the `compile` module, for compiling Frost source.

@@ -11,10 +11,8 @@ use crate::{
     frost_closure, frost_fn,
 };
 
-/// The `std.encoding` module: formatting and parsing integers in bases 2 to 36,
-/// formatting numbers to a fixed number of decimal places,
-/// converting between Bytes and Arrays of Ints, and Base64 (standard and
-/// URL-safe), hex, and URL percent-encoding.
+/// The `std.encoding` module: numbers as text in other bases and fixed
+/// precision, and the Base64, hex, and URL percent-encodings.
 ///
 /// It only computes: it reads and changes nothing outside the script.
 pub fn encoding() -> StdlibModule {

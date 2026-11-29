@@ -28,148 +28,36 @@ use crate::error::sqlite_error;
 /// let all_but = EnumSet::all() - Method::Close;
 /// ```
 ///
-/// Each method's documentation describes it as scripts call it, on a bundle
-/// `db`. Any call on a closed connection is an error.
+/// Each variant names the method it exposes on a bundle `db`; the methods'
+/// behavior is documented for script authors in FrostDoc.
 ///
 /// A call running SQL stops between rows, and between statements, once its
 /// run is aborting, as when cancelled; see
 /// [`ScriptConnection::with_cancellation`] to stop it within a statement too.
 ///
-/// # Statements
-///
-/// `exec`, `query`, and `reduce` each run the one statement of their `sql`,
-/// which comments and semicolons may surround. SQL holding no statement, or
-/// more than one, is an error; [`Method::Script`] runs several.
-///
-/// Scripts make transactions only with [`Method::Transaction`]: SQL holding a
-/// transaction statement, such as `BEGIN`, `COMMIT`, or `SAVEPOINT`, is an
-/// error in every method.
-///
-/// A statement changing rows makes all its changes as it begins, as SQLite
-/// runs it. A call failing later, on a row it cannot read or in a `reduce`'s
-/// `function`, leaves those changes made, and outside a transaction,
-/// committed.
-///
-/// # Bindings
-///
-/// The optional `bindings` of `exec`, `query`, and `reduce` give the values of
-/// the statement's parameters:
-///
-/// - An Array binds its values to the parameters in order, and must hold one
-///   value for each.
-/// - A Map binds each parameter named with `:`, `@`, or `$` to the value keyed
-///   by that name less its prefix: `:id`, `@id`, and `$id` all take the value
-///   of `id`. Every parameter needs its key and every key its parameter, and
-///   keys are Strings. A Map cannot bind a parameter without such a name, such
-///   as `?` or `?1`.
-///
-/// Leaving `bindings` out binds no values.
-///
-/// | Frost value | SQLite value |
-/// |---|---|
-/// | Null | NULL |
-/// | Bool | INTEGER, `1` or `0` |
-/// | Int | INTEGER |
-/// | Float | REAL |
-/// | String | TEXT |
-/// | Bytes | BLOB |
-///
-/// An infinite [`SpecialFloat`](frostlang::SpecialFloat) binds as REAL too.
-/// Any other value, NaN among them, is an error.
-///
-/// # Rows
-///
-/// A row is a Map from each column's name to its value. Columns sharing a name
-/// leave the last one's value, so a script names columns apart with `AS`.
-///
-/// | SQLite value | Frost value |
-/// |---|---|
-/// | NULL | Null |
-/// | INTEGER | Int |
-/// | REAL | Float, or a [`SpecialFloat`](frostlang::SpecialFloat) if infinite |
-/// | TEXT | String |
-/// | BLOB | Bytes |
-///
-/// TEXT that is not UTF-8 is an error, and so is a column name that is not.
-/// For a column name, the error comes of a panic in `rusqlite` that the
-/// extension catches: the panic hook still runs, by default printing the panic
-/// to stderr, and a build with `panic = "abort"` aborts.
+/// A column name that is not UTF-8 is an error, which comes of a panic in
+/// `rusqlite` that the extension catches: the panic hook still runs, by
+/// default printing the panic to stderr, and a build with `panic = "abort"`
+/// aborts.
 #[derive(Debug, Hash, PartialOrd, Ord, EnumSetType)]
 #[non_exhaustive]
 pub enum Method {
-    /// `db.script(sql)` runs the statements of `sql`, separated by
-    /// semicolons, and returns how many rows they changed in all, counting
-    /// rows changed by triggers and foreign key actions. It takes no bindings.
-    /// Outside a transaction, each statement commits on its own, so a
-    /// statement failing leaves those before it committed.
+    /// `db.script`, which runs several statements.
     Script,
-    /// `db.exec(sql, bindings?)` runs a statement and returns how many rows
-    /// it changed, as SQLite's
-    /// [`sqlite3_changes`](https://www.sqlite.org/c3ref/changes.html) counts
-    /// them: the rows an INSERT, UPDATE, or DELETE changes itself, not those
-    /// its triggers or foreign key actions change, and `0` for any other
-    /// statement. Dropping a table that other tables' foreign keys reference
-    /// first deletes its rows, which count.
+    /// `db.exec`, which runs a statement and returns how many rows it changed.
     Exec,
-    /// `db.query(sql, bindings?)` runs a statement and returns its rows, as
-    /// an Array.
+    /// `db.query`, which runs a statement and returns its rows.
     Query,
-    /// `db.reduce(sql, bindings?, initial, function)` runs a statement and
-    /// reduces its rows: it calls `function(accumulator, row)` for each row in
-    /// turn, with `initial` as the first accumulator and each call's result
-    /// as the next, and returns the last result, or `initial` for no rows.
-    ///
-    /// A statement that only reads is read row by row, as `function` takes
-    /// each, so the reduction holds one row at a time. A statement that changes
-    /// rows and returns them, with SQLite's
-    /// [`RETURNING`](https://www.sqlite.org/lang_returning.html) clause, runs
-    /// in full before `function` takes its first row, so that `function` may
-    /// begin a transaction; the reduction then holds every row.
-    ///
-    /// `function` may use the connection meanwhile, though not close it.
-    /// Whether a change `function` makes to the rows being read shows in the
-    /// rows still to come is undefined, as SQLite leaves it. A transaction
-    /// `function` rolls back having changed the schema ends the read, and the
-    /// reduction fails. An error from `function` ends the statement, and is the
-    /// call's error.
+    /// `db.reduce`, which reduces a statement's rows with a function.
     Reduce,
-    /// `db.last_insert_rowid()` returns the rowid of the row last inserted
-    /// on the connection, as SQLite's
-    /// [`sqlite3_last_insert_rowid`](https://www.sqlite.org/c3ref/last_insert_rowid.html)
-    /// gives it, or `0` if none has been.
+    /// `db.last_insert_rowid`, the rowid of the connection's last insert.
     LastInsertRowid,
-    /// `db.transaction(function)` calls `function(tx)` in a transaction,
-    /// committed once `function` returns, and rolled back if `function` or
-    /// the commit fails. It returns as `try_call` does: `{ok: true, value:
-    /// rows}`, with `rows` how many rows changed meanwhile as `script` counts
-    /// them, rows an inner transaction rolled back included; or `{ok: false,
-    /// error, trace}`. A script ignoring the result ignores a failure too.
-    /// What `function` returns is dropped.
-    ///
-    /// A transaction takes the database's write lock as it begins, so that
-    /// its first write cannot fail to take it. It cannot begin on a
-    /// connection with `PRAGMA query_only` set.
-    ///
-    /// `tx` has the connection's methods but `close`, run within the
-    /// transaction. `tx.transaction(function)` works alike, as a savepoint
-    /// within the open transaction: failing, it rolls back only its own work,
-    /// and the outer transaction goes on.
-    ///
-    /// While a transaction is open, `db` cannot be used, and of the open
-    /// transactions only the innermost one's `tx`. A `tx` whose transaction
-    /// has ended cannot be used either, nor can one SQLite itself rolled back,
-    /// as on an `OR ROLLBACK` conflict, which ends every savepoint within the
-    /// transaction too. A call that cannot be used so fails, as one on a
-    /// closed connection does. And no `tx` leaves its transaction: an error
-    /// that may hold a Function, as [`Value::may_hold_function`] decides, is
-    /// returned as one saying so.
+    /// `db.transaction`, which runs a function in a transaction.
     ///
     /// Without this method, a connection's scripts make no transactions:
     /// each statement commits on its own.
-    ///
-    /// [`Value::may_hold_function`]: frostlang::Value::may_hold_function
     Transaction,
-    /// `db.close()` closes the connection, as described on
+    /// `db.close`, which closes the connection, as described on
     /// [`ScriptConnection`].
     Close,
 }

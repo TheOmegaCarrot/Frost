@@ -17,10 +17,8 @@ use crate::{
     FrostError, FrostMap, FrostString, MapKey, NativeCtx, Nullable, StdlibModule, Value, frost_fn,
 };
 
-/// The `std.os` module: reading environment variables, the process ID,
-/// the operating system and architecture it runs on,
-/// the process's standard input, output, and error streams, reading the clock,
-/// sleeping, and running programs to completion.
+/// The `std.os` module: the process and the system it runs on, the clock, and
+/// running other programs.
 ///
 /// It reaches outside the script: a script with it can read the environment
 /// and the clock, use the process's standard streams, and run any program the

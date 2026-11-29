@@ -16,6 +16,9 @@
 //! the databases it chooses makes a [`connection_factory`] instead, with or
 //! without the extension.
 //!
+//! The functions it gives scripts are documented for script authors in
+//! FrostDoc, which [`docs`] returns and `frost docs` writes as a book.
+//!
 //! The extension is built on [`rusqlite`], re-exported here. Its API behind
 //! Cargo features this crate leaves off, such as `limits`, needs a direct
 //! dependency on the same version with those features enabled: Cargo features
@@ -91,24 +94,11 @@ pub use rusqlite;
 
 use frostlang::{Extension, Value};
 
-/// The `ext.sqlite` extension.
+/// The `ext.sqlite` extension, which lets scripts open any database.
 ///
-/// - `open(path)` opens the database at `path` for reading and writing,
-///   creating it if it does not exist.
-/// - `open_readonly(path)` opens the existing database at `path` for reading
-///   only.
-/// - `open_memory()` opens a new in-memory database, private to the
-///   connection.
-/// - `version` is the version of the SQLite library in use, such as
-///   `'3.53.2'`.
-///
-/// A `path` may also be a `file:` URI, which cannot loosen the access the
-/// function gives.
-///
-/// Each `open` function returns a connection bundle with every [`Method`]. It
-/// fails if the database cannot be opened, or the file is not a database. Its
-/// connection enforces foreign keys, whatever the library's default, and is
-/// [cancellable](ScriptConnection::with_cancellation).
+/// Each `open` function it provides returns a connection bundle with every
+/// [`Method`]. The connection enforces foreign keys, whatever the library's
+/// default, and is [cancellable](ScriptConnection::with_cancellation).
 pub fn extension() -> Extension {
     Extension::builder("sqlite")
         .function(open::open_frost())

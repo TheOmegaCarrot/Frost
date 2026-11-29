@@ -1,5 +1,7 @@
-//! UUIDs and ULIDs for Frost scripts: generating them, converting between their
-//! text and Bytes forms, and reading what they record.
+//! UUIDs and ULIDs for Frost scripts.
+//!
+//! The functions it gives scripts are documented for script authors in FrostDoc,
+//! which [`docs`] returns and `frost docs` writes as a book.
 //!
 //! A host installs the extension with [`extension`], and scripts import it as
 //! `ext.uuid`:
@@ -21,32 +23,10 @@ use frostlang::{Extension, Value};
 
 /// The `ext.uuid` extension.
 ///
-/// For UUIDs (RFC 9562):
+/// The `ext.uuid` extension.
 ///
-/// - `v4()` and `v7()` generate a UUID of that version, as canonical text:
-///   lowercase hex, hyphenated.
-/// - `to_bytes(text)` reads a UUID's text, hyphenated, plain hex, braced, or as
-///   a `urn:uuid:` URN, in any case, and gives its 16 Bytes.
-/// - `to_string(bytes)` gives the canonical text of 16 Bytes.
-/// - `version(id)` gives the version of a UUID in the RFC 9562 layout.
-/// - `timestamp(id)` gives the time a v7 UUID records, in microseconds since
-///   the Unix epoch: a whole millisecond, the UUID's precision.
-///
-/// For ULIDs, under `ulid`:
-///
-/// - `new()` generates a ULID, as 26 characters of uppercase Crockford base32.
-/// - `to_bytes(text)` reads a ULID's text, in any case, and gives its 16 Bytes.
-/// - `to_string(bytes)` gives the canonical text of 16 Bytes.
-/// - `timestamp(id)` gives the time a ULID records, in microseconds since the
-///   Unix epoch: a whole millisecond, the ULID's precision.
-///
-/// Where a function takes an `id`, it may be text or 16 Bytes.
-/// A function given the right type, but content that is not an ID or lacks what
-/// was asked for, returns Null.
-///
-/// Generation always draws on the operating system's randomness and the system
-/// clock. Within a process, v7 UUIDs are strictly increasing, as are ULIDs,
-/// even when several are made in the same millisecond.
+/// It takes no configuration; generation draws on the operating system's
+/// randomness and the system clock.
 pub fn extension() -> Extension {
     Extension::builder("uuid")
         .function(uuids::v4_frost())

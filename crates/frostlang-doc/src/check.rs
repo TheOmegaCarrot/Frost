@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use frostlang::bytecode::GLOBAL_NAMES;
 use frostlang::stdlib::StdlibConfig;
-use frostlang::{Docs, Extension, Importer, ImporterBuilder, Stdlib};
+use frostlang::{Docs, Extension, Importer, ImporterBuilder, MapKey, Stdlib, Value};
 
 use crate::assembly::{Assembly, ModuleToAssemble};
 use crate::documents::{Completeness, module_id};
@@ -31,7 +31,8 @@ use crate::walk::FoundExample;
 ///   A type's members are checked against the module only when the type is named like one of its namespace Maps,
 ///   as a closure bundle the module holds; any other type's members only by the checks below.
 /// - Every tested example matches its expectation in some configuration,
-///   run in a fresh VM importing from that configuration, with the module bound to the name of its own document.
+///   run in a fresh VM importing from that configuration, with the module bound to the name of its own document,
+///   or, in a namespace's document, the namespace bound to its own name (`json`, in the document of `formats.json`).
 ///   It runs under a budget of calls, so that one that never ends fails.
 ///   The VM is fresh, but the configuration's modules are not:
 ///   a module holding state, such as `std.random`'s shared generator, carries it from one example to the next, in document order.
@@ -105,9 +106,49 @@ pub fn check(
     }
     failures.extend(coverage_failures(&assembly, &own, &items));
     for document in assembly.documents_of(&own) {
+        let fixtures = fixtures_of(&document, &fixtures);
         failures.extend(document_failures(&assembly, &document, &fixtures));
     }
     CheckError::unless_any(failures)
+}
+
+/// The fixtures `document`'s examples run against: the module's, except that a namespace's document binds the namespace
+/// by its own name, as a script importing it would (`json`, for `ext.formats.json`).
+/// A configuration lacking the namespace binds nothing.
+fn fixtures_of(document: &DocumentId, fixtures: &[(u32, Fixture)]) -> Vec<(u32, Fixture)> {
+    let namespace = match document {
+        DocumentId::Namespace { namespace, .. } => Some(namespace.as_str()),
+        _ => None,
+    };
+    fixtures
+        .iter()
+        .map(|(configuration, fixture)| {
+            let binding = match namespace {
+                None => fixture.binding.clone(),
+                Some(namespace) => fixture
+                    .binding
+                    .as_ref()
+                    .and_then(|(_, module)| namespace_binding(module, namespace)),
+            };
+            let fixture = Fixture {
+                importer: Arc::clone(&fixture.importer),
+                binding,
+            };
+            (*configuration, fixture)
+        })
+        .collect()
+}
+
+/// The namespace at the `.`-separated `namespace` path within `module`, named by its last segment, if `module` has it.
+fn namespace_binding(module: &Value, namespace: &str) -> Option<(String, Value)> {
+    let value = namespace
+        .split('.')
+        .try_fold(module, |value, segment| match value {
+            Value::Map(map) => map.get(&MapKey::from(segment)),
+            _ => None,
+        })?;
+    let name = namespace.rsplit('.').next()?;
+    Some((name.to_string(), value.clone()))
 }
 
 /// Checks `docs`, the documentation of the extension imported as `ext.<name>`, as [`check`] does,

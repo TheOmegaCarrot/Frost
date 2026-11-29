@@ -15,8 +15,8 @@ const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 const WEEK: i64 = 7 * DAY;
 
-/// The `std.time` module: functions converting between Int microseconds and
-/// human units of time, such as `seconds(5)` and `as_seconds(duration)`.
+/// The `std.time` module: converting durations between Int microseconds and
+/// human units of time.
 ///
 /// It reads no clock: [`os`](crate::stdlib::os) does.
 pub fn time() -> StdlibModule {
