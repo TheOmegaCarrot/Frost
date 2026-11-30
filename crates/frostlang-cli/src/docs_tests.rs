@@ -13,10 +13,14 @@ fn frost_s_own_documentation_passes_its_checks() {
 }
 
 #[test]
-fn frost_documents_itself_on_one_page_named_frost() {
+fn frost_documents_itself_on_its_page_and_the_page_under_it() {
     let pages = host_pages();
     let names: Vec<&str> = pages.iter().map(frostlang::Docs::name).collect();
-    assert_eq!(names, ["frost"], "linked to as `host.frost`");
+    assert_eq!(
+        names,
+        ["frost", "frost.data"],
+        "linked to as `host.frost` and `host.frost.data`, in reading order"
+    );
     assert!(
         pages.iter().all(|page| page.markdown().is_some()),
         "the build keeps the pages' Markdown, for the `docs` subcommand"

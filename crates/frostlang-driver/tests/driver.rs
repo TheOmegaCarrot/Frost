@@ -1,20 +1,22 @@
 //! The driver end to end: command lines in; exit statuses, a script's printed
 //! output, and the driver's own output out.
 
+#[cfg(feature = "docs")]
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-#[cfg(feature = "docs")]
-use frostlang::Stdlib;
 use frostlang::compile::{
     CompilerOptions, Optimization, OptimizationOptions, ParseLimits, compile_in_scope,
 };
 #[cfg(feature = "docs")]
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, Extension, ImporterBuilder, Value, VmRuntimeConfiguration, image};
+#[cfg(feature = "docs")]
+use frostlang::{Importer, Stdlib, Vm, compile::compile_program, to_value};
 use frostlang_driver::{Driver, Exit, ReplSettings};
 use frostlang_repl::{
     Frontend, InvalidName, MetacommandSpec, ReplError, ScriptedFrontend, Transcript,
@@ -2510,10 +2512,18 @@ fn a_repl_session_shows_no_lint() {
 
 // --- Documentation ---
 
-/// A driver whose importer holds the contained standard library, `ext.greet`, documented by `greet_docs`,
-/// and `ext.bare`, undocumented.
+/// A driver named `greeter`, with the [`documented_importer`].
 #[cfg(feature = "docs")]
 fn documented_driver(greet_docs: &str) -> Driver {
+    Driver::new()
+        .with_name("greeter")
+        .with_importer(documented_importer(greet_docs))
+}
+
+/// An importer holding the contained standard library, `ext.greet`, documented by `greet_docs`,
+/// and `ext.bare`, undocumented.
+#[cfg(feature = "docs")]
+fn documented_importer(greet_docs: &str) -> Arc<Importer> {
     let greet = Extension::builder("greet")
         .value("greeting", Value::from("hello"))
         .build()
@@ -2521,14 +2531,13 @@ fn documented_driver(greet_docs: &str) -> Driver {
     let bare = Extension::builder("bare")
         .value("answer", Value::Int(42))
         .build();
-    let importer = ImporterBuilder::new()
+    ImporterBuilder::new()
         .with_stdlib(Stdlib::contained(StdlibConfig::default()))
         .with_extension(greet)
         .expect("an empty importer accepts any extension")
         .with_extension(bare)
         .expect("each extension has its own name")
-        .build();
-    Driver::new().with_name("greeter").with_importer(importer)
+        .build()
 }
 
 /// A directory named `name` in the tests' scratch directory, not yet existing.
@@ -2730,4 +2739,220 @@ fn help_lists_docs() {
     let ran = run(&["--help"]);
     assert_eq!(ran.exit, Exit::Success, "{ran:?}");
     assert!(ran.stdout.contains("docs"), "{}", ran.stdout);
+}
+
+/// Every file under the directory `root`, by its path relative to `root`, with its contents.
+#[cfg(feature = "docs")]
+fn files_under(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut files = BTreeMap::new();
+    let mut directories = vec![root.to_path_buf()];
+    while let Some(directory) = directories.pop() {
+        for entry in fs::read_dir(&directory).expect("the directory can be read") {
+            let path = entry.expect("the directory entry can be read").path();
+            if path.is_dir() {
+                directories.push(path);
+            } else {
+                let contents = fs::read(&path).expect("the file can be read");
+                let relative = path.strip_prefix(root).expect("the file is under the root");
+                files.insert(relative.to_path_buf(), contents);
+            }
+        }
+    }
+    files
+}
+
+#[cfg(feature = "docs")]
+#[test]
+fn docs_format_book_writes_the_book_as_the_default_does() {
+    let by_default = scratch_directory("docs-format-default");
+    let as_book = scratch_directory("docs-format-book");
+    for args in [
+        ["docs", "-o", &by_default].as_slice(),
+        ["docs", "--format", "book", "-o", &as_book].as_slice(),
+    ] {
+        let driver = documented_driver(GREET_DOCS).with_host_pages(greeter_pages());
+        let ran = run_configured(driver, |_| {}, args);
+        assert_eq!(ran.exit, Exit::Success, "{args:?}: {ran:?}");
+        assert_eq!(ran.stderr, "", "{args:?}: {ran:?}");
+        assert_eq!(ran.stdout, "", "{args:?}: {ran:?}");
+    }
+    let by_default = files_under(Path::new(&by_default));
+    let as_book = files_under(Path::new(&as_book));
+    assert!(
+        by_default.contains_key(Path::new("src/SUMMARY.md")),
+        "the default writes a book: {:?}",
+        by_default.keys()
+    );
+    assert_eq!(
+        as_book.keys().collect::<Vec<_>>(),
+        by_default.keys().collect::<Vec<_>>(),
+        "`--format book` writes the files the default does"
+    );
+    for (path, contents) in &by_default {
+        assert!(
+            as_book[path] == *contents,
+            "`--format book` writes {} as the default does",
+            path.display()
+        );
+    }
+}
+
+#[cfg(feature = "docs")]
+#[test]
+fn docs_format_frost_writes_a_module_exporting_the_set_s_frost_form() {
+    let output = scratch_path("docs-format-frost.frst");
+    // The module replaces whatever the file held, here something that does not compile.
+    fs::write(&output, "def broken = (").unwrap();
+    let driver = documented_driver(GREET_DOCS).with_host_pages(greeter_pages());
+    let ran = run_configured(
+        driver,
+        |_| {},
+        &["docs", "--format", "frost", "-o", &output],
+    );
+    assert_eq!(ran.exit, Exit::Success, "{ran:?}");
+    assert_eq!(ran.stderr, "", "{ran:?}");
+    assert_eq!(ran.stdout, "", "{ran:?}");
+
+    let source = fs::read_to_string(&output).expect("the module is written");
+    assert!(
+        source.starts_with("export def docs = {"),
+        "the module exports the set's Frost form, a Map, as `docs`: {}",
+        &source[..source.len().min(200)]
+    );
+    // Compact: the literal's Strings escape their newlines, so the module's only one ends it.
+    assert!(
+        source.ends_with("}\n") && source.matches('\n').count() == 1,
+        "the module is one line, the compact literal, ending with a newline: {}",
+        &source[source.len().saturating_sub(200)..]
+    );
+
+    let program = compile_program(&output, &source, CompilerOptions::new())
+        .unwrap_or_else(|errors| panic!("the module compiles:\n{}", errors.render_narrated()));
+    let closure = program
+        .code
+        .into_closure()
+        .expect("the module captures nothing");
+    let result = Vm::factory()
+        .build(closure)
+        .run()
+        .unwrap_or_else(|error| panic!("the module runs: {}", error.into_error().message()));
+    let exports: Vec<&str> = result.exports().map(|(name, _)| name).collect();
+    assert_eq!(exports, ["docs"], "the module exports `docs` alone");
+
+    // The set the book holds: the importer's documentation and the host pages.
+    let set = frostlang_doc::DocSet::from_importer_with_host_pages(
+        &documented_importer(GREET_DOCS),
+        &greeter_pages(),
+    )
+    .expect("the documentation passes its checks");
+    let expected = to_value(&set).expect("the set serializes");
+    let docs = result.get_export("docs").expect("`docs` is exported");
+    // The values are large, so a mismatch shows only where they start to differ.
+    if *docs != expected {
+        let (written, expected) = (docs.to_pretty_string(), expected.to_pretty_string());
+        let difference = written
+            .lines()
+            .zip(expected.lines())
+            .enumerate()
+            .find(|(_, (written, expected))| written != expected);
+        panic!(
+            "`docs` is the set's Frost form, but their renderings differ at (line, (written, expected)): {difference:?}"
+        );
+    }
+}
+
+#[cfg(feature = "docs")]
+#[test]
+fn docs_short_format_option_is_format() {
+    let long = scratch_path("docs-format-long.frst");
+    let short = scratch_path("docs-format-short.frst");
+    for args in [
+        ["docs", "--format", "frost", "-o", &long],
+        ["docs", "-f", "frost", "-o", &short],
+    ] {
+        let driver = documented_driver(GREET_DOCS).with_host_pages(greeter_pages());
+        let ran = run_configured(driver, |_| {}, &args);
+        assert_eq!(ran.exit, Exit::Success, "{args:?}: {ran:?}");
+        assert_eq!(ran.stderr, "", "{args:?}: {ran:?}");
+        assert_eq!(ran.stdout, "", "{args:?}: {ran:?}");
+    }
+    let long = fs::read_to_string(&long).expect("`--format frost` writes the module");
+    let short = fs::read_to_string(&short).expect("`-f frost` writes the module");
+    assert!(
+        short == long,
+        "`-f frost` writes the module `--format frost` does"
+    );
+}
+
+#[cfg(feature = "docs")]
+#[test]
+fn docs_format_frost_with_documentation_failing_its_check_fails_and_writes_nothing() {
+    let output = scratch_path("docs-format-frost-broken.frst");
+    // `running.arguments` comes before its parent.
+    let pages = greeter_pages().into_iter().rev().collect();
+    let driver = documented_driver(GREET_DOCS).with_host_pages(pages);
+    let ran = run_configured(
+        driver,
+        |_| {},
+        &["docs", "--format", "frost", "-o", &output],
+    );
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
+    assert!(
+        ran.stderr.starts_with("error: ") && ran.stderr.contains("`host.running.arguments`"),
+        "the failure names the misplaced page: {ran:?}"
+    );
+    assert!(!Path::new(&output).exists(), "nothing is written");
+}
+
+#[cfg(feature = "docs")]
+#[test]
+fn docs_format_frost_to_an_unwritable_file_is_a_usage_error() {
+    // A file cannot be made beneath a file.
+    let file = script("docs-format-frost-in-the-way", "");
+    let output = format!("{file}/docs.frst");
+    let ran = run_configured(
+        documented_driver(GREET_DOCS),
+        |_| {},
+        &["docs", "--format", "frost", "-o", &output],
+    );
+    assert_eq!(ran.exit, Exit::UsageError, "{ran:?}");
+    assert!(ran.stderr.starts_with("error: cannot write "), "{ran:?}");
+}
+
+#[cfg(feature = "docs")]
+#[test]
+fn docs_with_an_unknown_format_is_a_usage_error() {
+    for format in ["html", ""] {
+        let output = scratch_directory("docs-format-unknown");
+        let ran = run_configured(
+            documented_driver(GREET_DOCS),
+            |_| {},
+            &["docs", "--format", format, "-o", &output],
+        );
+        assert_eq!(ran.exit, Exit::UsageError, "{format:?}: {ran:?}");
+        assert!(ran.stderr.contains("--format"), "{format:?}: {ran:?}");
+        assert!(
+            !Path::new(&output).exists(),
+            "{format:?}: nothing is written"
+        );
+    }
+}
+
+#[cfg(feature = "docs")]
+#[test]
+fn docs_help_describes_format() {
+    let ran = run(&["docs", "--help"]);
+    assert_eq!(ran.exit, Exit::Success, "{ran:?}");
+    for text in [
+        "-f, --format <FORMAT>",
+        "[default: book]",
+        "book:",
+        "frost:",
+    ] {
+        assert!(
+            ran.stdout.contains(text),
+            "the help shows {text:?}: {}",
+            ran.stdout
+        );
+    }
 }

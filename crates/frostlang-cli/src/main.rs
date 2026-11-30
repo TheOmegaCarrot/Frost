@@ -46,7 +46,10 @@ fn main() -> Exit {
 
 /// The script-author documentation of `frost` itself, the book's part about the program.
 fn host_pages() -> Vec<Docs> {
-    vec![frost_docs!("frost", file = "../docs/frost.md")]
+    vec![
+        frost_docs!("frost", file = "../docs/frost.md"),
+        frost_docs!("frost.data", file = "../docs/frost.data.md"),
+    ]
 }
 
 /// Everything a script may import: the complete standard library, every

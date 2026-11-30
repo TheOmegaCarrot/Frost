@@ -27,8 +27,10 @@
 //! - `docs` (on by default): the `docs` subcommand, which writes the
 //!   documentation of the language, of each module the [`Importer`]
 //!   provides, and of the program itself (see [`Driver::with_host_pages`]) as
-//!   a book. It compiles that documentation into the build; see
-//!   [`frostlang::docs`].
+//!   a book, or with `--format frost` as a Frost module whose export `docs`
+//!   holds the documentation set's Frost form (see
+//!   [`DocSet`](frostlang_doc::DocSet)). It compiles that documentation into
+//!   the build; see [`frostlang::docs`].
 //! - `graphical-diagnostics` (off by default): draw compile errors as source
 //!   snippets with their labels, in color at a terminal, rather than narrating
 //!   them as plain text. A command-line interface for people almost certainly
@@ -48,6 +50,8 @@ use std::process::{ExitCode, Termination};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use clap::FromArgMatches;
+#[cfg(feature = "docs")]
+use frostlang::RenderLimits;
 use frostlang::bytecode;
 use frostlang::compile::{
     CompilerOptions, Diagnostic, Diagnostics, OptimizationOptions, ParseLimits, compile_in_scope,
@@ -60,6 +64,8 @@ use frostlang::{
 use frostlang_parse::parse_program_with_limits;
 use frostlang_repl::{Frontend, LineFrontend, Repl, check_name};
 
+#[cfg(feature = "docs")]
+use cli::DocsFormat;
 use cli::{Action, Cli, Color, Script};
 
 /// The name a script's arguments are bound to.
@@ -123,9 +129,9 @@ impl Driver {
     }
 
     /// Set the pages about this program for script authors, in reading order,
-    /// that the book the `docs` subcommand writes holds beside the language's
-    /// and the modules': how to run a script, say, and what the program
-    /// installs. Each is linked to as `host.<name>`. See
+    /// that the documentation the `docs` subcommand writes, in either format,
+    /// holds beside the language's and the modules': how to run a script, say,
+    /// and what the program installs. Each is linked to as `host.<name>`. See
     /// [`DocSet::from_importer_with_host_pages`](frostlang_doc::DocSet::from_importer_with_host_pages)
     /// for the rules they follow.
     ///
@@ -335,7 +341,9 @@ impl Driver {
             Action::List { script, scope } => session.list_file(&script, &scope, &mut stdout),
             Action::Ast(script) => session.show_ast(&script, &mut stdout),
             #[cfg(feature = "docs")]
-            Action::Docs { output } => session.write_docs(&self.name, &self.host_pages, &output),
+            Action::Docs { format, output } => {
+                session.write_docs(&self.name, &self.host_pages, format, &output)
+            }
             Action::Nothing if terminals.stdin => session.run_repl(&self.repl, false, true),
             Action::Nothing => session.run_file(&Script::Stdin, Vec::new()),
         }
@@ -514,9 +522,16 @@ impl Session<'_> {
     }
 
     /// Writes the documentation of the importer, with `host_pages`, the pages about the program named `program`,
-    /// as a book titled `program`, into `output`.
+    /// to `output` in `format`: as a book titled `program`, into the directory `output`,
+    /// or as a Frost module, to the file `output`.
     #[cfg(feature = "docs")]
-    fn write_docs(mut self, program: &str, host_pages: &[Docs], output: &Path) -> Exit {
+    fn write_docs(
+        mut self,
+        program: &str,
+        host_pages: &[Docs],
+        format: DocsFormat,
+        output: &Path,
+    ) -> Exit {
         let set =
             match frostlang_doc::DocSet::from_importer_with_host_pages(self.importer, host_pages) {
                 Ok(set) => set,
@@ -525,8 +540,13 @@ impl Session<'_> {
                     return Exit::Failed;
                 }
             };
-        let book = frostlang_doc::mdbook::render(&set, program, program);
-        match book.write_to(output) {
+        let written = match format {
+            DocsFormat::Book => {
+                frostlang_doc::mdbook::render(&set, program, program).write_to(output)
+            }
+            DocsFormat::Frost => fs::write(output, docs_module(&set)),
+        };
+        match written {
             Ok(()) => Exit::Success,
             Err(error) => self.usage_error(&format!("cannot write {}: {error}", output.display())),
         }
@@ -807,6 +827,18 @@ fn unloadable(error: &ImageError) -> String {
         ImageError::Damaged => "it is damaged".to_string(),
         other => other.to_string(),
     }
+}
+
+/// The source of a Frost module exporting `set`'s Frost form as `docs`.
+#[cfg(feature = "docs")]
+fn docs_module(set: &frostlang_doc::DocSet) -> String {
+    let docs = frostlang::to_value(set).expect("a doc set's Frost form is plain data");
+    // Plain data, with no Function or Opaque, renders as the Frost literal of itself;
+    // without limits, nothing in it is cut short. The top level is a Map, so every String
+    // is nested, and quoted. Compact, not pretty: the module is for scripts, not readers,
+    // and indentation would multiply its size.
+    let literal = docs.to_frost_string_within(RenderLimits::UNLIMITED);
+    format!("export def docs = {literal}\n")
 }
 
 /// How messages and diagnostics name `script`.

@@ -7,7 +7,7 @@ rust-version.workspace = true
 [features]
 default = ["docs"]
 # The `docs` subcommand, writing the documentation of what scripts may import
-# and of the program itself as a book. It compiles that documentation into the build (`frostlang/docs`).
+# and of the program itself as a book or as Frost data. It compiles that documentation into the build (`frostlang/docs`).
 docs = ["dep:frostlang-doc"]
 # Draw compile errors as source snippets with their labels, in color at a
 # terminal, rather than narrating them as plain text.

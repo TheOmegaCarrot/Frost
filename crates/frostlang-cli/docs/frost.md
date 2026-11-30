@@ -3,7 +3,8 @@
 The `frost` command starts interactive sessions and runs Frost scripts: a script file, code written on the command line, or a script read from standard input.
 It also checks scripts without running them.
 
-This page describes the `frost` program only; other programs that embed Frost ([`lang.overview`]) document their own behavior.
+This page describes the `frost` program only.
+Other programs that embed Frost ([`lang.overview`]) document their own behavior.
 
 ## Running a script
 
@@ -35,7 +36,8 @@ Every word after a script file or `-` is an argument for the script, even one th
 
 `frost` shows [warnings](frost:lang.errors#warnings-and-advice) only for the script it runs, not for the modules it imports.
 
-A script named like a subcommand, such as a file named `check`, is taken as that subcommand; write `frost run check` to run the file.
+A script named like a subcommand, such as a file named `check`, is taken as that subcommand.
+`frost run check` runs the file instead.
 
 A script file may begin with a `#!` line, which is a comment.
 On Unix-like systems, an executable script file that begins this way runs as a command of its own.
@@ -59,7 +61,7 @@ The script's arguments follow:
 | `frost -e 'print(args)' Ada` | `['-e', 'Ada']` |
 | `frost - Ada` | `['-', 'Ada']` |
 
-An index out of range gives `null` ([array indexes](frost:lang.types.collections#array-indexes)), so `or` supplies a default for a missing argument:
+An index out of range gives `null` ([array indexes](frost:lang.types.collections#array-indexes)), so a missing argument is `null`:
 
 ```frost illustrative
 def name = args[1] or 'world'   # the first argument, if there is one
@@ -89,7 +91,8 @@ Names under `std` and `ext` always load the [installed modules](frost:host.frost
 2. the working directory;
 3. each directory in the environment variable `FROST_MODULE_PATH`, separated as in the platform's `PATH` (by `:` on Unix-like systems, `;` on Windows).
 
-A directory that does not exist is skipped, and a relative directory in `FROST_MODULE_PATH` is relative to the working directory.
+A directory that does not exist is skipped.
+A relative directory in `FROST_MODULE_PATH` is relative to the working directory.
 
 ```sh
 FROST_MODULE_PATH=$HOME/frost/lib:/usr/local/share/frost frost tools/report.frst
@@ -99,7 +102,7 @@ Here `import('dates')` looks for `tools/dates.frst`, then `dates.frst` in the wo
 
 A module's own imports search the same module directories as the script's.
 For example, in `pkg/outer.frst`, `import('inner')` looks for `inner.frst` in the module directories, not for `pkg/inner.frst`.
-To load `pkg/inner.frst`, write `import('pkg.inner')`; it is found under whichever module directory holds `pkg`.
+`import('pkg.inner')` loads `pkg/inner.frst`, found under whichever module directory holds `pkg`.
 
 A module reached through symbolic links is the file they lead to, so two links to one file are one module.
 
@@ -138,8 +141,9 @@ What `frost` does with its argument depends on the argument:
 
 - A String is written to standard error, and the exit status is 1.
 - A Map with `message`, `code`, or both, and no other keys.
-  `message` must be a String; it is written to standard error.
-  `code` must be an Int from 1 to 255; it is the exit status, 1 if left out.
+  `message` must be a String, and is written to standard error.
+  `code` must be an Int from 1 to 255, and is the exit status.
+  The exit status is 1 if `code` is left out.
 - Any other value, including a Map that breaks these rules, is written to standard error as the text [`global@debug_dump`] gives for it, and the exit status is 1.
 
 A message is followed by a line break, unless it already ends with one.
@@ -149,7 +153,8 @@ A message is followed by a line break, unless it already ends with one.
 if len(args) != 3: fatal({message: 'usage: resize WIDTH HEIGHT', code: 2})
 ```
 
-A `fatal` in an imported module raises an ordinary error at the import instead ([`global@fatal`]); left uncaught, it exits with status 1, as any other error does.
+A `fatal` in an imported module raises an ordinary error at the import instead ([`global@fatal`]).
+If nothing catches that error, the exit status is 1, as for any other error.
 
 ### Exit statuses
 
@@ -235,13 +240,17 @@ It is needed only for a file named like a subcommand, as in `frost run check`.
 `frost list greet.frst` prints the bytecode a script compiles to, or that an image holds.
 It takes [`--scope`](frost:host.frost#check), as `check` does.
 `frost ast greet.frst` prints the syntax tree a script parses to.
-Both are for studying how Frost reads and compiles a script; their output may change from one version to the next.
+Both are for studying how Frost reads and compiles a script.
+Their output may change from one version to the next.
 
 ### docs
 
 `frost docs -o book` writes, into the directory `book`, the source of a book documenting the language, every module `frost` installs, and the `frost` command itself.
 [mdBook](https://rust-lang.github.io/mdBook/), installed separately, builds it: `mdbook build book`.
 Files of the same names in the directory are replaced; other files are left alone.
+
+`frost docs --format frost -o docs.frst` writes the same documentation as [Frost data](frost:host.frost.data) instead: the file `docs.frst` is a module whose export `docs` holds it.
+A script beside the file reads it with `import('docs').docs` ([finding modules](frost:host.frost#finding-modules)).
 
 ## Interactive sessions
 
@@ -265,7 +274,9 @@ A compile error, runtime error, or `fatal` is shown, and the session goes on wit
 A session shows no warnings.
 
 The name `results` holds the values of the most recent inputs, oldest first, so `results[-1]` is the latest.
-It keeps up to five unless the [configuration file](frost:host.frost#the-configuration-file) says otherwise, and only values that were shown: an input that fails, or whose value is `null`, adds none.
+It keeps up to five values, unless the [configuration file](frost:host.frost#the-configuration-file) says otherwise.
+It keeps only values that were shown.
+An input that fails, or whose value is `null`, adds none.
 `results` is an ordinary name, so an input may bind it to something else.
 
 ### Input over several lines
@@ -281,7 +292,8 @@ Each further line has its own prompt:
 ```
 
 A line that completes an input runs it at once.
-So a line that starts with `@`, or an `else:` on its own line, starts a new input, though in a script it would continue the line before ([line breaks](frost:lang.lexical#line-breaks)).
+So a line that starts with `@`, or an `else:` on its own line, starts a new input.
+In a script, such a line would continue the line before ([line breaks](frost:lang.lexical#line-breaks)).
 Ending the line before it with `\` continues the input:
 
 ```text
@@ -337,7 +349,10 @@ The history is kept from one session to the next, in this file:
 
 If that file cannot be read, the history lasts only for the session.
 
-With `frost repl --basic`, or when input is piped in, a session reads plain lines: there is no line editing or history, the [`terminal` settings](frost:host.frost#the-configuration-file) do not apply, and `:history`, `:clear-history`, and `:strings` are unavailable.
+With `frost repl --basic`, or when input is piped in, a session reads plain lines.
+It has no line editing or history.
+The [`terminal` settings](frost:host.frost#the-configuration-file) do not apply.
+`:history`, `:clear-history`, and `:strings` are unavailable.
 
 ### The configuration file
 
@@ -387,7 +402,9 @@ A prompt replaces the default entirely, colors included.
 
 The configuration file runs apart from the session, so the names it binds are not bound in the session.
 It may import only [`std.string`], [`std.math`], and `repl`, which helps color the prompts.
-`repl.colors` holds a function for each of the terminal's 16 colors, which wraps a String in that color: `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, and `white`, and each of these with `bright_` in front, as `bright_red`.
+`repl.colors` holds a function for each of the terminal's 16 colors.
+Each function wraps a String in its color.
+The names are `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, and `white`, and each of these with `bright_` in front, as `bright_red`.
 `repl.style` holds `bold`, `dim`, `italic`, and `underline`.
 In a session without color, these functions return the String unchanged.
 The file and its functions run under small limits, so a prompt function that runs away fails quickly.
@@ -402,7 +419,9 @@ A problem with the file is shown, and the session goes on:
 
 - A file that cannot be read, does not compile, or raises an error sets nothing.
   At `:config reload`, the settings then stay as they were.
-- An unknown setting, or a setting with a value it does not accept, makes its Map, `session` or `terminal`, set nothing: all of that Map's settings take their defaults.
+- An unknown setting, or a setting with a value it does not accept, makes its Map set nothing.
+  The Map is `session` or `terminal`.
+  All of that Map's settings take their defaults.
   The other Map still applies.
 - A preload that fails is reported, and the other preloads still apply.
 - A prompt function that raises an error, or returns anything but a String, is reported, and the default prompt is used from then on.

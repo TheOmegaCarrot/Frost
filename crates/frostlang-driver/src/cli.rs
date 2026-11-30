@@ -120,17 +120,33 @@ enum Command {
     },
     /// Show the syntax tree a script parses to
     Ast { script: String },
-    /// Write the documentation of the language and of what scripts may import, and of the program itself, as a book
+    /// Write the documentation of the language and of what scripts may import, and of the program itself, as a book or as Frost data
     ///
     /// The book is the source mdbook builds: build it with
-    /// `mdbook build DIRECTORY`. A module without documentation is left out.
-    /// The book's files replace any of the same names in DIRECTORY.
+    /// `mdbook build PATH`. A module without documentation is left out.
+    /// The book's files replace any of the same names in PATH.
+    ///
+    /// With `--format frost`, PATH is a Frost module whose export `docs`
+    /// holds the same documentation as data. It replaces any file at PATH.
     #[cfg(feature = "docs")]
     Docs {
-        /// Write the book's source into this directory
-        #[arg(short, long, value_name = "DIRECTORY")]
+        /// Write the book's source into this directory, or the Frost module to this file
+        #[arg(short, long, value_name = "PATH")]
         output: PathBuf,
+        /// What to write
+        #[arg(short, long, value_name = "FORMAT", default_value = "book")]
+        format: DocsFormat,
     },
+}
+
+/// What the `docs` subcommand writes.
+#[cfg(feature = "docs")]
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum DocsFormat {
+    /// The source of a book, into the directory PATH
+    Book,
+    /// A Frost module exporting the documentation as data, to the file PATH
+    Frost,
 }
 
 /// The names a host supplies in a script's enclosing scope.
@@ -230,6 +246,7 @@ pub(crate) enum Action {
     Ast(Script),
     #[cfg(feature = "docs")]
     Docs {
+        format: DocsFormat,
         output: PathBuf,
     },
     /// No arguments at all: a session at a terminal, or else the script on
@@ -267,7 +284,7 @@ impl Cli {
                 },
                 Command::Ast { script } => Action::Ast(script.into()),
                 #[cfg(feature = "docs")]
-                Command::Docs { output } => Action::Docs { output },
+                Command::Docs { output, format } => Action::Docs { format, output },
             }),
             (None, Some(code)) => Ok(Action::Eval {
                 code,
