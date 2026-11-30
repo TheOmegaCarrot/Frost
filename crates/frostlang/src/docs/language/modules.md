@@ -160,7 +160,7 @@ a top-level `def` without `export` keeps a helper private to its module.
 
 A module has its own scope.
 It sees the globals and its own bindings, never the bindings of the script that imports it.
-The `args` that the `frost` command binds belongs only to the script it runs ([`lang.overview`]).
+Names the host pre-binds for the script it runs are not visible to the modules it imports ([`lang.overview`]).
 
 How often a module runs is the host's choice.
 Since a host may run a module more than once, a module's top level should only make definitions:

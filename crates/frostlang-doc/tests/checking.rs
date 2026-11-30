@@ -6,11 +6,12 @@ use frostlang::docs::DocsSource;
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, HostComponent, Importer, ImporterBuilder, Stdlib, Value, frost_fn};
 use frostlang_doc::{
-    Candidate, Disambiguator, DocSet, DocumentId, Failure, IngestError, Location, Problem,
-    Resolution, Target, check, check_extension,
+    Candidate, Disambiguator, DocSet, DocumentId, Failure, IngestError, Location, PageFamily,
+    Problem, Resolution, Target, check, check_extension,
 };
 
 use crate::geometry::{self, ORIGIN, at, failures, problems};
+use crate::helpers::page;
 
 // -- Passing --
 
@@ -802,9 +803,7 @@ To [`lang.overview`].
         &[with_component("lang")],
     ));
     let page = Target::Document {
-        document: DocumentId::Page {
-            path: "lang.overview".to_string(),
-        },
+        document: page(PageFamily::Language, "overview"),
     };
     let component_function = Target::Entry {
         document: DocumentId::Module {
@@ -1112,9 +1111,7 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
                         },
                         Candidate {
                             target: Target::Document {
-                                document: DocumentId::Page {
-                                    path: "lang.x".to_string(),
-                                },
+                                document: page(PageFamily::Language, "x"),
                             },
                             disambiguators: Vec::new(),
                         },

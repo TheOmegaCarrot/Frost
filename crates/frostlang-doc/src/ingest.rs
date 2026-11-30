@@ -34,7 +34,7 @@ impl Document {
         Self::read(docs, Context::Module)
     }
 
-    /// Reads a page about the language from the Markdown of `docs`,
+    /// Reads a page, about the language or a host's own, from the Markdown of `docs`,
     /// as [`read_module`](Self::read_module) reads a module's document, except that a page documents no entries or types.
     pub fn read_page(docs: &Docs) -> Result<Self, IngestError> {
         Self::read(docs, Context::Page)

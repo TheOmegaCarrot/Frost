@@ -7,7 +7,7 @@ rust-version.workspace = true
 [features]
 default = ["docs"]
 # The `docs` subcommand, writing the documentation of what scripts may import
-# as a book. It compiles that documentation into the build (`frostlang/docs`).
+# and of the program itself as a book. It compiles that documentation into the build (`frostlang/docs`).
 docs = ["dep:frostlang-doc"]
 # Draw compile errors as source snippets with their labels, in color at a
 # terminal, rather than narrating them as plain text.
@@ -25,7 +25,8 @@ frostlang-repl.workspace = true
 
 [dev-dependencies]
 # The tests check the output as the `frost` binary, which has the feature, shows it.
-frostlang-driver = { path = ".", features = ["graphical-diagnostics"] }
+# Without default features, so `--no-default-features` tests the driver without `docs`.
+frostlang-driver = { path = ".", default-features = false, features = ["graphical-diagnostics"] }
 
 [lints]
 workspace = true

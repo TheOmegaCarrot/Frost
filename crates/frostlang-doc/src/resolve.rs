@@ -6,9 +6,9 @@ use std::sync::LazyLock;
 use frostlang::Stdlib;
 use frostlang::stdlib::StdlibConfig;
 
-use crate::documents::{Completeness, Documents, module_id, namespace_id};
+use crate::documents::{Completeness, Documents, module_id, namespace_id, page_id, page_path};
 use crate::failure::Candidate;
-use crate::place::{DocumentId, Target};
+use crate::place::{DocumentId, PageFamily, Target};
 use crate::walk::Contents;
 use crate::{Disambiguator, Document, LinkTarget};
 
@@ -69,8 +69,8 @@ pub(crate) struct Resolver {
     // each name with what it names, wherever among the module's documents that is:
     // at most one item (an entry or a namespace's document) and one type.
     names: BTreeMap<DocumentId, BTreeMap<String, Vec<Target>>>,
-    // The path of every page about the language.
-    pages: BTreeSet<String>,
+    // Every page, by the path links name it by.
+    pages: BTreeMap<String, DocumentId>,
     // The name of every section of each document.
     sections: BTreeMap<DocumentId, BTreeSet<String>>,
     completeness: Completeness,
@@ -93,21 +93,22 @@ impl Resolver {
         completeness: Completeness,
         dropped: Dropped,
     ) -> Self {
-        let pages = documents
-            .pages()
-            .filter_map(|(page, _)| match page {
-                DocumentId::Page { path } => Some(path),
-                _ => None,
+        let pages = PageFamily::ALL
+            .into_iter()
+            .flat_map(|family| {
+                documents
+                    .pages_of(family)
+                    .iter()
+                    .map(move |page| (page_path(family, &page.name), page_id(family, &page.name)))
             })
             .collect();
-        let mut sections = BTreeMap::new();
-        for (document, content) in documents.iter() {
-            let names = Contents::of(&content.summary, &content.body).sections;
-            // Of two core pages sharing a path, the first wins, as `Documents::get` finds it.
-            sections
-                .entry(document)
-                .or_insert_with(|| names.into_iter().map(str::to_string).collect());
-        }
+        let sections = documents
+            .iter()
+            .map(|(document, content)| {
+                let names = Contents::of(&content.summary, &content.body).sections;
+                (document, names.into_iter().map(str::to_string).collect())
+            })
+            .collect();
         Self {
             names: link_names(documents),
             pages,
@@ -285,10 +286,8 @@ impl Resolver {
                 .cloned()
                 .unwrap_or_default()
         });
-        let page = self.pages.contains(path).then(|| Target::Document {
-            document: DocumentId::Page {
-                path: path.to_string(),
-            },
+        let page = self.pages.get(path).map(|page| Target::Document {
+            document: page.clone(),
         });
         global.chain(modules).chain(page).collect()
     }

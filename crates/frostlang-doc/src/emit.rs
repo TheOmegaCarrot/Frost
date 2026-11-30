@@ -51,6 +51,14 @@ pub(crate) fn heading_code_span(code: &str) -> String {
     code_span(code, Cell::No)
 }
 
+/// `text` as a heading's text, escaped where Markdown would read it as syntax.
+pub(crate) fn heading_text(text: &str) -> String {
+    let text = [Inline::Text {
+        text: text.to_string(),
+    }];
+    inlines(&text, InlineContext::LINE)
+}
+
 /// `text` as the text of a link, escaped where Markdown would read it as syntax.
 pub(crate) fn link_text(text: &str) -> String {
     let text = [Inline::Text {

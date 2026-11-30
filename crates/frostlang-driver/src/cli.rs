@@ -120,7 +120,7 @@ enum Command {
     },
     /// Show the syntax tree a script parses to
     Ast { script: String },
-    /// Write the documentation of the language and of what scripts may import, as a book
+    /// Write the documentation of the language and of what scripts may import, and of the program itself, as a book
     ///
     /// The book is the source mdbook builds: build it with
     /// `mdbook build DIRECTORY`. A module without documentation is left out.

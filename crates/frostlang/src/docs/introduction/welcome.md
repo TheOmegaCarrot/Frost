@@ -103,7 +103,7 @@ total / 0
 ```
 
 A few examples end without these comments.
-Some work with files or command-line arguments, so their result depends on where they run.
+Some work with files, so their result depends on where they run.
 Others show code that Frost rejects.
 The text beside each of these says that Frost rejects it, and shows what to write instead.
 

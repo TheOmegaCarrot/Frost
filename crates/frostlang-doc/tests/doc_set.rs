@@ -3,10 +3,11 @@
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, HostComponent, ImporterBuilder, Stdlib, Value};
 use frostlang_doc::{
-    Block, DocSet, DocumentId, Problem, Resolution, ResolvedLink, Target, check_core,
+    Block, DocSet, DocumentId, PageFamily, Problem, Resolution, ResolvedLink, Target, check_core,
 };
 
 use crate::geometry::{self, at, failures};
+use crate::helpers::page;
 
 /// The extension's document.
 fn geometry_document() -> DocumentId {
@@ -190,19 +191,16 @@ fn a_set_lists_its_documents_in_reading_order_with_their_content() {
     let set = DocSet::complete(&[zeta, alpha]).expect("the set assembles");
     let documents: Vec<DocumentId> = set.documents().map(|(document, _)| document).collect();
 
-    let page = |prefix: &str, docs: &Docs| DocumentId::Page {
-        path: format!("{prefix}.{}", docs.name()),
-    };
     let core = std::iter::once(DocumentId::Globals)
         .chain(
             frostlang::docs::introduction()
                 .iter()
-                .map(|docs| page("intro", docs)),
+                .map(|docs| page(PageFamily::Introduction, docs.name())),
         )
         .chain(
             frostlang::docs::language()
                 .iter()
-                .map(|docs| page("lang", docs)),
+                .map(|docs| page(PageFamily::Language, docs.name())),
         );
     let core: Vec<DocumentId> = core.collect();
     assert_eq!(
@@ -252,9 +250,8 @@ fn a_set_lists_its_documents_in_reading_order_with_their_content() {
     assert_eq!(gamma.title, "Gamma");
 
     let missing = [
-        DocumentId::Page {
-            path: "lang.missing".to_string(),
-        },
+        page(PageFamily::Language, "missing"),
+        page(PageFamily::Host, "missing"),
         DocumentId::Module {
             path: "ext.missing".to_string(),
         },
@@ -346,9 +343,7 @@ Data.
         set.resolve(&geometry_document(), "extra"),
         Resolution::Unavailable
     );
-    let elsewhere = DocumentId::Page {
-        path: "lang.overview".to_string(),
-    };
+    let elsewhere = page(PageFamily::Language, "overview");
     assert_eq!(
         set.resolve(&elsewhere, "extra"),
         Resolution::Found(Target::Document {
@@ -410,10 +405,8 @@ fn links_to_what_documentation_alone_lacks_are_broken() {
 fn links_resolve_to_documents_and_items() {
     let set = DocSet::complete(&[geometry::docs("")]).expect("the set assembles");
     let from = geometry_document();
-    let page = |path: &str| Target::Document {
-        document: DocumentId::Page {
-            path: path.to_string(),
-        },
+    let page_target = |family, name| Target::Document {
+        document: page(family, name),
     };
     let cases = [
         ("double", geometry_entry("double")),
@@ -426,8 +419,14 @@ fn links_resolve_to_documents_and_items() {
             },
         ),
         ("ext.geometry.units.half", geometry_entry("units.half")),
-        ("intro.welcome", page("intro.welcome")),
-        ("lang.overview", page("lang.overview")),
+        (
+            "intro.welcome",
+            page_target(PageFamily::Introduction, "welcome"),
+        ),
+        (
+            "lang.overview",
+            page_target(PageFamily::Language, "overview"),
+        ),
     ];
     for (path, target) in cases {
         assert_eq!(
@@ -441,9 +440,7 @@ fn links_resolve_to_documents_and_items() {
 #[test]
 fn a_page_resolves_only_absolutely() {
     let set = DocSet::complete(&[geometry::docs("")]).expect("the set assembles");
-    let from = DocumentId::Page {
-        path: "intro.welcome".to_string(),
-    };
+    let from = page(PageFamily::Introduction, "welcome");
     assert_eq!(set.resolve(&from, "double"), Resolution::Broken);
     assert_eq!(
         set.resolve(&from, "ext.geometry.double"),

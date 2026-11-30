@@ -16,7 +16,7 @@ pub(crate) fn as_nullable<T: Serialize, S: Serializer>(
 }
 
 /// One document: a module's own (the globals', a `std.*` module's, an extension's, or a host component's),
-/// one of a module's namespaces' (see [`frostlang::docs`]), or a page about the language.
+/// one of a module's namespaces' (see [`frostlang::docs`]), or a page (see [`DocumentId::Page`](crate::DocumentId::Page)).
 ///
 /// Read a module's document from its Markdown with [`Document::read_module`], and a page with [`Document::read_page`];
 /// write either back with [`Document::to_markdown`].
@@ -27,7 +27,7 @@ pub(crate) fn as_nullable<T: Serialize, S: Serializer>(
 pub struct Document<L = LinkTarget> {
     /// The document's name, as its [`Docs`](frostlang::Docs) gives it.
     /// A module's own document is named for the module, as `geometry`, and a namespace's for the module and the namespace, as `geometry.units`;
-    /// a page is named by its path among the pages of its part, as `functions.closures` (see [`frostlang::docs::introduction`]).
+    /// a page is named by its path among the pages of its family, as `functions.closures` (see [`DocumentId::Page`](crate::DocumentId::Page)).
     pub name: String,
     /// The title, from the document's single top-level heading.
     pub title: String,

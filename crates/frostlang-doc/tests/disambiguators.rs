@@ -2,11 +2,12 @@
 
 use frostlang::{Docs, Extension, HostComponent, ImporterBuilder, Value};
 use frostlang_doc::{
-    Candidate, Disambiguator, DocSet, DocumentId, Location, Problem, Resolution, Target, check,
-    check_extension,
+    Candidate, Disambiguator, DocSet, DocumentId, Location, PageFamily, Problem, Resolution,
+    Target, check, check_extension,
 };
 
 use crate::geometry::{self, ORIGIN, at, failures, problems};
+use crate::helpers;
 
 /// A type of the extension's own name as its Function `double`.
 const DOUBLE_TYPE: &str = r"## `double` {.type}
@@ -43,9 +44,7 @@ fn of_type(name: &str) -> Target {
 
 /// A page about the language, from which links resolve only absolutely.
 fn a_page() -> DocumentId {
-    DocumentId::Page {
-        path: "lang.overview".to_string(),
-    }
+    helpers::page(PageFamily::Language, "overview")
 }
 
 /// A set of the extension documented by `docs`.
@@ -677,7 +676,7 @@ fn the_book_links_a_disambiguated_link_to_its_target_showing_the_bare_path() {
 To [`type@double`] and [`item@double`].
 "
     );
-    let book = frostlang_doc::mdbook::render(&set_with(&more), "Geometry");
+    let book = frostlang_doc::mdbook::render(&set_with(&more), "Geometry", "geometry");
     let page = page(&book, "src/ext/geometry.md");
     assert!(
         page.contains("To [`double`](#type.double) and [`double`](#item.double)."),
@@ -693,7 +692,7 @@ fn the_book_links_item_to_a_namespace_s_own_page() {
 To [`item@units`] and [`type@units`].
 ",
     );
-    let book = frostlang_doc::mdbook::render(&set_of(docs), "Geometry");
+    let book = frostlang_doc::mdbook::render(&set_of(docs), "Geometry", "geometry");
     let page = page(&book, "src/ext/geometry.md");
     assert!(
         page.contains("To [`units`](geometry/units.md) and [`units`](#type.units)."),

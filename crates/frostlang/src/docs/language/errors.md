@@ -147,8 +147,7 @@ def outcome = try_call(fn -> [1, 2, 3] @ map(check))
 
 `fatal` takes one argument, of any type.
 The host receives it instead of the script's value, as it would an uncaught error, and can tell that the script called `fatal`.
-The host decides what to do with it.
-For example, the `frost` command ([`lang.overview`]) writes a String to standard error and exits with a failure status.
+The host decides what to do with it; the `frost` command's own documentation describes what it does.
 
 A `fatal` in an imported module ends only that module's run.
 The call to `import` then raises an ordinary error, which the importer can catch with `try_call` ([`lang.modules`]).

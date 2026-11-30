@@ -150,6 +150,7 @@ A global usually takes the value it works on as its first argument, which is whe
 ## How a host runs a script
 
 A host compiles a script, runs it, and receives its results or the error that ended it.
+What it does with them is its own choice: it may show the script's value, or ignore it.
 Afterward, it may call any Function found in the script's value or exports, with arguments of its choosing.
 
 A script is short-lived: it does its work and finishes.
@@ -158,19 +159,7 @@ The host may run a script for each event, or call a function that the script exp
 
 A host may also pre-bind names: it binds them to values before the script runs, as if in a scope around the script.
 The script reads them like any other binding, and may shadow them.
-
-The `frost` command is one host.
-It does not show the script's value, so a script run with it prints what it needs to show.
-By default, it pre-binds one name, `args`.
-`args` is an Array of Strings: first the script's name exactly as written on the command line, then the arguments after it.
-For `frost greet.frst Ada`, `args` is `['greet.frst', 'Ada']`, so this script prints `hello, Ada`:
-
-```frost illustrative
-# greet.frst
-print($'hello, ${args[1]}')
-```
-
-`args` belongs only to the script that `frost` runs, not to the modules it imports.
-A script run by another host has no `args` unless that host binds it.
+They belong only to the script the host runs, not to the modules it imports.
+For example, the `frost` command pre-binds `args` for the script's command-line arguments; see its own documentation for details.
 
 [`global@imported`] tells a script whether it was run directly or imported by another script (see [`lang.modules`]).

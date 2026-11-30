@@ -25,8 +25,9 @@
 //! # Features
 //!
 //! - `docs` (on by default): the `docs` subcommand, which writes the
-//!   documentation of the language and of each module the [`Importer`]
-//!   provides as a book. It compiles that documentation into the build; see
+//!   documentation of the language, of each module the [`Importer`]
+//!   provides, and of the program itself (see [`Driver::with_host_pages`]) as
+//!   a book. It compiles that documentation into the build; see
 //!   [`frostlang::docs`].
 //! - `graphical-diagnostics` (off by default): draw compile errors as source
 //!   snippets with their labels, in color at a terminal, rather than narrating
@@ -53,7 +54,7 @@ use frostlang::compile::{
 };
 use frostlang::image::{self, ImageError};
 use frostlang::{
-    AbortReason, FrostError, Importer, MissingCaptures, RunErrorKind, Value, Vm,
+    AbortReason, Docs, FrostError, Importer, MissingCaptures, RunErrorKind, Value, Vm,
     VmRuntimeConfiguration, WellFormedProgram,
 };
 use frostlang_parse::parse_program_with_limits;
@@ -80,6 +81,8 @@ pub struct Driver {
     optimization: OptimizationOptions,
     parse_limits: ParseLimits,
     repl: ReplSettings,
+    // Read only by the `docs` subcommand.
+    host_pages: Vec<Docs>,
 }
 
 impl Default for Driver {
@@ -101,6 +104,7 @@ impl Driver {
             optimization: OptimizationOptions::ALL,
             parse_limits: ParseLimits::new(),
             repl: ReplSettings::new(),
+            host_pages: Vec::new(),
         }
     }
 
@@ -111,9 +115,24 @@ impl Driver {
     }
 
     /// Set the name shown in help and usage messages, and the title of the
-    /// book the `docs` subcommand writes.
+    /// book the `docs` subcommand writes, where it also heads the part
+    /// holding the [host pages](Self::with_host_pages).
     pub fn with_name(mut self, name: impl Into<String>) -> Self {
         self.name = name.into();
+        self
+    }
+
+    /// Set the pages about this program for script authors, in reading order,
+    /// that the book the `docs` subcommand writes holds beside the language's
+    /// and the modules': how to run a script, say, and what the program
+    /// installs. Each is linked to as `host.<name>`. See
+    /// [`DocSet::from_importer_with_host_pages`](frostlang_doc::DocSet::from_importer_with_host_pages)
+    /// for the rules they follow.
+    ///
+    /// Without the `docs` feature, there is no `docs` subcommand, and the
+    /// pages are unused.
+    pub fn with_host_pages(mut self, pages: Vec<Docs>) -> Self {
+        self.host_pages = pages;
         self
     }
 
@@ -316,7 +335,7 @@ impl Driver {
             Action::List { script, scope } => session.list_file(&script, &scope, &mut stdout),
             Action::Ast(script) => session.show_ast(&script, &mut stdout),
             #[cfg(feature = "docs")]
-            Action::Docs { output } => session.write_docs(&self.name, &output),
+            Action::Docs { output } => session.write_docs(&self.name, &self.host_pages, &output),
             Action::Nothing if terminals.stdin => session.run_repl(&self.repl, false, true),
             Action::Nothing => session.run_file(&Script::Stdin, Vec::new()),
         }
@@ -494,17 +513,19 @@ impl Session<'_> {
         }
     }
 
-    /// Writes the documentation of the importer, as a book titled `title`, into `output`.
+    /// Writes the documentation of the importer, with `host_pages`, the pages about the program named `program`,
+    /// as a book titled `program`, into `output`.
     #[cfg(feature = "docs")]
-    fn write_docs(mut self, title: &str, output: &Path) -> Exit {
-        let set = match frostlang_doc::DocSet::from_importer(self.importer) {
-            Ok(set) => set,
-            Err(error) => {
-                write_out(self.stderr, &format!("error: {error}\n"));
-                return Exit::Failed;
-            }
-        };
-        let book = frostlang_doc::mdbook::render(&set, title);
+    fn write_docs(mut self, program: &str, host_pages: &[Docs], output: &Path) -> Exit {
+        let set =
+            match frostlang_doc::DocSet::from_importer_with_host_pages(self.importer, host_pages) {
+                Ok(set) => set,
+                Err(error) => {
+                    write_out(self.stderr, &format!("error: {error}\n"));
+                    return Exit::Failed;
+                }
+            };
+        let book = frostlang_doc::mdbook::render(&set, program, program);
         match book.write_to(output) {
             Ok(()) => Exit::Success,
             Err(error) => self.usage_error(&format!("cannot write {}: {error}", output.display())),

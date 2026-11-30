@@ -4,6 +4,7 @@ use std::fmt;
 
 use serde::Serialize;
 
+use crate::documents::page_path;
 use crate::ir::as_nullable;
 
 /// The identity of one document of the documentation, whose content is a [`Document`](crate::Document).
@@ -26,11 +27,15 @@ pub enum DocumentId {
         /// The namespace's path within the module.
         namespace: String,
     },
-    /// A page about the language, by the path links name it by:
-    /// `intro.<name>` for a page of the introduction, `lang.<name>` for a page of the reference.
+    /// A page, of the introduction, of the language's reference, or of the host's own.
+    /// Links name it by its family's [prefix](PageFamily::prefix), a `.`, and its name, as `lang.overview`.
+    ///
+    /// Its Frost form holds the family as its prefix, as `{kind: 'page', family: 'lang', name: 'overview'}`.
     Page {
-        /// The page's path.
-        path: String,
+        /// The pages the page is one of.
+        family: PageFamily,
+        /// The page's name among its family's pages: `functions`, or `functions.closures` for a page under `functions`.
+        name: String,
     },
 }
 
@@ -49,9 +54,48 @@ impl fmt::Display for DocumentId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Globals => f.write_str("the globals"),
-            Self::Module { path } | Self::Page { path } => write!(f, "`{path}`"),
+            Self::Module { path } => write!(f, "`{path}`"),
+            Self::Page { family, name } => write!(f, "`{}`", page_path(*family, name)),
             Self::Namespace { module, namespace } => write!(f, "`{module}.{namespace}`"),
         }
+    }
+}
+
+/// The pages a [page](DocumentId::Page) is one of.
+///
+/// Its Frost form is its [prefix](Self::prefix), as `'lang'`.
+// The declaration order is the contract: it is the reading order of the families,
+// and so their order in `ALL`, in a set's documents, and wherever a `DocumentId` is ordered,
+// as in `References` and the Frost form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PageFamily {
+    /// The introduction to the language, for a newcomer (see [`frostlang::docs::introduction`]).
+    Introduction,
+    /// The language's reference (see [`frostlang::docs::language`]).
+    Language,
+    /// The host's own pages, about the program that runs scripts
+    /// (see [`DocSet::from_importer_with_host_pages`](crate::DocSet::from_importer_with_host_pages)).
+    Host,
+}
+
+impl PageFamily {
+    /// Every family, in reading order.
+    pub const ALL: [Self; 3] = [Self::Introduction, Self::Language, Self::Host];
+
+    /// What a link to one of the family's pages begins with, before a `.` and the page's name:
+    /// `intro`, `lang`, or `host`.
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Self::Introduction => "intro",
+            Self::Language => "lang",
+            Self::Host => "host",
+        }
+    }
+}
+
+impl Serialize for PageFamily {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.prefix())
     }
 }
 

@@ -8,7 +8,7 @@ use crate::geometry;
 use crate::helpers::strings;
 
 /// The tail of `source`, run with `doc` bound to `value`.
-fn run_with_doc(source: &str, value: Value) -> Value {
+pub(crate) fn run_with_doc(source: &str, value: Value) -> Value {
     let output = compile_in_scope("test", source, CompilerOptions::new(), &["doc"])
         .unwrap_or_else(|errors| panic!("the script compiles:\n{}", errors.render_narrated()));
     let closure = output

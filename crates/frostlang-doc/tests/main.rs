@@ -9,6 +9,7 @@ mod checking;
 mod disambiguators;
 mod doc_set;
 mod frost_form;
+mod host_pages;
 mod ingestion;
 mod mdbook;
 mod namespaces;

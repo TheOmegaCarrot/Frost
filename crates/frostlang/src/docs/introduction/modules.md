@@ -172,28 +172,6 @@ if not imported(): print(line_total({item: 'apple', qty: 3, price: 2}))
 When you run this script directly, it prints a sample line total.
 When another script imports it, it prints nothing, and the importer gets only `line_total`.
 
-## Command-line arguments
-
-The `frost` command binds a name for the script it runs: `args`.
-It is an Array of Strings.
-The first element is the script's path, as written on the command line.
-The rest are the arguments that follow it.
-Run as `frost greet.frst Ada`, this script prints `hello, Ada`:
-
-```frost illustrative
-# greet.frst
-def name = args[1] or 'stranger'
-print($'hello, ${name}')
-```
-
-Run as just `frost greet.frst`, it prints `hello, stranger`:
-indexing past the end of an Array gives `null`, so `or` supplies the default.
-
-`args` comes from the `frost` command.
-Only the script that `frost` runs has it; the modules that script imports do not.
-A script run by another host has no `args` unless that host provides one.
-[`lang.overview`] tells how a host runs a script and gives it values.
-
 ## Where next
 
 That's most of the language!

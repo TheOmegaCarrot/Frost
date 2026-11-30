@@ -2,12 +2,12 @@
 
 use frostlang::{Docs, HostComponent, ImporterBuilder, frost_fn};
 use frostlang_doc::{
-    Block, Disambiguator, DocSet, Document, DocumentId, Inline, LinkTarget, Problem, Resolution,
-    ResolvedLink, Target,
+    Block, Disambiguator, DocSet, Document, DocumentId, Inline, LinkTarget, PageFamily, Problem,
+    Resolution, ResolvedLink, Target,
 };
 
 use crate::geometry::{self, failures};
-use crate::helpers::{code, section_names, text};
+use crate::helpers::{code, page, section_names, text};
 
 // -- Names --
 
@@ -285,9 +285,7 @@ fn units_document() -> DocumentId {
 
 /// A page about the language, from which links resolve only absolutely.
 fn a_page() -> DocumentId {
-    DocumentId::Page {
-        path: "lang.overview".to_string(),
-    }
+    page(PageFamily::Language, "overview")
 }
 
 fn section(document: DocumentId, name: &str) -> Target {
@@ -369,15 +367,17 @@ fn a_link_names_a_section_of_a_page() {
     let pages = set
         .introduction()
         .iter()
-        .map(|page| ("intro", page))
-        .chain(set.language().iter().map(|page| ("lang", page)));
+        .map(|content| (PageFamily::Introduction, content))
+        .chain(
+            set.language()
+                .iter()
+                .map(|content| (PageFamily::Language, content)),
+        );
     let mut resolved = 0;
-    for (part, page) in pages {
-        let document = DocumentId::Page {
-            path: format!("{part}.{}", page.name),
-        };
-        for name in section_names(&page.body) {
-            let path = format!("{part}.{}#{name}", page.name);
+    for (family, content) in pages {
+        let document = page(family, &content.name);
+        for name in section_names(&content.body) {
+            let path = format!("{}.{}#{name}", family.prefix(), content.name);
             assert_resolves(
                 &set,
                 &[own_document(), a_page()],

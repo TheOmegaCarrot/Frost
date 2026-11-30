@@ -936,7 +936,7 @@ fn a_book_shows_a_signature_as_plain_code() {
         .expect("an empty importer accepts any extension")
         .build();
     let set = DocSet::from_importer(&importer).expect("the set assembles");
-    let book = mdbook::render(&set, "Calls");
+    let book = mdbook::render(&set, "Calls", "calls");
     let (_, page) = book
         .files()
         .find(|(path, _)| *path == "src/ext/calls.md")

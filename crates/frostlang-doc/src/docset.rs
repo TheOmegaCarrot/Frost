@@ -15,10 +15,11 @@ use crate::place::{DocumentId, Target};
 use crate::resolve::{Resolution, Resolver, scope_of};
 use crate::{Block, Disambiguator, Document, LinkTarget, ResolvedLink};
 
-/// The documentation of a whole build of Frost: the globals, the pages about the language, and modules,
-/// checked, with every Frost link resolved.
+/// The documentation of a whole build of Frost: the globals, the pages about the language, modules,
+/// and perhaps a host's own pages, checked, with every Frost link resolved.
 ///
 /// Assemble one [`from_importer`](Self::from_importer), for exactly what a host's configuration provides,
+/// perhaps [with the host's own pages](Self::from_importer_with_host_pages),
 /// or as [`complete`](Self::complete) first-party documentation.
 /// Either way, it holds the globals and the pages about the language from [`frostlang::docs`].
 /// A set exists only once its checks pass, as each constructor states.
@@ -107,6 +108,29 @@ impl DocSet {
     /// Fails if any of the documentation cannot be read or breaks the rules for a module's documents,
     /// or if any Frost link resolves to nothing or to several things.
     pub fn from_importer(importer: &Importer) -> Result<Self, CheckError> {
+        Self::from_importer_with_host_pages(importer, &[])
+    }
+
+    /// The documentation of `importer`'s configuration, as [`from_importer`](Self::from_importer) gives it,
+    /// with `pages`, the host's own pages, in reading order: about the program that runs scripts, such as its command line.
+    /// Each is read as [`Document::read_page`] reads it, and linked to as `host.<name>`, its [`Docs::name`] (see [`PageFamily::Host`](crate::PageFamily::Host)).
+    ///
+    /// The pages of each family, the host's and the core's alike, are named by these rules:
+    ///
+    /// - A name is one or more segments separated by `.`, each identifier-like, as `running` or `running.arguments`.
+    /// - No two pages of a family share a name.
+    /// - A page whose name has a `.` is under the page named by what comes before its last `.`, its parent, as `running` for `running.arguments`.
+    ///   It comes just after its parent or another page under its parent, so a family's pages read as a tree, each page before those under it.
+    ///
+    /// A host component named `host` can share paths with the host's pages, as host components are named by one identifier:
+    /// where a path `p` it holds, an item or a namespace, equals a page's `host.p`, a link to that path is ambiguous.
+    /// A component named `host` that shares no path with a page is harmless.
+    ///
+    /// Fails as [`from_importer`](Self::from_importer) does, and also if any of `pages` breaks the rules for a page's name.
+    pub fn from_importer_with_host_pages(
+        importer: &Importer,
+        pages: &[Docs],
+    ) -> Result<Self, CheckError> {
         let modules = importer
             .modules()
             .iter()
@@ -116,7 +140,7 @@ impl DocSet {
                 docs: module.docs(),
                 items: Some(Items::of_content(module.content())),
             });
-        Self::checked(Assembly::new(modules, Completeness::Partial)?)
+        Self::checked(Assembly::new(modules, pages, Completeness::Partial)?)
     }
 
     /// The documentation of every standard library module, and of `extensions`, each mounted at `ext.<name>`, its own document's name:
@@ -138,7 +162,7 @@ impl DocSet {
             items: None,
         });
         let modules = std.chain(ext).filter(|module| !module.docs.is_empty());
-        Self::checked(Assembly::new(modules, Completeness::Complete)?)
+        Self::checked(Assembly::new(modules, &[], Completeness::Complete)?)
     }
 
     /// The set of `assembly`'s documentation, if every Frost link in it resolves or is unavailable.
@@ -170,6 +194,12 @@ impl DocSet {
         &self.documents.language
     }
 
+    /// The host's own pages, in reading order, linked to as `host.<name>`
+    /// (see [`from_importer_with_host_pages`](Self::from_importer_with_host_pages)).
+    pub fn host_pages(&self) -> &[Document<ResolvedLink>] {
+        &self.documents.host
+    }
+
     /// Each module's documentation, with the path a script imports it by, in path order.
     pub fn modules(&self) -> impl Iterator<Item = (&str, &DocumentedModule<ResolvedLink>)> {
         self.documents
@@ -179,7 +209,7 @@ impl DocSet {
     }
 
     /// Each document of the set with its content, in reading order:
-    /// the globals; the introduction's pages, then the reference's, in reading order;
+    /// the globals; the introduction's pages, then the reference's, then the host's, each in reading order;
     /// then each module, in path order, its own document followed by its namespaces' in path order.
     pub fn documents(&self) -> impl Iterator<Item = (DocumentId, &Document<ResolvedLink>)> {
         self.documents.iter()
@@ -230,7 +260,7 @@ impl DocSet {
     /// Failing that, it names one of:
     /// a global, as `map`;
     /// a module, as `std.random`, or something documented within it, as `std.random.seed`;
-    /// or a page about the language, as `intro.welcome` or `lang.overview`.
+    /// or a page, as `intro.welcome`, `lang.overview`, or a host's page, `host.frost` (see [`PageFamily::prefix`](crate::PageFamily::prefix)).
     ///
     /// A path naming several things at the first of those steps that finds any is [`Resolution::Ambiguous`],
     /// as an entry and a type of one name in a module are.
@@ -277,7 +307,7 @@ impl DocSet {
     }
 
     /// What `path` points to, written in no document, as by a reader asking for documentation by name.
-    /// It resolves as [`resolve`](Self::resolve) gives from a page about the language:
+    /// It resolves as [`resolve`](Self::resolve) gives from a page:
     /// only an absolute path names anything, as `map`, `std.random.seed`, `lang.overview`, or `lang.functions#rest-parameters`.
     pub fn lookup(&self, path: &str) -> Resolution {
         self.resolve_written(None, path)
@@ -387,10 +417,8 @@ fn document_records(
 fn positions_by_target(index: &[IndexRecord]) -> BTreeMap<Target, usize> {
     let mut positions = BTreeMap::new();
     for (position, record) in index.iter().enumerate() {
-        // Documents are distinct, and reading one rejects an entry or type documented twice in it,
-        // so a target repeats only if two of the core's pages share a path.
-        // The first record then wins, as the first such page is the one `Documents::get` finds.
-        positions.entry(record.target.clone()).or_insert(position);
+        // Documents are distinct, and reading one rejects an entry or type documented twice in it, so no target repeats.
+        positions.insert(record.target.clone(), position);
     }
     positions
 }

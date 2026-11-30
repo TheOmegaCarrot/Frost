@@ -5,10 +5,11 @@ use std::path::Path;
 
 use frostlang::{RenderLimits, Value};
 
+use crate::documents::ModuleKind;
 use crate::emit::{self, Headings};
 use crate::{
-    Block, DocSet, Document, DocumentId, Expectation, Inline, LinkTarget, Outcome, ResolvedLink,
-    Target,
+    Block, DocSet, Document, DocumentId, Expectation, Inline, LinkTarget, Outcome, PageFamily,
+    ResolvedLink, Target,
 };
 
 /// The source of a book: its files, by their paths within the book's root directory.
@@ -43,18 +44,25 @@ impl Book {
 /// `set` as the source of a book titled `title`, which an unmodified mdbook builds as it is:
 /// `book.toml`, and under `src`, `SUMMARY.md` and a page for each document of the set.
 ///
+/// The table of contents lists the introduction, the language's reference with the globals last,
+/// the host's own pages under the heading `program`, the standard library, the extensions, and the host's components,
+/// leaving out any with no pages.
+/// `program` names the program the host's pages are about; with none, it is unused.
+///
 /// The pages are laid out by what they document:
 /// `intro/` and `lang/` hold the pages about the language, as `lang/overview.md`, and `globals.md` the globals;
+/// `program/` holds the host's own pages, as `program/frost.md`;
 /// `std/` and `ext/` hold the standard library's modules and the extensions, as `ext/uuid.md`,
 /// and `host/` the host's components.
-/// The document of a namespace sits under its module's, as `ext/formats/json.md`.
+/// A page under another sits in a directory named for it, as `lang/types/numbers.md`,
+/// and the document of a namespace under its module's, as `ext/formats/json.md`.
 ///
 /// Each Frost link leads to the page, and the heading, of its target;
 /// a link to something the set leaves out (see [`ResolvedLink::Frost`] and [`ResolvedLink::Section`]) is rendered as its text.
-pub fn render(set: &DocSet, title: &str) -> Book {
+pub fn render(set: &DocSet, title: &str, program: &str) -> Book {
     let mut files = BTreeMap::new();
     files.insert("book.toml".to_string(), book_toml(title));
-    files.insert("src/SUMMARY.md".to_string(), summary(set));
+    files.insert("src/SUMMARY.md".to_string(), summary(set, program));
     for (document, content) in set.documents() {
         let file = page_file(&document);
         let page = PageRenderer { file: &file }.page(content);
@@ -137,7 +145,9 @@ fn toml_string(text: &str) -> String {
 fn page_file(document: &DocumentId) -> String {
     match document {
         DocumentId::Globals => "globals.md".to_string(),
-        DocumentId::Page { path } => format!("{}.md", path.replace('.', "/")),
+        DocumentId::Page { family, name } => {
+            format!("{}/{}.md", page_directory(*family), name.replace('.', "/"))
+        }
         DocumentId::Module { path } => format!("{}.md", module_directory(path)),
         DocumentId::Namespace { module, namespace } => {
             format!(
@@ -149,26 +159,14 @@ fn page_file(document: &DocumentId) -> String {
     }
 }
 
-/// What a module is, by the path a script imports it by.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ModuleKind {
-    /// A standard library module, as `std.math`.
-    Std,
-    /// An extension, as `ext.uuid`.
-    Ext,
-    /// A host's component, any other.
-    Host,
-}
-
-impl ModuleKind {
-    fn of(path: &str) -> Self {
-        if path.starts_with("std.") {
-            Self::Std
-        } else if path.starts_with("ext.") {
-            Self::Ext
-        } else {
-            Self::Host
-        }
+/// The directory of the pages of `family`, within the book's `src` directory.
+/// No module's page is in a directory of these names.
+/// The host's pages go in `program/`, not `host/` after their prefix, since `host/` holds the host's components.
+fn page_directory(family: PageFamily) -> &'static str {
+    match family {
+        PageFamily::Introduction => "intro",
+        PageFamily::Language => "lang",
+        PageFamily::Host => "program",
     }
 }
 
@@ -204,8 +202,11 @@ enum Part {
     Introduction,
     Language,
     Globals,
+    /// The host's own pages.
+    Program,
     Std,
     Ext,
+    /// The host's components.
     Host,
 }
 
@@ -214,8 +215,11 @@ impl Part {
     fn of(document: &DocumentId) -> Self {
         match document {
             DocumentId::Globals => Self::Globals,
-            DocumentId::Page { path } if path.starts_with("intro.") => Self::Introduction,
-            DocumentId::Page { .. } => Self::Language,
+            DocumentId::Page { family, .. } => match family {
+                PageFamily::Introduction => Self::Introduction,
+                PageFamily::Language => Self::Language,
+                PageFamily::Host => Self::Program,
+            },
             DocumentId::Module { path } | DocumentId::Namespace { module: path, .. } => {
                 match ModuleKind::of(path) {
                     ModuleKind::Std => Self::Std,
@@ -226,11 +230,22 @@ impl Part {
         }
     }
 
-    /// The part's heading. The globals are listed at the end of the language reference, under its heading.
-    fn title(self) -> &'static str {
+    /// The part whose heading this part is listed under: the globals are listed at the end of the language reference.
+    fn headed_by(self) -> Self {
+        match self {
+            Self::Globals => Self::Language,
+            part => part,
+        }
+    }
+
+    /// The heading of this part, the host's pages being about `program`.
+    /// Only a part that heads itself (is its own [`headed_by`](Self::headed_by)) is titled;
+    /// `Globals` is listed under the language reference's heading.
+    fn title(self, program: &str) -> &str {
         match self {
             Self::Introduction => "Introduction",
             Self::Language | Self::Globals => "Language reference",
+            Self::Program => program,
             Self::Std => "Standard library",
             Self::Ext => "Extensions",
             Self::Host => "Host",
@@ -238,9 +253,10 @@ impl Part {
     }
 }
 
-/// The book's table of contents: under a heading for each part, a link to each of its pages.
+/// The book's table of contents: under a heading for each part, a link to each of its pages,
+/// the host's pages headed `program`.
 /// The globals are listed at the end of the language reference, and parts with no pages are left out.
-fn summary(set: &DocSet) -> String {
+fn summary(set: &DocSet, program: &str) -> String {
     let documents: Vec<(DocumentId, &Document<ResolvedLink>)> = set.documents().collect();
     let mut namespaces: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for (document, _) in &documents {
@@ -258,16 +274,13 @@ fn summary(set: &DocSet) -> String {
         );
         parts.entry(Part::of(document)).or_default().push(item);
     }
-    // Consecutive parts sharing a heading are listed under it once.
-    let mut headed: Vec<(&str, Vec<String>)> = Vec::new();
+    let mut headed: BTreeMap<Part, Vec<String>> = BTreeMap::new();
     for (part, items) in parts {
-        match headed.last_mut() {
-            Some((title, listed)) if *title == part.title() => listed.extend(items),
-            _ => headed.push((part.title(), items)),
-        }
+        headed.entry(part.headed_by()).or_default().extend(items);
     }
     let mut summary = String::from("# Summary\n");
-    for (title, items) in headed {
+    for (part, items) in headed {
+        let title = emit::heading_text(part.title(program));
         summary.push_str(&format!("\n# {title}\n\n{}\n", items.join("\n")));
     }
     summary
@@ -278,13 +291,13 @@ fn summary(set: &DocSet) -> String {
 ///
 /// Indenting an entry by its depth nests it under the nearest less indented entry before it,
 /// which is its parent, since its parent comes just before its parent's other descendants:
-/// for a page, by the rule for the order of the core's pages (see [`frostlang::docs::introduction`]);
+/// for a page, by the rule for the order of a family's pages, which a set holds (see [`DocSet::from_importer_with_host_pages`]);
 /// for a namespace, by path order, in which each namespace comes just before those within it.
 fn depth(document: &DocumentId, namespaces: &BTreeMap<&str, BTreeSet<&str>>) -> usize {
     match document {
         DocumentId::Globals | DocumentId::Module { .. } => 0,
-        // The path is `intro.` or `lang.` and the page's name, whose dots separate its ancestors.
-        DocumentId::Page { path } => path.matches('.').count() - 1,
+        // The dots of a page's name separate its ancestors.
+        DocumentId::Page { name, .. } => name.matches('.').count(),
         DocumentId::Namespace { module, namespace } => {
             let documented_ancestors = namespaces[module.as_str()]
                 .iter()

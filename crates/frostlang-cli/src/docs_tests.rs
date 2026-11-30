@@ -1,0 +1,24 @@
+//! The documentation of `frost` itself, checked against what it installs.
+//!
+//! White-box: the crate is a binary alone, so a test outside it cannot reach its pages or its importer.
+
+use crate::{host_pages, importer};
+
+#[test]
+fn frost_s_own_documentation_passes_its_checks() {
+    // Its pages' examples run against the importer `frost` gives a script outside any directory.
+    if let Err(error) = frostlang_doc::check_host_docs(&host_pages(), &importer(None)) {
+        panic!("{error}");
+    }
+}
+
+#[test]
+fn frost_documents_itself_on_one_page_named_frost() {
+    let pages = host_pages();
+    let names: Vec<&str> = pages.iter().map(frostlang::Docs::name).collect();
+    assert_eq!(names, ["frost"], "linked to as `host.frost`");
+    assert!(
+        pages.iter().all(|page| page.markdown().is_some()),
+        "the build keeps the pages' Markdown, for the `docs` subcommand"
+    );
+}

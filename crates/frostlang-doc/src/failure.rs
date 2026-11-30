@@ -7,7 +7,7 @@ use frostlang::docs::DocsSource;
 
 use crate::ingest::SIGNATURE;
 use crate::ir::written_section_link;
-use crate::place::{DocumentId, Location, Target};
+use crate::place::{DocumentId, Location, PageFamily, Target};
 use crate::{Disambiguator, IngestError, ItemKind};
 
 /// Why documentation failed a check: all of its [`Failure`]s.
@@ -112,6 +112,15 @@ pub enum Problem {
     DuplicateDocument,
     /// A module's documents do not begin with its own: the first is named for a namespace.
     OwnDocumentNotFirst,
+    /// A page's name is not `.`-separated segments, each identifier-like, as `types.numbers`.
+    MisnamedPage,
+    /// Another page of the same family has the same name.
+    DuplicatePage,
+    /// A page under another, as `types.numbers` under `types`, does not follow its parent or another page under its parent.
+    MisplacedPage {
+        /// The name of the page's parent.
+        parent: String,
+    },
     /// The entry at the failure's location is in the wrong one of its module's documents:
     /// an entry belongs in the document of the innermost namespace holding it that has one, and otherwise in the module's own.
     /// A type's members are exempt: they go wherever the type is.
@@ -306,6 +315,14 @@ impl fmt::Display for Problem {
             Self::OwnDocumentNotFirst => f.write_str(
                 "a module's own document, named for the module, comes first among its documents",
             ),
+            Self::MisnamedPage => f.write_str(
+                "a page's name is `.`-separated segments, each identifier-like, as `types.numbers`",
+            ),
+            Self::DuplicatePage => f.write_str("another page of its family has this name"),
+            Self::MisplacedPage { parent } => write!(
+                f,
+                "a page under `{parent}` comes just after `{parent}` or another page under it"
+            ),
             Self::MisplacedEntry {
                 belongs_in: Some(namespace),
             } => write!(f, "the entry belongs in the document of `{namespace}`"),
@@ -363,13 +380,18 @@ impl fmt::Display for Problem {
                 candidates,
             } => {
                 let written = Disambiguator::written(*disambiguator, path);
+                let hint = host_collision_hint(
+                    candidates
+                        .iter()
+                        .map(|candidate| candidate.target.document()),
+                );
                 let candidates: Vec<String> = candidates
                     .iter()
                     .map(|candidate| candidate.describe(path))
                     .collect();
                 write!(
                     f,
-                    "the link to `{written}` may point to any of {}",
+                    "the link to `{written}` may point to any of {}{hint}",
                     candidates.join("; ")
                 )
             }
@@ -392,14 +414,38 @@ impl fmt::Display for Problem {
                 section,
                 documents,
             } => {
+                let hint = host_collision_hint(documents.iter());
                 let documents: Vec<String> = documents.iter().map(ToString::to_string).collect();
                 write!(
                     f,
-                    "the link to `{}` may name a section of any of {}",
+                    "the link to `{}` may name a section of any of {}{hint}",
                     written_section_link(path, section),
                     documents.join("; ")
                 )
             }
         }
+    }
+}
+
+/// The advice ending a failure for a link that may point into any of `documents`:
+/// where they include a host's page and a host component named for the host pages' prefix, whose paths the pages share,
+/// to rename the component.
+fn host_collision_hint<'a>(mut documents: impl Iterator<Item = &'a DocumentId> + Clone) -> String {
+    let prefix = PageFamily::Host.prefix();
+    let is_host_page = |document: &DocumentId| {
+        matches!(
+            document,
+            DocumentId::Page {
+                family: PageFamily::Host,
+                ..
+            }
+        )
+    };
+    let has_host_page = documents.clone().any(is_host_page);
+    let has_namesake_component = documents.any(|document| document.module() == Some(prefix));
+    if has_host_page && has_namesake_component {
+        format!("; rename the host component `{prefix}`, whose paths the host's pages share")
+    } else {
+        String::new()
     }
 }

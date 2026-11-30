@@ -3,13 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::Document;
-use crate::place::DocumentId;
-
-/// The path prefix of the introduction's pages, as `intro.welcome`.
-pub(crate) const INTRODUCTION: &str = "intro";
-
-/// The path prefix of the language reference's pages, as `lang.overview`.
-pub(crate) const LANGUAGE: &str = "lang";
+use crate::place::{DocumentId, PageFamily};
 
 /// The documents of a set, whose links point to `L`.
 #[derive(Clone, Debug)]
@@ -17,6 +11,7 @@ pub(crate) struct Documents<L> {
     pub(crate) globals: Document<L>,
     pub(crate) introduction: Vec<Document<L>>,
     pub(crate) language: Vec<Document<L>>,
+    pub(crate) host: Vec<Document<L>>,
     pub(crate) modules: BTreeMap<String, DocumentedModule<L>>,
 }
 
@@ -32,17 +27,22 @@ impl<L> Documents<L> {
         globals.chain(pages).chain(modules)
     }
 
-    /// The pages about the language, each with its identity, in reading order.
+    /// The pages of `family`, in reading order.
+    pub(crate) fn pages_of(&self, family: PageFamily) -> &[Document<L>] {
+        match family {
+            PageFamily::Introduction => &self.introduction,
+            PageFamily::Language => &self.language,
+            PageFamily::Host => &self.host,
+        }
+    }
+
+    /// Every page, each with its identity, in reading order: family by family, each family's in its own order.
     pub(crate) fn pages(&self) -> impl Iterator<Item = (DocumentId, &Document<L>)> {
-        let introduction = self
-            .introduction
-            .iter()
-            .map(|page| (page_id(INTRODUCTION, &page.name), page));
-        let language = self
-            .language
-            .iter()
-            .map(|page| (page_id(LANGUAGE, &page.name), page));
-        introduction.chain(language)
+        PageFamily::ALL.into_iter().flat_map(move |family| {
+            self.pages_of(family)
+                .iter()
+                .map(move |page| (page_id(family, &page.name), page))
+        })
     }
 
     /// The content of `document`, if it is one of these.
@@ -53,10 +53,10 @@ impl<L> Documents<L> {
             DocumentId::Namespace { module, namespace } => {
                 self.modules.get(module)?.namespaces.get(namespace)
             }
-            DocumentId::Page { .. } => self
-                .pages()
-                .find(|(page, _)| page == document)
-                .map(|(_, content)| content),
+            DocumentId::Page { family, name } => self
+                .pages_of(*family)
+                .iter()
+                .find(|page| page.name == *name),
         }
     }
 
@@ -66,14 +66,15 @@ impl<L> Documents<L> {
         mut f: impl FnMut(&DocumentId, Document<L>) -> Document<M>,
     ) -> Documents<M> {
         let globals = f(&DocumentId::Globals, self.globals);
-        let mut pages = |prefix: &str, pages: Vec<Document<L>>| -> Vec<Document<M>> {
+        let mut pages = |family: PageFamily, pages: Vec<Document<L>>| -> Vec<Document<M>> {
             pages
                 .into_iter()
-                .map(|page| f(&page_id(prefix, &page.name), page))
+                .map(|page| f(&page_id(family, &page.name), page))
                 .collect()
         };
-        let introduction = pages(INTRODUCTION, self.introduction);
-        let language = pages(LANGUAGE, self.language);
+        let introduction = pages(PageFamily::Introduction, self.introduction);
+        let language = pages(PageFamily::Language, self.language);
+        let host = pages(PageFamily::Host, self.host);
         let modules = self
             .modules
             .into_iter()
@@ -86,6 +87,7 @@ impl<L> Documents<L> {
             globals,
             introduction,
             language,
+            host,
             modules,
         }
     }
@@ -94,10 +96,11 @@ impl<L> Documents<L> {
 // The identity of each document, derived from where it sits in a set.
 // Reading the documents and arranging them both derive it, so these alone spell it, and the two agree.
 
-/// The identity of the page named `name`, whose path begins with `prefix`.
-pub(crate) fn page_id(prefix: &str, name: &str) -> DocumentId {
+/// The identity of the page of `family` named `name`.
+pub(crate) fn page_id(family: PageFamily, name: &str) -> DocumentId {
     DocumentId::Page {
-        path: format!("{prefix}.{name}"),
+        family,
+        name: name.to_string(),
     }
 }
 
@@ -114,6 +117,12 @@ pub(crate) fn namespace_id(module: &str, namespace: &str) -> DocumentId {
         module: module.to_string(),
         namespace: namespace.to_string(),
     }
+}
+
+/// The path links name the page of `family` named `name` by, as `lang.overview`.
+/// Not part of a document's identity: it is how a link refers to that identity.
+pub(crate) fn page_path(family: PageFamily, name: &str) -> String {
+    format!("{}.{name}", family.prefix())
 }
 
 /// The documentation of one module: its own document, and those of its namespaces documented in documents of their own.
@@ -167,6 +176,29 @@ impl<L> DocumentedModule<L> {
             })
             .collect();
         DocumentedModule { own, namespaces }
+    }
+}
+
+/// What a module is, by the path a script imports it by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ModuleKind {
+    /// A standard library module, as `std.math`.
+    Std,
+    /// An extension, as `ext.uuid`.
+    Ext,
+    /// A host's component, any other.
+    Host,
+}
+
+impl ModuleKind {
+    pub(crate) fn of(path: &str) -> Self {
+        if path.starts_with("std.") {
+            Self::Std
+        } else if path.starts_with("ext.") {
+            Self::Ext
+        } else {
+            Self::Host
+        }
     }
 }
 

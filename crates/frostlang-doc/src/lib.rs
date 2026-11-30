@@ -1,7 +1,8 @@
 //! FrostDoc: documentation for Frost's script authors, read from the Markdown that modules carry.
 //!
 //! A module's documentation arrives as one or more [`Docs`](frostlang::Docs) (see [`frostlang::docs`]).
-//! [`Document::read_module`] reads each into a [`Document`], and [`Document::read_page`] reads a page about the language into one.
+//! [`Document::read_module`] reads each into a [`Document`], and [`Document::read_page`] reads a page into one:
+//! a page about the language, or one of a host's own, about the program that runs scripts.
 //! Reading is total: every construct in the Markdown is kept, or reading fails with an [`IngestError`] locating it.
 //!
 //! The types serialize, through [`frostlang::to_value`], to the Frost form of the documentation:
@@ -80,16 +81,17 @@
 //! - Paragraphs, bullet and numbered lists, tables, code spans, emphasis, and strong emphasis are as CommonMark has them.
 //!   A table row has no more cells than its header; a `|` in a cell is escaped, as `\|`.
 //!
-//! A page about the language documents no entries or types.
+//! A page documents no entries or types.
 //! Raw HTML, images, block quotes, horizontal rules, indented code, hard line breaks, footnotes, link titles, and link reference definitions are errors.
 //!
 //! # Checking
 //!
 //! A module's own crate checks its documentation against the module, in a test,
 //! with [`check`], or [`check_extension`] for an extension: entries against items, signatures against arities, examples against their expectations, and links.
-//! [`check_core`] checks the core's own documentation.
+//! [`check_core`] checks the core's own documentation, and [`check_host_docs`] a host's: its own pages and its host components'.
 //!
 //! A [`DocSet`] holds the documentation of a whole build, checked together, and exists only once its checks pass.
+//! A host adds its own pages to one with [`DocSet::from_importer_with_host_pages`].
 //!
 //! # Rendering
 //!
@@ -115,7 +117,7 @@ mod run;
 mod signature;
 mod walk;
 
-pub use check::{check, check_core, check_extension};
+pub use check::{check, check_core, check_extension, check_host_docs};
 pub use docset::{DocSet, IndexRecord, References};
 pub use documents::DocumentedModule;
 pub use error::IngestError;
@@ -125,5 +127,5 @@ pub use ir::{
     ResolvedLink,
 };
 pub use items::ItemKind;
-pub use place::{DocumentId, Location, Target};
+pub use place::{DocumentId, Location, PageFamily, Target};
 pub use resolve::Resolution;

@@ -5,12 +5,18 @@ use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use frostlang::{Importer, ImporterBuilder, Stdlib, VmRuntimeConfiguration, stdlib::StdlibConfig};
+use frostlang::{
+    Docs, Importer, ImporterBuilder, Stdlib, VmRuntimeConfiguration, frost_docs,
+    stdlib::StdlibConfig,
+};
 use frostlang_driver::{Driver, Exit};
 use frostlang_formats::Formats;
 use frostlang_fs_resolver::{DiagnosticStyle, FsResolver};
 use frostlang_http::HttpConfig;
 use frostlang_tokio::Runtime;
+
+#[cfg(test)]
+mod docs_tests;
 
 /// How deeply imports may nest: far deeper than a sound module tree needs, and
 /// shallow enough that runaway nesting fails before the native stack runs out.
@@ -34,7 +40,13 @@ fn main() -> Exit {
                 .with_max_call_depth(Some(MAX_CALL_DEPTH)),
         )
         .with_importer_for(importer)
+        .with_host_pages(host_pages())
         .run_from_env()
+}
+
+/// The script-author documentation of `frost` itself, the book's part about the program.
+fn host_pages() -> Vec<Docs> {
+    vec![frost_docs!("frost", file = "../docs/frost.md")]
 }
 
 /// Everything a script may import: the complete standard library, every

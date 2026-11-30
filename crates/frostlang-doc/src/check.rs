@@ -7,10 +7,10 @@ use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, Extension, Importer, ImporterBuilder, MapKey, Stdlib, Value};
 
 use crate::assembly::{Assembly, ModuleToAssemble};
-use crate::documents::{Completeness, module_id};
+use crate::documents::{Completeness, ModuleKind, module_id, page_id};
 use crate::failure::{CheckError, Failure, Problem};
 use crate::items::{ItemKind, Items};
-use crate::place::DocumentId;
+use crate::place::{DocumentId, PageFamily};
 use crate::resolve::path_within;
 use crate::run::{self, Fixture};
 use crate::signature::{self, Misfit};
@@ -66,7 +66,6 @@ pub fn check(
     let [own_docs, ..] = docs else {
         panic!("a module's documentation has at least its own document");
     };
-    let own = module_id(path);
     // The modules the links may point to: every module the configurations provide,
     // with the documentation being checked in place of any at its path.
     let mut provided: BTreeMap<&str, &[Docs]> = BTreeMap::new();
@@ -85,8 +84,19 @@ pub fn check(
             docs: module_docs,
             items: None,
         });
-    let assembly = Assembly::new(modules, Completeness::Partial)?;
+    let assembly = Assembly::new(modules, &[], Completeness::Partial)?;
+    CheckError::unless_any(module_failures(&assembly, own_docs, path, configurations))
+}
 
+/// The failures of the documentation of the module at `path`, one of `assembly`'s, whose own document is `own_docs`,
+/// against that module in each of `configurations`, as [`check`] checks it.
+fn module_failures(
+    assembly: &Assembly,
+    own_docs: &Docs,
+    path: &str,
+    configurations: &[Arc<Importer>],
+) -> Vec<Failure> {
+    let own = module_id(path);
     let mut failures = Vec::new();
     let mut items = Items::default();
     let mut fixtures = Vec::new();
@@ -113,13 +123,13 @@ pub fn check(
             )),
         }
     }
-    failures.extend(coverage_failures(&assembly, &own, &items));
+    failures.extend(coverage_failures(assembly, &own, &items));
     for document in assembly.documents_of(&own) {
         let fixtures = fixtures_of(&document, &fixtures);
-        failures.extend(document_failures(&assembly, &document, &fixtures));
-        failures.extend(signature_failures(&assembly, &document, &items));
+        failures.extend(document_failures(assembly, &document, &fixtures));
+        failures.extend(signature_failures(assembly, &document, &items));
     }
-    CheckError::unless_any(failures)
+    failures
 }
 
 /// The fixtures `document`'s examples run against: the module's, except that a namespace's document binds the namespace
@@ -194,6 +204,63 @@ pub fn check_extension(
     check(docs, &format!("ext.{name}"), &importers)
 }
 
+/// Checks a host's own documentation, together: `pages`, its own pages (see [`DocSet::from_importer_with_host_pages`](crate::DocSet::from_importer_with_host_pages)),
+/// and the documentation of each of its host components that `importer` provides (see [`HostComponent`](frostlang::HostComponent)).
+///
+/// - Each page reads, and is named by the rules for a page's name (see [`DocSet::from_importer_with_host_pages`](crate::DocSet::from_importer_with_host_pages)).
+/// - Every tested example of a page matches its expectation, run as [`check`] runs a module's, against `importer` with nothing bound.
+/// - Each host component's documentation is checked as [`check`] checks a module's, against `importer` alone.
+/// - Every illustrative example is valid Frost syntax.
+/// - Every Frost link, of the pages and of the components' documentation, resolves (see [`DocSet::resolve`](crate::DocSet::resolve))
+///   among the core's documentation, that of every module `importer` provides, and `pages`.
+///   As for [`check`], a link into a standard library module or extension with no documentation in `importer` is not checked here.
+///
+/// The check reads the documentation of every module `importer` provides, failing if any cannot be read.
+pub fn check_host_docs(pages: &[Docs], importer: &Arc<Importer>) -> Result<(), CheckError> {
+    let documented = || {
+        importer
+            .modules()
+            .iter()
+            .filter(|module| !module.docs().is_empty())
+    };
+    let modules = documented().map(|module| ModuleToAssemble {
+        path: module.path().to_string(),
+        docs: module.docs(),
+        items: None,
+    });
+    let assembly = Assembly::new(modules, pages, Completeness::Partial)?;
+    let fixtures = [(
+        1,
+        Fixture {
+            importer: Arc::clone(importer),
+            binding: None,
+        },
+    )];
+    let mut failures: Vec<Failure> = assembly
+        .documents
+        .pages_of(PageFamily::Host)
+        .iter()
+        .flat_map(|page| {
+            let document = page_id(PageFamily::Host, &page.name);
+            document_failures(&assembly, &document, &fixtures)
+        })
+        .collect();
+    let components =
+        documented().filter(|module| ModuleKind::of(module.path()) == ModuleKind::Host);
+    for component in components {
+        let [own_docs, ..] = component.docs() else {
+            unreachable!("only documented modules are listed")
+        };
+        failures.extend(module_failures(
+            &assembly,
+            own_docs,
+            component.path(),
+            std::slice::from_ref(importer),
+        ));
+    }
+    CheckError::unless_any(failures)
+}
+
 /// Checks the core's own documentation: the globals, the pages about the language, and each standard library module.
 ///
 /// Each module is checked as [`check`] does, against the [complete](Stdlib::complete) standard library.
@@ -202,6 +269,7 @@ pub fn check_extension(
 /// Links into extensions are left for checking the whole documentation, as for [`check`].
 pub fn check_core() -> Result<(), CheckError> {
     let importer = stdlib_importer().build();
+    // This assembly holds no host pages; the filter names the core families so a future family is considered here.
     let std_modules = importer
         .modules()
         .iter()
@@ -211,7 +279,7 @@ pub fn check_core() -> Result<(), CheckError> {
             docs: module.docs(),
             items: None,
         });
-    let assembly = Assembly::new(std_modules, Completeness::Partial)?;
+    let assembly = Assembly::new(std_modules, &[], Completeness::Partial)?;
     let fixtures = [(
         1,
         Fixture {
@@ -228,7 +296,16 @@ pub fn check_core() -> Result<(), CheckError> {
         .documents
         .iter()
         .map(|(document, _)| document)
-        .filter(|document| matches!(document, DocumentId::Globals | DocumentId::Page { .. }));
+        .filter(|document| {
+            matches!(
+                document,
+                DocumentId::Globals
+                    | DocumentId::Page {
+                        family: PageFamily::Introduction | PageFamily::Language,
+                        ..
+                    }
+            )
+        });
     for document in core_documents {
         failures.extend(document_failures(&assembly, &document, &fixtures));
     }

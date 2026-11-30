@@ -6,6 +6,12 @@
 # Language reference
 
 
+# fixture
+
+- [Running scripts](program/running.md)
+    - [Arguments](program/running/arguments.md)
+- [The game, as the fixture plays it](program/game.md)
+
 # Extensions
 
 - [Geometry](ext/geometry.md)

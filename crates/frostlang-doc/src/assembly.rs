@@ -3,18 +3,20 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use frostlang::docs::DocsSource;
-use frostlang::{Docs, is_identifier_like_and_not_keyword};
+use frostlang::{Docs, is_identifier_like, is_identifier_like_and_not_keyword};
 
 use crate::documents::{
-    Completeness, DocumentedModule, Documents, INTRODUCTION, LANGUAGE, module_id, namespace_id,
-    page_id,
+    Completeness, DocumentedModule, Documents, module_id, namespace_id, page_id,
 };
 use crate::failure::{CheckError, Failure, Problem};
 use crate::items::Items;
-use crate::place::{DocumentId, Target};
+use crate::place::{DocumentId, PageFamily, Target};
 use crate::resolve::{Dropped, Resolution, Resolver, SectionResolution, path_within, scope_of};
 use crate::walk::{Contents, FoundItem, FrostLink};
 use crate::{Block, Disambiguator, Document, LinkTarget};
+
+#[cfg(test)]
+mod page_names_tests;
 
 /// A module's documentation to assemble: its import path and its `Docs`, its own first.
 pub(crate) struct ModuleToAssemble<'a> {
@@ -49,9 +51,11 @@ pub(crate) struct DocumentLinks {
 pub(crate) type LinkTable = HashMap<LinkTarget, Option<Target>>;
 
 impl Assembly {
-    /// The assembly of the core's documentation and `modules`, each of which has at least its own document.
+    /// The assembly of the core's documentation, the host's pages `host_pages`, and `modules`,
+    /// each of which has at least its own document.
     pub(crate) fn new<'a>(
         modules: impl IntoIterator<Item = ModuleToAssemble<'a>>,
+        host_pages: &[Docs],
         completeness: Completeness,
     ) -> Result<Self, CheckError> {
         let mut reader = Reader::default();
@@ -60,8 +64,10 @@ impl Assembly {
             &frostlang::docs::globals(),
             Document::read_module,
         );
-        let introduction = reader.read_pages(INTRODUCTION, frostlang::docs::introduction());
-        let language = reader.read_pages(LANGUAGE, frostlang::docs::language());
+        let introduction =
+            reader.read_pages(PageFamily::Introduction, frostlang::docs::introduction());
+        let language = reader.read_pages(PageFamily::Language, frostlang::docs::language());
+        let host = reader.read_pages(PageFamily::Host, host_pages);
         let mut dropped = Dropped::default();
         let mut read_modules = BTreeMap::new();
         let mut items = BTreeMap::from([(DocumentId::Globals, Items::globals())]);
@@ -90,6 +96,7 @@ impl Assembly {
             globals: globals.expect("documentation that cannot be read leaves a failure"),
             introduction,
             language,
+            host,
             modules: read_modules,
         };
         let resolver = Resolver::new(&documents, completeness, dropped);
@@ -261,6 +268,20 @@ impl DocumentedModule<LinkTarget> {
     }
 }
 
+/// The problems with the page named `name`, which follows the page named `previous` (if any) in its family:
+/// a misnamed page, then a misplaced one.
+fn page_name_problems(name: &str, previous: Option<&str>) -> impl Iterator<Item = Problem> {
+    let misnamed = (!name.split('.').all(is_identifier_like)).then_some(Problem::MisnamedPage);
+    let misplaced = name.rsplit_once('.').and_then(|(parent, _)| {
+        let follows_parent = previous
+            .is_some_and(|previous| previous == parent || path_within(parent, previous).is_some());
+        (!follows_parent).then(|| Problem::MisplacedPage {
+            parent: parent.to_string(),
+        })
+    });
+    misnamed.into_iter().chain(misplaced)
+}
+
 /// Reads documents, noting where each came from and each failure to read one.
 #[derive(Default)]
 struct Reader {
@@ -293,15 +314,27 @@ impl Reader {
         self.failures.push(failure);
     }
 
-    /// Reads the pages of `pages`, whose paths begin with `prefix`.
-    fn read_pages(&mut self, prefix: &str, pages: &[Docs]) -> Vec<Document> {
-        pages
-            .iter()
-            .filter_map(|docs| {
-                let document = page_id(prefix, docs.name());
-                self.read(document, docs, Document::read_page)
-            })
-            .collect()
+    /// Reads `pages`, the pages of `family` in reading order, noting each that breaks the rules for a page's name
+    /// (see [`DocSet::from_importer_with_host_pages`](crate::DocSet::from_importer_with_host_pages) and [`Problem`]).
+    /// Of pages sharing a name, only the first is read.
+    fn read_pages(&mut self, family: PageFamily, pages: &[Docs]) -> Vec<Document> {
+        let mut names_seen = BTreeSet::new();
+        let mut previous: Option<&str> = None;
+        let mut read = Vec::new();
+        for docs in pages {
+            let name = docs.name();
+            let document = page_id(family, name);
+            for problem in page_name_problems(name, previous) {
+                self.fail(docs.source(), document.clone(), None, problem);
+            }
+            previous = Some(name);
+            if !names_seen.insert(name) {
+                self.fail(docs.source(), document, None, Problem::DuplicatePage);
+                continue;
+            }
+            read.extend(self.read(document, docs, Document::read_page));
+        }
+        read
     }
 
     /// Reads `docs`, the documentation of the module at `path`, its own document first,

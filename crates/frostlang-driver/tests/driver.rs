@@ -7,11 +7,14 @@ use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+#[cfg(feature = "docs")]
+use frostlang::Stdlib;
 use frostlang::compile::{
     CompilerOptions, Optimization, OptimizationOptions, ParseLimits, compile_in_scope,
 };
+#[cfg(feature = "docs")]
 use frostlang::stdlib::StdlibConfig;
-use frostlang::{Docs, Extension, ImporterBuilder, Stdlib, Value, VmRuntimeConfiguration, image};
+use frostlang::{Docs, Extension, ImporterBuilder, Value, VmRuntimeConfiguration, image};
 use frostlang_driver::{Driver, Exit, ReplSettings};
 use frostlang_repl::{
     Frontend, InvalidName, MetacommandSpec, ReplError, ScriptedFrontend, Transcript,
@@ -2509,6 +2512,7 @@ fn a_repl_session_shows_no_lint() {
 
 /// A driver whose importer holds the contained standard library, `ext.greet`, documented by `greet_docs`,
 /// and `ext.bare`, undocumented.
+#[cfg(feature = "docs")]
 fn documented_driver(greet_docs: &str) -> Driver {
     let greet = Extension::builder("greet")
         .value("greeting", Value::from("hello"))
@@ -2528,12 +2532,14 @@ fn documented_driver(greet_docs: &str) -> Driver {
 }
 
 /// A directory named `name` in the tests' scratch directory, not yet existing.
+#[cfg(feature = "docs")]
 fn scratch_directory(name: &str) -> String {
     let path = scratch_path(name);
     let _ = fs::remove_dir_all(&path);
     path
 }
 
+#[cfg(feature = "docs")]
 const GREET_DOCS: &str = r"# Greet
 
 Greetings, with [`greeting`].
@@ -2543,6 +2549,7 @@ Greetings, with [`greeting`].
 A greeting.
 ";
 
+#[cfg(feature = "docs")]
 #[test]
 fn docs_writes_the_book_of_the_importer() {
     let output = scratch_directory("docs-book");
@@ -2580,6 +2587,104 @@ fn docs_writes_the_book_of_the_importer() {
     );
 }
 
+/// A page about the `greeter` program, linking to `ext.greet` and to a section of its page under it.
+const RUNNING_PAGE: &str = r"# Running greeter
+
+How `greeter` runs a script, with [`ext.greet`] at hand, and [its arguments](frost:host.running.arguments#order).
+";
+
+/// The page under `running`.
+const ARGUMENTS_PAGE: &str = r"# Arguments
+
+What a script is given.
+
+## Order
+
+As written.
+";
+
+/// The host pages of `greeter`: `running`, and `running.arguments` under it.
+fn greeter_pages() -> Vec<Docs> {
+    vec![
+        Docs::new("running", "the running page", RUNNING_PAGE),
+        Docs::new("running.arguments", "the arguments page", ARGUMENTS_PAGE),
+    ]
+}
+
+#[cfg(feature = "docs")]
+#[test]
+fn docs_writes_the_host_pages_under_the_program_s_name() {
+    let output = scratch_directory("docs-host-pages");
+    let driver = documented_driver(GREET_DOCS).with_host_pages(greeter_pages());
+    let ran = run_configured(driver, |_| {}, &["docs", "-o", &output]);
+    assert_eq!(ran.exit, Exit::Success, "{ran:?}");
+    assert_eq!(ran.stderr, "", "{ran:?}");
+    let output = Path::new(&output);
+    let summary =
+        fs::read_to_string(output.join("src/SUMMARY.md")).expect("the book has a summary");
+    let Some((_, program_part)) = summary.split_once("\n# greeter\n") else {
+        panic!("the host pages' part is headed by the program's name: {summary}");
+    };
+    let program_part = program_part
+        .split_once("\n# ")
+        .map_or(program_part, |(part, _)| part);
+    assert_eq!(
+        program_part.trim(),
+        "- [Running greeter](program/running.md)\n    - [Arguments](program/running/arguments.md)",
+        "the part lists the pages in order, nesting the one under the other: {summary}"
+    );
+    assert!(
+        summary.find("\n# greeter\n") > summary.find("\n# Language reference\n")
+            && summary.find("\n# greeter\n") < summary.find("\n# Standard library\n"),
+        "the part follows the language reference and precedes the standard library: {summary}"
+    );
+    let running = fs::read_to_string(output.join("src/program/running.md"))
+        .expect("the page is written under `program/`");
+    assert!(
+        running.contains("[`ext.greet`](../ext/greet.md)")
+            && running.contains("[its arguments](running/arguments.md#section.order)"),
+        "the page's links lead within the book: {running}"
+    );
+    assert!(
+        output.join("src/program/running/arguments.md").is_file(),
+        "the page under another is written beneath it"
+    );
+}
+
+#[cfg(feature = "docs")]
+#[test]
+fn docs_with_host_pages_failing_their_check_fail_and_write_nothing() {
+    let output = scratch_directory("docs-host-pages-broken");
+    // `running.arguments` comes before its parent.
+    let pages = greeter_pages().into_iter().rev().collect();
+    let driver = documented_driver(GREET_DOCS).with_host_pages(pages);
+    let ran = run_configured(driver, |_| {}, &["docs", "-o", &output]);
+    assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
+    assert!(
+        ran.stderr.starts_with("error: ") && ran.stderr.contains("`host.running.arguments`"),
+        "the failure names the misplaced page: {ran:?}"
+    );
+    assert!(!Path::new(&output).exists(), "nothing is written");
+}
+
+#[test]
+fn host_pages_leave_running_a_script_unchanged() {
+    // Giving host pages does not change how a script runs, whether or not the `docs` feature is on.
+    let file = script("host-pages-run.frst", "print('ran')");
+    let driver = Driver::new().with_host_pages(greeter_pages());
+    let ran = run_configured(driver, |_| {}, &[&file]);
+    assert_eq!(ran.exit, Exit::Success, "{ran:?}");
+    assert_eq!(ran.stdout, "ran\n", "{ran:?}");
+}
+
+#[cfg(not(feature = "docs"))]
+#[test]
+fn without_the_docs_feature_there_is_no_docs_subcommand() {
+    let help = run(&["--help"]);
+    assert!(!help.stdout.contains("docs"), "{}", help.stdout);
+}
+
+#[cfg(feature = "docs")]
 #[test]
 fn docs_failing_their_check_fail_and_write_nothing() {
     let output = scratch_directory("docs-broken");
@@ -2596,6 +2701,7 @@ Greetings, with [`farewell`].
     assert!(!Path::new(&output).exists(), "nothing is written");
 }
 
+#[cfg(feature = "docs")]
 #[test]
 fn docs_needs_an_output() {
     let ran = run_configured(documented_driver(GREET_DOCS), |_| {}, &["docs"]);
@@ -2603,6 +2709,7 @@ fn docs_needs_an_output() {
     assert!(ran.stderr.contains("--output"), "{ran:?}");
 }
 
+#[cfg(feature = "docs")]
 #[test]
 fn docs_into_an_unwritable_directory_is_a_usage_error() {
     // A directory cannot be made beneath a file.
@@ -2617,6 +2724,7 @@ fn docs_into_an_unwritable_directory_is_a_usage_error() {
     assert!(ran.stderr.starts_with("error: cannot write "), "{ran:?}");
 }
 
+#[cfg(feature = "docs")]
 #[test]
 fn help_lists_docs() {
     let ran = run(&["--help"]);

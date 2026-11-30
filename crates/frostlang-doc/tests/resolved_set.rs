@@ -4,11 +4,12 @@ use std::collections::BTreeSet;
 
 use frostlang::{Docs, Extension, ImporterBuilder, Value, frost_fn};
 use frostlang_doc::{
-    Block, Disambiguator, DocSet, Document, DocumentId, Inline, ItemKind, LinkTarget, Problem,
-    Resolution, ResolvedLink, Target,
+    Block, Disambiguator, DocSet, Document, DocumentId, Inline, ItemKind, LinkTarget, PageFamily,
+    Problem, Resolution, ResolvedLink, Target,
 };
 
 use crate::geometry::{self, failures};
+use crate::helpers::page;
 
 /// The extension's document.
 fn geometry_document() -> DocumentId {
@@ -126,9 +127,7 @@ fn each_frost_link_carries_its_target_or_is_unavailable() {
             "lang.overview".to_string(),
             None,
             found(Target::Document {
-                document: DocumentId::Page {
-                    path: "lang.overview".to_string(),
-                },
+                document: page(PageFamily::Language, "overview"),
             }),
         ),
         (
@@ -489,9 +488,7 @@ fn lookup_resolves_an_absolute_path_from_no_document() {
         (
             "lang.overview",
             Resolution::Found(Target::Document {
-                document: DocumentId::Page {
-                    path: "lang.overview".to_string(),
-                },
+                document: page(PageFamily::Language, "overview"),
             }),
         ),
         // A path relative to a module names nothing from no document.

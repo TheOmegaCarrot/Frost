@@ -4,9 +4,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use frostlang::{Docs, Extension, HostComponent, Importer, ImporterBuilder, frost_fn};
+use frostlang::stdlib::StdlibConfig;
+use frostlang::{Docs, Extension, HostComponent, Importer, ImporterBuilder, Stdlib, frost_fn};
 use frostlang_doc::mdbook::{Book, render};
-use frostlang_doc::{DocSet, check, check_extension};
+use frostlang_doc::{DocSet, check_extension, check_host_docs};
 
 use crate::geometry;
 use crate::helpers::section_names;
@@ -91,11 +92,34 @@ fn configuration() -> Arc<Importer> {
         .build()
 }
 
+/// The host's own page read from `tests/fixtures/mdbook/input/program/<name>.md`, named `name`.
+macro_rules! host_page {
+    ($name:literal) => {
+        Docs::new(
+            $name,
+            concat!("tests/fixtures/mdbook/input/program/", $name, ".md"),
+            include_str!(concat!("fixtures/mdbook/input/program/", $name, ".md")),
+        )
+    };
+}
+
+/// The fixture's own pages, the program's: one with a page under it, and one named like the host component `game`.
+fn host_pages() -> Vec<Docs> {
+    vec![
+        host_page!("running"),
+        host_page!("running.arguments"),
+        host_page!("game"),
+    ]
+}
+
+/// The name of the program the fixture's own pages are about, heading their part of the book.
+const PROGRAM: &str = "fixture";
+
 /// The fixture's book.
 fn fixture_book() -> Book {
-    let set = DocSet::from_importer(&configuration())
+    let set = DocSet::from_importer_with_host_pages(&configuration(), &host_pages())
         .expect("the fixture's documentation assembles, its links resolving");
-    render(&set, "Fixture")
+    render(&set, "Fixture", PROGRAM)
 }
 
 /// The book's file at `path`.
@@ -174,11 +198,14 @@ fn the_fixture_s_documentation_passes_its_checks() {
         check_extension(&survey_docs(), [survey(false), survey(true)]),
         Ok(())
     );
+    // The component's documentation links to the host's pages, so it is checked with them.
     let importer = ImporterBuilder::new()
-        .with_component(game())
+        .with_extension(geometry::extension(false).with_docs(geometry_docs()))
+        .expect("an empty importer accepts any extension")
+        .with_component(game().with_docs([input!("game")]))
         .expect("the component's name is free")
         .build();
-    assert_eq!(check(&[input!("game")], "game", &[importer]), Ok(()));
+    assert_eq!(check_host_docs(&host_pages(), &importer), Ok(()));
 }
 
 #[test]
@@ -247,7 +274,7 @@ To [the page](frost:lang.{page}).
     );
     let set = DocSet::complete(&[vec![Docs::new("linking", "a test", markdown)]])
         .expect("the set assembles, the link resolving");
-    let book = render(&set, "Linking");
+    let book = render(&set, "Linking", PROGRAM);
     let expected = format!("[the page](../lang/{}.md)", page.replace('.', "/"));
     let linking = file(&book, "src/ext/linking.md");
     assert!(
@@ -272,7 +299,7 @@ To [the rule](frost:lang.{page}#{name}).
     );
     let set = DocSet::complete(&[vec![Docs::new("linking", "a test", markdown)]])
         .expect("the set assembles, the link resolving");
-    let book = render(&set, "Linking");
+    let book = render(&set, "Linking", PROGRAM);
     let page_file = format!("lang/{}.md", page.replace('.', "/"));
     let expected = format!("[the rule](../{page_file}#section.{name})");
     let linking = file(&book, "src/ext/linking.md");
@@ -287,6 +314,123 @@ To [the rule](frost:lang.{page}#{name}).
     );
 }
 
+/// The headings of the parts of `summary`, a book's table of contents, in order.
+fn part_headings(summary: &str) -> Vec<&str> {
+    summary
+        .lines()
+        .filter_map(|line| line.strip_prefix("# "))
+        .filter(|heading| *heading != "Summary")
+        .collect()
+}
+
+#[test]
+fn the_host_s_pages_are_a_part_headed_by_the_program_after_the_language_reference() {
+    // A configuration with a standard library module, so that its part follows the host's.
+    let importer = ImporterBuilder::new()
+        .with_stdlib(Stdlib::contained(StdlibConfig::default()))
+        .with_component(game().with_docs([input!("game")]))
+        .expect("the component's name is free")
+        .with_extension(geometry::extension(false).with_docs(geometry_docs()))
+        .expect("the extension's name is free")
+        .build();
+    let set =
+        DocSet::from_importer_with_host_pages(&importer, &host_pages()).expect("the set assembles");
+    let book = render(&set, "Fixture", "my-program");
+    let summary = file(&book, "src/SUMMARY.md");
+    assert_eq!(
+        part_headings(summary),
+        [
+            "Introduction",
+            "Language reference",
+            "my-program",
+            "Standard library",
+            "Extensions",
+            "Host",
+        ],
+        "the host's pages come after the language reference, globals and all, and before the standard library:\n{summary}"
+    );
+    let program_part = summary
+        .split("# my-program\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\n# ").next())
+        .expect("the summary has the program's part");
+    assert_eq!(
+        program_part.trim(),
+        [
+            "- [Running scripts](program/running.md)",
+            "    - [Arguments](program/running/arguments.md)",
+            "- [The game, as the fixture plays it](program/game.md)",
+        ]
+        .join("\n"),
+        "each page is listed in order, under `program/`, a page under another nested under it"
+    );
+    let configuration = file(&book, "book.toml");
+    assert!(
+        configuration.contains("\"Fixture\""),
+        "the book keeps its own title: {configuration}"
+    );
+}
+
+#[test]
+fn the_program_s_name_heading_its_part_is_escaped() {
+    let set = DocSet::from_importer_with_host_pages(&configuration(), &host_pages())
+        .expect("the set assembles");
+    let book = render(&set, "Fixture", "*not emphasis*");
+    let summary = file(&book, "src/SUMMARY.md");
+    assert!(
+        summary.contains("# \\*not emphasis\\*\n"),
+        "the heading shows the name as written:\n{summary}"
+    );
+}
+
+#[test]
+fn a_book_without_host_pages_has_no_program_part() {
+    let book = render(
+        &DocSet::complete(&[geometry_docs(), survey_docs()]).expect("the set assembles"),
+        "Fixture",
+        "unused",
+    );
+    let summary = file(&book, "src/SUMMARY.md");
+    assert!(
+        !summary.contains("unused") && !summary.contains("](program/"),
+        "the program's name is unused:\n{summary}"
+    );
+    assert!(
+        !book
+            .files()
+            .any(|(path, _)| path.starts_with("src/program/")),
+        "no page is written under `program/`"
+    );
+}
+
+#[test]
+fn a_host_page_and_a_component_of_one_name_each_have_a_page() {
+    let book = fixture_book();
+    let page = file(&book, "src/program/game.md");
+    let component = file(&book, "src/host/game.md");
+    assert!(
+        page.starts_with("# The game, as the fixture plays it\n"),
+        "the host's page `game` is its own: {page}"
+    );
+    assert!(
+        component.starts_with("# Game\n"),
+        "the component `game` is its own: {component}"
+    );
+    assert!(
+        page.contains("[`game`](../host/game.md)"),
+        "the page links to the component: {page}"
+    );
+    let running = file(&book, "src/program/running.md");
+    assert!(
+        running.contains("[the game's own page](game.md)"),
+        "a link to the page leads to it, not to the component: {running}"
+    );
+    assert!(
+        component.contains("[the host's page](../program/running.md)"),
+        "the component's documentation links to the host's page: {component}"
+    );
+}
+
 #[test]
 fn the_book_s_title_reads_back_from_its_configuration() {
     let set = DocSet::complete(&[]).expect("the core's documentation assembles");
@@ -296,7 +440,7 @@ fn the_book_s_title_reads_back_from_its_configuration() {
         "Tab\t, newline\n, and delete\u{7f}",
         "Non-ASCII: \u{e9}t\u{e9}",
     ] {
-        let book = render(&set, title);
+        let book = render(&set, title, PROGRAM);
         let toml: toml::Table = file(&book, "book.toml")
             .parse()
             .unwrap_or_else(|error| panic!("the configuration for {title:?} is TOML: {error}"));

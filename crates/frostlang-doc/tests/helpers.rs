@@ -1,6 +1,14 @@
 //! Shorthand constructors for the IR nodes the tests build most often.
 
-use frostlang_doc::{Block, Inline};
+use frostlang_doc::{Block, DocumentId, Inline, PageFamily};
+
+/// The identity of the page of `family` named `name`.
+pub(crate) fn page(family: PageFamily, name: &str) -> DocumentId {
+    DocumentId::Page {
+        family,
+        name: name.to_string(),
+    }
+}
 
 /// Plain text reading `content`.
 pub(crate) fn text(content: &str) -> Inline {
