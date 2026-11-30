@@ -1,24 +1,28 @@
 # The frost command
 
-The `frost` command runs Frost scripts from the command line: a script file, code written on the command line, or a script read from standard input.
-It also checks scripts without running them, and starts interactive sessions.
+The `frost` command starts interactive sessions and runs Frost scripts: a script file, code written on the command line, or a script read from standard input.
+It also checks scripts without running them.
 
 This page describes the `frost` program only; other programs that embed Frost ([`lang.overview`]) document their own behavior.
 
 ## Running a script
 
-`frost` takes a script in one of three forms, each followed by any arguments for the script:
+`frost` runs in one of these forms:
 
 ```text
+frost [OPTIONS]
 frost [OPTIONS] SCRIPT [ARGS...]
 frost [OPTIONS] -e CODE [ARGS...]
 frost [OPTIONS] - [ARGS...]
 ```
 
+With no script, `frost` starts an [interactive session](frost:host.frost#interactive-sessions).
+When input is piped in, it runs that input as a script instead, as `frost -` does.
+
+The other three forms each run a script, followed by any arguments for it.
 `SCRIPT` is the path of a script file.
 `-e` runs `CODE` as the script.
 `-` reads the script from standard input.
-With no arguments at all, `frost` also reads its script from standard input, unless standard input is a terminal: then it starts an [interactive session](frost:host.frost#interactive-sessions).
 
 ```sh
 frost greet.frst Ada
@@ -29,8 +33,7 @@ echo 'print(args)' | frost - one two
 [Options](frost:host.frost#options) for `frost` itself go before the script.
 Every word after a script file or `-` is an argument for the script, even one that starts with `-`.
 
-A script with a compile error does not run at all; a script with only warnings runs ([`lang.errors`]).
-`frost` shows warnings only for the script it runs, not for the modules it imports.
+`frost` shows [warnings](frost:lang.errors#warnings-and-advice) only for the script it runs, not for the modules it imports.
 
 A script named like a subcommand, such as a file named `check`, is taken as that subcommand; write `frost run check` to run the file.
 
@@ -45,7 +48,7 @@ print($'hello, ${args[1]}')
 
 ## The `args` Array
 
-The script `frost` runs can read the name `args`, an Array of Strings that `frost` binds before the script runs ([how a host runs a script](frost:lang.overview#how-a-host-runs-a-script)).
+`frost` binds `args`, an Array of Strings, for the script it runs ([how a host runs a script](frost:lang.overview#how-a-host-runs-a-script)).
 Its first element names the script: the script file's path exactly as written, `'-e'` for code given with `-e`, or `'-'` for a script read from standard input.
 The script's arguments follow:
 
@@ -55,7 +58,6 @@ The script's arguments follow:
 | `frost ./tools/greet.frst Ada Lin` | `['./tools/greet.frst', 'Ada', 'Lin']` |
 | `frost -e 'print(args)' Ada` | `['-e', 'Ada']` |
 | `frost - Ada` | `['-', 'Ada']` |
-| `frost`, reading standard input | `['-']` |
 
 An index out of range gives `null` ([array indexes](frost:lang.types.collections#array-indexes)), so `or` supplies a default for a missing argument:
 
@@ -72,12 +74,12 @@ A script that uses `args` is then a compile error, and no arguments may follow t
 
 ## Finding modules
 
-`frost` serves file modules: a script can import another script file as a module ([`lang.modules`]).
+A script can import another Frost file as a module ([`lang.modules`]).
 
 `import('lib.strings')` loads the file `lib/strings.frst`.
 A module name is a list of names separated by `.`: each name before the last is a directory, and the last is the file, with `.frst` added.
 Each name starts with an ASCII letter or underscore, followed by any number of ASCII letters, digits, and underscores.
-A module name of any other form, such as `my-module` or `./utils.frst`, names no file, and importing it raises an error.
+Any other module name names no file, and importing it raises an error.
 
 Names under `std` and `ext` always load the [installed modules](frost:host.frost#installed-modules), never files ([what is importable](frost:lang.modules#what-is-importable)).
 
@@ -95,7 +97,7 @@ FROST_MODULE_PATH=$HOME/frost/lib:/usr/local/share/frost frost tools/report.frst
 
 Here `import('dates')` looks for `tools/dates.frst`, then `dates.frst` in the working directory, then `$HOME/frost/lib/dates.frst`, then `/usr/local/share/frost/dates.frst`, and loads the first that exists.
 
-A module's own imports search the same module directories, so the first is always the directory of the script `frost` runs, never the module's.
+A module's own imports search the same module directories as the script's.
 For example, in `pkg/outer.frst`, `import('inner')` looks for `inner.frst` in the module directories, not for `pkg/inner.frst`.
 To load `pkg/inner.frst`, write `import('pkg.inner')`; it is found under whichever module directory holds `pkg`.
 
@@ -135,7 +137,9 @@ Whatever the script printed before the error stays printed.
 What `frost` does with its argument depends on the argument:
 
 - A String is written to standard error, and the exit status is 1.
-- A Map whose only keys are `message` and `code`, both optional: `message`, a String, is written to standard error, and `code`, an Int from 1 to 255, is the exit status (1 if left out).
+- A Map with `message`, `code`, or both, and no other keys.
+  `message` must be a String; it is written to standard error.
+  `code` must be an Int from 1 to 255; it is the exit status, 1 if left out.
 - Any other value, including a Map that breaks these rules, is written to standard error as the text [`global@debug_dump`] gives for it, and the exit status is 1.
 
 A message is followed by a line break, unless it already ends with one.
@@ -183,7 +187,6 @@ Every optimization is on unless `-O` changes it.
 `SETTINGS` is a list of settings separated by commas, applied from left to right:
 `all` turns every optimization on, `none` turns every one off, and `NAME=true` or `NAME=false` turns on or off the optimization `NAME`.
 In an interactive session, [`:optimize`](frost:host.frost#session-commands) lists the optimizations by name.
-`preset=all` and `preset=none` are other spellings of `all` and `none`.
 `-O` may be given more than once, and each applies after the ones before it.
 For example, this shows the bytecode of a script compiled with only constant folding:
 
@@ -204,7 +207,6 @@ Wherever a subcommand takes a script, `-` names standard input.
 `frost check greet.frst` compiles the script and writes its compile errors and warnings, without running it.
 The exit status is 0 if the script compiles, and 1 if it does not.
 
-The script is compiled with `args` bound, as for a run, unless `--no-args` is given.
 A script written for another host may use names that host binds before the script runs.
 `--scope` gives those names, separated by commas, so that the script compiles as it would there instead of reporting them as not defined:
 
@@ -215,7 +217,7 @@ frost check --scope request,config handler.frst
 ### compile
 
 `frost compile greet.frst -o greet.img` compiles a script, without running it, to the image file that `-o` names.
-`frost greet.img Ada`, or `frost run greet.img Ada`, runs the image without compiling it again; its `args` is `['greet.img', 'Ada']`, as for a script file.
+`frost greet.img Ada`, or `frost run greet.img Ada`, runs the image without compiling it again.
 Only the same version of Frost can run an image.
 A damaged image may crash `frost`, so run only images you trust.
 
@@ -231,6 +233,7 @@ It is needed only for a file named like a subcommand, as in `frost run check`.
 ### list and ast
 
 `frost list greet.frst` prints the bytecode a script compiles to, or that an image holds.
+It takes [`--scope`](frost:host.frost#check), as `check` does.
 `frost ast greet.frst` prints the syntax tree a script parses to.
 Both are for studying how Frost reads and compiles a script; their output may change from one version to the next.
 
@@ -243,7 +246,7 @@ Files of the same names in the directory are replaced; other files are left alon
 ## Interactive sessions
 
 `frost repl` starts an interactive session: you type Frost code, and `frost` runs it and shows its value.
-`frost` with no arguments at a terminal does the same.
+`frost` with no script does the same.
 
 ```text
 ~> def price = 4
@@ -254,12 +257,11 @@ Files of the same names in the directory are replaced; other files are left alon
 Each input runs as soon as it is complete.
 A name an input binds with `def` or `defn` stays bound for the inputs after it, and a later input may bind the same name again.
 A session can import the same modules as a script given with `-e` ([finding modules](frost:host.frost#finding-modules)).
-The session ends at Ctrl-D on an empty line, at `:quit`, or when its input ends.
+The session ends at `:quit` or at Ctrl-D on an empty line.
 
 `frost` shows the value of each input, unless it is `null`.
 A String value is shown quoted.
-What an input prints appears as it would for a script.
-A compile error or a runtime error is shown on standard error, and the session goes on; so does a `fatal`, which ends only that input.
+A compile error, runtime error, or `fatal` is shown, and the session goes on with the next input.
 A session shows no warnings.
 
 The name `results` holds the values of the most recent inputs, oldest first, so `results[-1]` is the latest.
@@ -269,13 +271,27 @@ It keeps up to five unless the [configuration file](frost:host.frost#the-configu
 ### Input over several lines
 
 An input continues onto the next line while a bracket or a multiline String is left open, or while a line ends with `:` or `->`.
-At a terminal, each further line has its own prompt:
+Each further line has its own prompt:
 
 ```text
 ~> defn total(prices) ->
 ..>      prices @ reduce(0, plus)
 ~> total([1, 2, 3])
 6
+```
+
+A line that completes an input runs it at once.
+So a line that starts with `@`, or an `else:` on its own line, starts a new input, though in a script it would continue the line before ([line breaks](frost:lang.lexical#line-breaks)).
+Ending the line before it with `\` continues the input:
+
+```text
+~> [1, 2, 3] \
+..>     @ map($($ * 2))
+[
+    2,
+    4,
+    6
+]
 ```
 
 ### Session commands
@@ -300,17 +316,15 @@ A line that starts with `:` is a command to the session, not Frost code:
 | `:strings` | shows how String values are shown: `quoted` or `plain` |
 | `:strings quoted`, `:strings plain` | shows String values quoted, or as plain text |
 
-`:history`, `:clear-history`, and `:strings` work only in a session with line editing.
-A command's name may be shortened to any start of it that begins no other command's name, as `:q` for `:quit`.
+A command may be shortened to its first few letters, as long as no other command starts with them: `:q` for `:quit`.
 
 ### Line editing and history
 
-At a terminal, a session edits lines with the usual Emacs-style keys, or Vi-style keys if the configuration file asks for them.
+A session edits lines with the usual Emacs-style keys, or Vi-style keys if the configuration file asks for them.
 Some keys worth knowing:
 
 - Up and Down move through earlier inputs, and Ctrl-R searches them.
 - Ctrl-C discards the input being typed, and stops an input that is running.
-- Ctrl-D on an empty line ends the session.
 - Ctrl-O opens the input being typed in the editor that the environment variable `VISUAL` or `EDITOR` names.
 
 The history is kept from one session to the next, in this file:
@@ -323,8 +337,7 @@ The history is kept from one session to the next, in this file:
 
 If that file cannot be read, the history lasts only for the session.
 
-`frost repl --basic` reads plain lines, without line editing or history, even at a terminal.
-A session does the same when its standard input or standard output is not a terminal, as when input is piped in.
+With `frost repl --basic`, or when input is piped in, a session reads plain lines: there is no line editing or history, the [`terminal` settings](frost:host.frost#the-configuration-file) do not apply, and `:history`, `:clear-history`, and `:strings` are unavailable.
 
 ### The configuration file
 
@@ -371,7 +384,6 @@ export def terminal = {prompt, edit_mode: 'vi'}
 Each of the three prompts is a String, or a function that takes a Map and returns a String.
 The Map holds `number`, the number of the input in the session, from 1; `failed`, whether the input before it failed; and `cwd`, the working directory, or `null` if it cannot be read.
 A prompt replaces the default entirely, colors included.
-The `terminal` settings apply only in a session with line editing.
 
 The configuration file runs apart from the session, so the names it binds are not bound in the session.
 It may import only [`std.string`], [`std.math`], and `repl`, which helps color the prompts.
@@ -383,12 +395,14 @@ The file and its functions run under small limits, so a prompt function that run
 `:config reload` reads the file again and applies `results_kept` and the `terminal` settings, but not `preload`.
 `:reset` applies the `session` settings again, `preload` included.
 
-A setting left out, or `null`, keeps its default.
-A problem with the file is shown, and the session goes on without it:
+A setting left out, or `null`, takes its default.
+With no file, every setting does.
 
-- With no file, nothing is set.
+A problem with the file is shown, and the session goes on:
+
 - A file that cannot be read, does not compile, or raises an error sets nothing.
-- An unknown setting, or a setting of the wrong type, makes its Map, `session` or `terminal`, set nothing; the other still applies.
+  At `:config reload`, the settings then stay as they were.
+- An unknown setting, or a setting with a value it does not accept, makes its Map, `session` or `terminal`, set nothing: all of that Map's settings take their defaults.
+  The other Map still applies.
+- A preload that fails is reported, and the other preloads still apply.
 - A prompt function that raises an error, or returns anything but a String, is reported, and the default prompt is used from then on.
-
-When `:config reload` finds a problem that sets nothing, the settings stay as they were.
