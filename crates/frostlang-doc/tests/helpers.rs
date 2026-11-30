@@ -27,3 +27,17 @@ pub(crate) fn paragraph(content: &str) -> Block {
         text: vec![text(content)],
     }
 }
+
+/// The name of each section in `blocks` that has one, at any depth, in the order written.
+pub(crate) fn section_names<L>(blocks: &[Block<L>]) -> Vec<String> {
+    blocks
+        .iter()
+        .flat_map(|block| match block {
+            Block::Section { name, content, .. } => {
+                name.iter().cloned().chain(section_names(content)).collect()
+            }
+            Block::Entry { body, .. } | Block::Type { body, .. } => section_names(body),
+            _ => Vec::new(),
+        })
+        .collect()
+}

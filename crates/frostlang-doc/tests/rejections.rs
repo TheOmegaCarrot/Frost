@@ -1130,6 +1130,191 @@ B.
     );
 }
 
+/// The fragment of the error for a section named as another of its document already is.
+const SECTION_NAMED_TWICE: &str = "another section of the document is named";
+
+#[test]
+fn a_section_named_as_another_of_its_document_is_rejected() {
+    // Each error names the name the two headings make.
+    let cases = [
+        in_body(
+            "same heading",
+            r"## Text
+
+A.
+
+## Text
+
+B.
+",
+            "another section of the document is named `text`",
+            5,
+            1,
+        ),
+        in_body(
+            "headings differing in case and punctuation",
+            r"## Writing text
+
+A.
+
+### Writing: *text*!
+
+B.
+",
+            "another section of the document is named `writing-text`",
+            5,
+            1,
+        ),
+        in_body(
+            "heading of code making the name of one of text",
+            r"## Rest parameters
+
+A.
+
+## `rest` parameters
+
+B.
+",
+            "another section of the document is named `rest-parameters`",
+            5,
+            1,
+        ),
+    ];
+    check(&cases, read_page);
+    // A module's sections are unique together with those within its entries and types.
+    check(
+        &[
+            in_body(
+                "within an entry, as another outside it",
+                r"## Notes
+
+A.
+
+## `seed`
+
+Seeds.
+
+### Notes
+
+B.
+",
+                SECTION_NAMED_TWICE,
+                9,
+                1,
+            ),
+            in_body(
+                "within two types",
+                r"## `rng` {.type}
+
+A generator.
+
+### Errors
+
+A.
+
+## `pen` {.type}
+
+A pen.
+
+### Errors
+
+B.
+",
+                SECTION_NAMED_TWICE,
+                13,
+                1,
+            ),
+        ],
+        read_module,
+    );
+}
+
+#[test]
+fn a_malformed_link_to_a_section_is_rejected() {
+    check(
+        &[
+            in_body(
+                "no path",
+                "[a](frost:#rest-parameters)\n",
+                "names its document's path",
+                1,
+                1,
+            ),
+            in_body(
+                "no name",
+                "[a](frost:lang.functions#)\n",
+                "followed by a section's name",
+                1,
+                1,
+            ),
+            in_body(
+                "a disambiguator",
+                "Before [a](frost:item@lang.functions#rest-parameters)\n",
+                "without a disambiguator",
+                1,
+                8,
+            ),
+            in_body(
+                "a shortcut",
+                "[`lang.functions#rest-parameters`]\n",
+                "not as a shortcut",
+                1,
+                1,
+            ),
+            in_body(
+                "uppercase",
+                "[a](frost:lang.functions#Rest-parameters)\n",
+                "`Rest-parameters` is no section's name",
+                1,
+                1,
+            ),
+            in_body(
+                "a space",
+                "[a](<frost:lang.functions#rest parameters>)\n",
+                "`rest parameters` is no section's name",
+                1,
+                1,
+            ),
+            in_body(
+                "a doubled `-`",
+                "[a](frost:lang.functions#rest--parameters)\n",
+                "is no section's name",
+                1,
+                1,
+            ),
+            in_body(
+                "a leading `-`",
+                "[a](frost:lang.functions#-rest)\n",
+                "is no section's name",
+                1,
+                1,
+            ),
+            in_body(
+                "a trailing `-`",
+                "[a](frost:lang.functions#rest-)\n",
+                "is no section's name",
+                1,
+                1,
+            ),
+            in_body(
+                "a second `#`",
+                "[a](frost:lang.functions#rest#parameters)\n",
+                "is no section's name",
+                1,
+                1,
+            ),
+            in_body(
+                "non-ASCII",
+                "[a](frost:lang.functions#caf\u{e9})\n",
+                "is no section's name",
+                1,
+                1,
+            ),
+        ],
+        read_page,
+    );
+}
+
 #[test]
 fn an_error_position_counts_characters_not_bytes() {
     check(

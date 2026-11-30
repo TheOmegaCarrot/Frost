@@ -2,7 +2,7 @@
 
 Shapes and their *measures*. See also [the guide](https://example.com/guide).
 
-## Measuring
+## Measuring {#section.measuring}
 
 ### `double` {#item.double}
 
@@ -42,6 +42,8 @@ The origin, a point. Compare [`ext.survey.measure`](survey.md#item.measure).
 
 \: A colon begins this paragraph, as mdbook would read a definition.
 
+It is where [measuring](#section.measuring) begins.
+
 ## Type `pen` {#type.pen}
 
 A pen, whose title is not `\{{#title Replaced}}`.
@@ -73,3 +75,11 @@ geometry.pen.ink()
 ```toml
 sides = 3
 ```
+
+#### Ink: `blue`, or *black*? {#section.ink-blue-or-black}
+
+A section within an entry, its name made from code and emphasis.
+
+#### ?\!
+
+A section whose name is empty, which no link names.

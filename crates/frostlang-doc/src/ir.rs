@@ -72,8 +72,13 @@ impl<L> Block<L> {
             Self::Example { code, expect } => Block::Example { code, expect },
             Self::Code { language, code } => Block::Code { language, code },
             Self::Signature { path, forms } => Block::Signature { path, forms },
-            Self::Section { title, content } => Block::Section {
+            Self::Section {
+                title,
+                name,
+                content,
+            } => Block::Section {
                 title: map_inlines(title, f),
+                name,
                 content: map_blocks(content, f),
             },
             Self::Entry {
@@ -145,6 +150,51 @@ impl<L> Inline<L> {
     }
 }
 
+/// The name of a section titled `title` (see [`Block::Section`]), if it is not empty.
+pub(crate) fn section_name<L>(title: &[Inline<L>]) -> Option<String> {
+    let mut text = String::new();
+    push_plain_text(title, &mut text);
+    name_from_text(&text)
+}
+
+/// Appends the plain text of `inlines` to `text`: each element's text, a code span's code, and a link's text.
+fn push_plain_text<L>(inlines: &[Inline<L>], text: &mut String) {
+    for inline in inlines {
+        match inline {
+            Inline::Text { text: plain } => text.push_str(plain),
+            Inline::Code { code } => text.push_str(code),
+            Inline::Emphasis { text: inner }
+            | Inline::Strong { text: inner }
+            | Inline::Link { text: inner, .. } => push_plain_text(inner, text),
+        }
+    }
+}
+
+/// The name of a section whose title's plain text is `text`, if it is not empty:
+/// its ASCII letters and digits, lowercased, each run of other characters between them one `-`.
+pub(crate) fn name_from_text(text: &str) -> Option<String> {
+    let name = text
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect::<Vec<_>>()
+        .join("-");
+    (!name.is_empty()).then_some(name)
+}
+
+/// A Frost link's destination after the scheme, as written, split into what comes before any `#` and the section's name after it.
+pub(crate) fn split_section(written: &str) -> (&str, Option<&str>) {
+    match written.split_once('#') {
+        Some((path, section)) => (path, Some(section)),
+        None => (written, None),
+    }
+}
+
+/// A link to the section named `section` of the document at `path`, as its destination after the scheme writes it.
+pub(crate) fn written_section_link(path: &str, section: &str) -> String {
+    format!("{path}#{section}")
+}
+
 fn map_blocks<L, M, F: FnMut(L) -> M>(blocks: Vec<Block<L>>, f: &mut F) -> Vec<Block<M>> {
     blocks.into_iter().map(|block| block.map_with(f)).collect()
 }
@@ -192,6 +242,11 @@ pub enum Block<L = LinkTarget> {
     Section {
         /// The heading's text.
         title: Vec<Inline<L>>,
+        /// The name a [`LinkTarget::Section`] names the section by, made from its title as the crate documentation's
+        /// [Markdown](crate#the-markdown) states, as `rest-parameters` for the title `Rest parameters`;
+        /// `None` where the title makes no name.
+        #[serde(serialize_with = "as_nullable")]
+        name: Option<String>,
         /// The content under the heading.
         content: Vec<Block<L>>,
     },
@@ -336,10 +391,10 @@ pub enum Inline<L = LinkTarget> {
 }
 
 /// What a link points to.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LinkTarget {
-    /// Something documented in Frost's documentation, by its path:
+    /// Something documented in Frost's documentation, other than a section (see [`LinkTarget::Section`]), by its path:
     /// `[text](frost:path)`, or the shortcut ``[`path`]``, the path perhaps with a disambiguator, as `type@u64`.
     Frost {
         /// The path, without its disambiguator.
@@ -347,6 +402,17 @@ pub enum LinkTarget {
         /// What kind of thing the path names, where the link says.
         #[serde(serialize_with = "as_nullable")]
         disambiguator: Option<Disambiguator>,
+    },
+    /// A section of a document in Frost's documentation, by the document's path and the section's name:
+    /// `[text](frost:path#section)`, as `[text](frost:lang.functions#rest-parameters)`.
+    ///
+    /// Its Frost form's `kind` is `frost_section`, since a [`Block::Section`]'s `kind` is `section`.
+    #[serde(rename = "frost_section")]
+    Section {
+        /// The document's path.
+        path: String,
+        /// The section's [name](Block::Section::name).
+        section: String,
     },
     /// Anything else, by its URL.
     Url {
@@ -359,7 +425,8 @@ pub enum LinkTarget {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ResolvedLink {
-    /// Something documented in Frost's documentation, as a [`LinkTarget::Frost`] names it.
+    /// Something documented in Frost's documentation, other than a section (see [`ResolvedLink::Section`]),
+    /// as a [`LinkTarget::Frost`] names it.
     Frost {
         /// The path, as written, without its disambiguator.
         path: String,
@@ -367,6 +434,20 @@ pub enum ResolvedLink {
         #[serde(serialize_with = "as_nullable")]
         disambiguator: Option<Disambiguator>,
         /// What the path names, or `None` where the set leaves it out
+        /// (see [`Resolution::Unavailable`](crate::Resolution::Unavailable)): then a renderer shows the link's text alone.
+        #[serde(serialize_with = "as_nullable")]
+        target: Option<Target>,
+    },
+    /// A section of a document in Frost's documentation, as a [`LinkTarget::Section`] names it.
+    ///
+    /// Its Frost form's `kind` is `frost_section`, as for a [`LinkTarget::Section`].
+    #[serde(rename = "frost_section")]
+    Section {
+        /// The document's path, as written.
+        path: String,
+        /// The section's name, as written.
+        section: String,
+        /// The section, a [`Target::Section`], or `None` where the set leaves it out
         /// (see [`Resolution::Unavailable`](crate::Resolution::Unavailable)): then a renderer shows the link's text alone.
         #[serde(serialize_with = "as_nullable")]
         target: Option<Target>,

@@ -15,4 +15,5 @@ mod namespaces;
 mod rejections;
 mod resolved_set;
 mod round_trip;
+mod sections;
 mod signatures;

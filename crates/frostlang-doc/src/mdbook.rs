@@ -50,7 +50,7 @@ impl Book {
 /// The document of a namespace sits under its module's, as `ext/formats/json.md`.
 ///
 /// Each Frost link leads to the page, and the heading, of its target;
-/// a link to something the set leaves out (see [`ResolvedLink::Frost`]) is rendered as its text.
+/// a link to something the set leaves out (see [`ResolvedLink::Frost`] and [`ResolvedLink::Section`]) is rendered as its text.
 pub fn render(set: &DocSet, title: &str) -> Book {
     let mut files = BTreeMap::new();
     files.insert("book.toml".to_string(), book_toml(title));
@@ -63,8 +63,8 @@ pub fn render(set: &DocSet, title: &str) -> Book {
     Book { files }
 }
 
-/// Headings as a page of a book spells them: an entry's or type's carries its anchor (see [`entry_anchor`] and [`type_anchor`]),
-/// and a type's names it as a type.
+/// Headings as a page of a book spells them: an entry's, type's, or named section's carries its anchor
+/// (see [`entry_anchor`], [`type_anchor`], and [`section_anchor`]), and a type's names it as a type.
 struct BookHeadings;
 
 impl Headings for BookHeadings {
@@ -83,6 +83,13 @@ impl Headings for BookHeadings {
             type_anchor(name)
         )
     }
+
+    fn section_heading(&self, title: String, name: Option<&str>) -> String {
+        match name {
+            Some(name) => format!("{title} {{#{}}}", section_anchor(name)),
+            None => title,
+        }
+    }
 }
 
 // Anchors hold a `.`, which no heading id mdbook makes from a heading's text does, so they never collide with those.
@@ -95,6 +102,11 @@ fn entry_anchor(path: &str) -> String {
 /// The anchor of a type's heading: `type.` and its name, as `type.rng`.
 fn type_anchor(name: &str) -> String {
     format!("type.{name}")
+}
+
+/// The anchor of a section's heading: `section.` and its name, as `section.rest-parameters`.
+fn section_anchor(name: &str) -> String {
+    format!("section.{name}")
 }
 
 /// The book's configuration, naming its title.
@@ -325,8 +337,13 @@ impl PageRenderer<'_> {
                 language: None,
                 code: emit::signature_lines(path, forms),
             },
-            Block::Section { title, content } => Block::Section {
+            Block::Section {
+                title,
+                name,
+                content,
+            } => Block::Section {
                 title: self.inlines(title),
+                name: name.clone(),
                 content: self.blocks(content),
             },
             Block::Entry {
@@ -392,8 +409,13 @@ impl PageRenderer<'_> {
                     ResolvedLink::Frost {
                         target: Some(target),
                         ..
+                    }
+                    | ResolvedLink::Section {
+                        target: Some(target),
+                        ..
                     } => self.url(target),
-                    ResolvedLink::Frost { target: None, .. } => return self.inlines(text),
+                    ResolvedLink::Frost { target: None, .. }
+                    | ResolvedLink::Section { target: None, .. } => return self.inlines(text),
                 };
                 vec![Inline::Link {
                     target: LinkTarget::Url { url },
@@ -409,6 +431,7 @@ impl PageRenderer<'_> {
             Target::Document { document } => (document, None),
             Target::Entry { document, path } => (document, Some(entry_anchor(path))),
             Target::Type { document, name } => (document, Some(type_anchor(name))),
+            Target::Section { document, name } => (document, Some(section_anchor(name))),
         };
         let file = page_file(document);
         match anchor {

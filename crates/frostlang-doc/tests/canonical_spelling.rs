@@ -27,6 +27,7 @@ fn write(body: Vec<Block>) -> String {
 fn headings_take_their_level_from_nesting() {
     let written = write(vec![Block::Section {
         title: vec![text("Section")],
+        name: Some("section".to_string()),
         content: vec![
             Block::Type {
                 name: "rng".to_string(),

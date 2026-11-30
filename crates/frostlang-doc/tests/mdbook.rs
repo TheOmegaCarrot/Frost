@@ -9,6 +9,7 @@ use frostlang_doc::mdbook::{Book, render};
 use frostlang_doc::{DocSet, check, check_extension};
 
 use crate::geometry;
+use crate::helpers::section_names;
 
 /// The environment variable that, when set, rewrites the golden book from the fixture instead of comparing with it.
 const BLESS: &str = "FROSTDOC_BLESS";
@@ -252,6 +253,37 @@ To [the page](frost:lang.{page}).
     assert!(
         linking.contains(&expected),
         "the link leads up from `ext/` to the page: {linking}"
+    );
+}
+
+#[test]
+fn a_link_to_a_section_of_a_page_leads_to_its_heading_s_anchor() {
+    let set = DocSet::complete(&[]).expect("the core's documentation assembles");
+    let (page, name) = set
+        .language()
+        .iter()
+        .find_map(|page| Some((page.name.clone(), section_names(&page.body).pop()?)))
+        .expect("a page about the language has a section");
+    let markdown = format!(
+        r"# Linking
+
+To [the rule](frost:lang.{page}#{name}).
+"
+    );
+    let set = DocSet::complete(&[vec![Docs::new("linking", "a test", markdown)]])
+        .expect("the set assembles, the link resolving");
+    let book = render(&set, "Linking");
+    let page_file = format!("lang/{}.md", page.replace('.', "/"));
+    let expected = format!("[the rule](../{page_file}#section.{name})");
+    let linking = file(&book, "src/ext/linking.md");
+    assert!(
+        linking.contains(&expected),
+        "the link leads up from `ext/` to the page's section: {linking}"
+    );
+    let heading = format!(" {{#section.{name}}}\n");
+    assert!(
+        file(&book, &format!("src/{page_file}")).contains(&heading),
+        "the section's heading carries its anchor, {heading:?}"
     );
 }
 

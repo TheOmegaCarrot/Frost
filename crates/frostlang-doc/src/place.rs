@@ -102,6 +102,13 @@ pub enum Target {
         /// The type's name.
         name: String,
     },
+    /// A section of a document, by its name (see [`Block::Section`](crate::Block::Section)).
+    Section {
+        /// The document.
+        document: DocumentId,
+        /// The section's name.
+        name: String,
+    },
 }
 
 impl Target {
@@ -110,7 +117,8 @@ impl Target {
         match self {
             Self::Document { document }
             | Self::Entry { document, .. }
-            | Self::Type { document, .. } => document,
+            | Self::Type { document, .. }
+            | Self::Section { document, .. } => document,
         }
     }
 }
@@ -119,6 +127,9 @@ impl fmt::Display for Target {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (document, path) = match self {
             Self::Document { document } => return write!(f, "{document}"),
+            Self::Section { document, name } => {
+                return write!(f, "the section `{name}` of {document}");
+            }
             Self::Entry { document, path } => (document, path),
             Self::Type { document, name } => (document, name),
         };

@@ -4,6 +4,7 @@ use frostlang::is_identifier_like_and_not_keyword;
 
 use crate::expect;
 use crate::ingest::{FROST_SCHEME, ILLUSTRATIVE, SIGNATURE, TESTED, TYPE_CLASS};
+use crate::ir::written_section_link;
 use crate::{Alignment, Block, CallForm, Disambiguator, Document, Inline, LinkTarget};
 
 impl Document {
@@ -18,12 +19,14 @@ impl Document {
     }
 }
 
-/// How the heading of an entry or a type is spelled: everything else in a document has one spelling.
+/// How the heading of an entry, a type, or a section is spelled: everything else in a document has one spelling.
 pub(crate) trait Headings {
     /// The heading text of the entry at `path`.
     fn entry_heading(&self, path: &str) -> String;
     /// The heading text of the type named `name`.
     fn type_heading(&self, name: &str) -> String;
+    /// The heading text of a section whose title is written `title`, and whose name is `name`, if it has one.
+    fn section_heading(&self, title: String, name: Option<&str>) -> String;
 }
 
 /// Headings as the source spells them, so that the Markdown reads back as the document.
@@ -36,6 +39,10 @@ impl Headings for CanonicalHeadings {
 
     fn type_heading(&self, name: &str) -> String {
         format!("{} {{.{TYPE_CLASS}}}", heading_code_span(name))
+    }
+
+    fn section_heading(&self, title: String, _: Option<&str>) -> String {
+        title
     }
 }
 
@@ -78,8 +85,14 @@ fn blocks(chunks: &mut Vec<String>, body: &[Block], level: usize, headings: &dyn
     for block in body {
         let mut marker_written = None;
         match block {
-            Block::Section { title, content } => {
-                chunks.push(heading(level + 1, &inlines(title, InlineContext::LINE)));
+            Block::Section {
+                title,
+                name,
+                content,
+            } => {
+                let title =
+                    headings.section_heading(inlines(title, InlineContext::LINE), name.as_deref());
+                chunks.push(heading(level + 1, &title));
                 blocks(chunks, content, level + 1, headings);
             }
             Block::Entry {
@@ -545,6 +558,14 @@ fn link(
                 ),
             }
         }
+        // Always inline: no shortcut names a section.
+        LinkTarget::Section { path, section } => format!(
+            "[{link_text}]({})",
+            destination(
+                &format!("{FROST_SCHEME}{}", written_section_link(path, section)),
+                context.cell
+            )
+        ),
         LinkTarget::Url { url } => {
             format!("[{link_text}]({})", destination(url, context.cell))
         }

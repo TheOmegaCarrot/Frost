@@ -9,10 +9,10 @@ use serde::{Serialize, Serializer};
 use crate::assembly::{Assembly, LinkTable, ModuleToAssemble};
 use crate::documents::{Completeness, DocumentedModule, Documents};
 use crate::failure::CheckError;
-use crate::ir::as_nullable;
+use crate::ir::{as_nullable, split_section};
 use crate::items::{ItemKind, Items};
 use crate::place::{DocumentId, Target};
-use crate::resolve::{Resolution, Resolver};
+use crate::resolve::{Resolution, Resolver, scope_of};
 use crate::{Block, Disambiguator, Document, LinkTarget, ResolvedLink};
 
 /// The documentation of a whole build of Frost: the globals, the pages about the language, and modules,
@@ -190,13 +190,19 @@ impl DocSet {
         self.documents.get(document)
     }
 
-    /// The [`Block::Entry`] or [`Block::Type`] that `target` names, if the set holds it.
+    /// The [`Block::Entry`], [`Block::Type`], or [`Block::Section`] that `target` names, if the set holds it.
     /// `None` for a [`Target::Document`], whose content [`content`](Self::content) gives.
     pub fn block(&self, target: &Target) -> Option<&Block<ResolvedLink>> {
         let content = self.content(target.document())?;
-        entry_and_type_blocks(target.document(), &content.body)
-            .into_iter()
-            .find_map(|(block_target, block)| (block_target == *target).then_some(block))
+        match target {
+            Target::Document { .. } => None,
+            Target::Section { name, .. } => section_block(&content.body, name),
+            Target::Entry { .. } | Target::Type { .. } => {
+                entry_and_type_blocks(target.document(), &content.body)
+                    .into_iter()
+                    .find_map(|(block_target, block)| (block_target == *target).then_some(block))
+            }
+        }
     }
 
     /// Everything the set documents: each document, in reading order, followed by its entries and types in the order written,
@@ -205,7 +211,7 @@ impl DocSet {
         &self.index
     }
 
-    /// The set's record of `target`, if the set holds it.
+    /// The set's record of `target`, if it is a document, an entry, or a type the set holds.
     pub fn record(&self, target: &Target) -> Option<&IndexRecord> {
         self.positions
             .get(target)
@@ -233,14 +239,16 @@ impl DocSet {
     /// `global@` looks among the globals alone, ahead of the module's own names, as `global@map`.
     /// A path whose `@` follows no disambiguator is [`Resolution::Broken`].
     ///
-    /// This takes a path as written; for a link's parts, [`resolve_link`](Self::resolve_link) takes them,
+    /// A path may end with `#` and a section's name, as `lang.functions#rest-parameters`,
+    /// naming that section of the document the rest of the path names (see [`resolve_section_link`](Self::resolve_section_link)).
+    /// Such a path with a disambiguator is [`Resolution::Broken`].
+    ///
+    /// This takes a path as written; for a link's parts, [`resolve_link`](Self::resolve_link)
+    /// and [`resolve_section_link`](Self::resolve_section_link) take them,
     /// and for a path written in no document, [`lookup`](Self::lookup).
     /// The set's own links are already resolved: each [`ResolvedLink`] names its target.
     pub fn resolve(&self, from: &DocumentId, path: &str) -> Resolution {
-        match Disambiguator::split(path) {
-            Ok((disambiguator, path)) => self.resolver.resolve_link(from, disambiguator, path),
-            Err(_) => Resolution::Broken,
-        }
+        self.resolve_written(Some(from), path)
     }
 
     /// What the Frost link to `path` with `disambiguator`, written in `from`, points to,
@@ -254,13 +262,47 @@ impl DocSet {
         self.resolver.resolve_link(from, disambiguator, path)
     }
 
+    /// What the link to the section named `section` (see [`Block::Section`]) of the document at `path`, written in `from`, points to,
+    /// as [`resolve`](Self::resolve) gives for `path#section`.
+    ///
+    /// `path` resolves as [`resolve`](Self::resolve) gives, keeping at each step only documents, as only a document has sections;
+    /// so a namespace with a document of its own is found even where a type shares its name.
+    /// A `path` naming no document, or a document with no section named `section`, is [`Resolution::Broken`];
+    /// one naming several documents is [`Resolution::Ambiguous`], with each document.
+    /// A section within an entry the set leaves out is [`Resolution::Unavailable`].
+    pub fn resolve_section_link(&self, from: &DocumentId, path: &str, section: &str) -> Resolution {
+        self.resolver
+            .resolve_section_link(from, path, section)
+            .into()
+    }
+
     /// What `path` points to, written in no document, as by a reader asking for documentation by name.
     /// It resolves as [`resolve`](Self::resolve) gives from a page about the language:
-    /// only an absolute path names anything, as `map`, `std.random.seed`, or `lang.overview`.
+    /// only an absolute path names anything, as `map`, `std.random.seed`, `lang.overview`, or `lang.functions#rest-parameters`.
     pub fn lookup(&self, path: &str) -> Resolution {
-        match Disambiguator::split(path) {
-            Ok((disambiguator, path)) => self.resolver.resolve_within(None, disambiguator, path),
-            Err(_) => Resolution::Broken,
+        self.resolve_written(None, path)
+    }
+
+    /// What `written`, a path as written and perhaps ending in `#` and a section's name, points to from `from`,
+    /// or from no document (resolving as from a page) for `None`.
+    /// A path with a `@` naming no disambiguator is [`Resolution::Broken`],
+    /// and so is a path to a section with a disambiguator.
+    fn resolve_written(&self, from: Option<&DocumentId>, written: &str) -> Resolution {
+        let (path, section) = split_section(written);
+        let Ok((disambiguator, path)) = Disambiguator::split(path) else {
+            return Resolution::Broken;
+        };
+        let scope = from.and_then(scope_of);
+        match (section, disambiguator) {
+            (None, _) => self
+                .resolver
+                .resolve_within(scope.as_ref(), disambiguator, path),
+            (Some(section), None) => self
+                .resolver
+                .resolve_section_within(scope.as_ref(), path, section)
+                .into(),
+            // A link to a section names its document by a path alone.
+            (Some(_), Some(_)) => Resolution::Broken,
         }
     }
 }
@@ -334,7 +376,7 @@ fn document_records(
     let block_records = blocks.into_iter().map(|(target, _)| {
         let item_kind = match &target {
             Target::Entry { path, .. } => items.and_then(|items| items.kind(path)),
-            Target::Document { .. } | Target::Type { .. } => None,
+            Target::Document { .. } | Target::Type { .. } | Target::Section { .. } => None,
         };
         IndexRecord { target, item_kind }
     });
@@ -360,23 +402,52 @@ fn resolve_documents(
 ) -> Documents<ResolvedLink> {
     documents.map(|document, content| {
         let targets = &link_tables[document];
-        content.map_links(|link| match link {
-            LinkTarget::Url { url } => ResolvedLink::Url { url },
-            LinkTarget::Frost {
-                path,
-                disambiguator,
-            } => {
-                // With no failures, every link of the document has its target.
-                let key = (disambiguator, path);
-                let target = targets[&key].clone();
-                let (disambiguator, path) = key;
-                ResolvedLink::Frost {
+        content.map_links(|link| {
+            // With no failures, every Frost link of the document has its target, where a URL has none.
+            let found = targets.get(&link).cloned();
+            let target = || found.expect("every Frost link of the document has its target");
+            match link {
+                LinkTarget::Url { url } => ResolvedLink::Url { url },
+                LinkTarget::Frost {
                     path,
                     disambiguator,
-                    target,
-                }
+                } => ResolvedLink::Frost {
+                    path,
+                    disambiguator,
+                    target: target(),
+                },
+                LinkTarget::Section { path, section } => ResolvedLink::Section {
+                    path,
+                    section,
+                    target: target(),
+                },
             }
         })
+    })
+}
+
+/// The section named `name` in `blocks`, at any depth, if there is one.
+fn section_block<'a, L>(blocks: &'a [Block<L>], name: &str) -> Option<&'a Block<L>> {
+    blocks.iter().find_map(|block| match block {
+        Block::Section {
+            name: section_name,
+            content,
+            ..
+        } => {
+            if section_name.as_deref() == Some(name) {
+                Some(block)
+            } else {
+                section_block(content, name)
+            }
+        }
+        Block::Entry { body, .. } | Block::Type { body, .. } => section_block(body, name),
+        // A list item holds no heading.
+        Block::List { .. }
+        | Block::Paragraph { .. }
+        | Block::Example { .. }
+        | Block::Code { .. }
+        | Block::Signature { .. }
+        | Block::Table { .. } => None,
     })
 }
 

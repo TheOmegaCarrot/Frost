@@ -276,7 +276,7 @@ datetime.instant('2024-03-16', 'Asia/Tokyo')
 #= {result: 1710514800000000}
 ```
 
-## Text
+## Writing text
 
 These functions write a time value as standard text, which the other functions read back.
 To write in another form, use [`format`].

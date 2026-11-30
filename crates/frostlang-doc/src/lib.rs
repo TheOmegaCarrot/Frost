@@ -52,6 +52,11 @@
 //!   Each type is documented once.
 //! - Any other heading begins a section. A heading is at most one level deeper than the one before it, as `###` under `##`.
 //!   A heading has no attributes but `{.type}`; a literal `{` or `}` at its end is escaped, as `\{`.
+//!   A section's name, which links name it by, is made from its heading's text, a code span giving its code:
+//!   the ASCII letters and digits, lowercased, with each run of other characters between them one `-`,
+//!   as `rest-parameters` for `Rest parameters`, or `binding-with-as` for ``Binding with `as` ``.
+//!   No two sections of a document, wherever they are in it, have the same name.
+//!   A heading with no ASCII letter or digit gives its section no name, so no link names it.
 //! - A `frost` fence is an example, tested by running it.
 //!   It ends with its expectation: lines beginning `#=`, which together are a Frost Map.
 //!   The Map holds `result`, the value expected, or `raises`, a fragment of the expected error's message or an Array of them, none blank.
@@ -70,6 +75,8 @@
 //!   The shortcut ``[`path`]`` is a Frost link too. [`DocSet::resolve`] gives what a path may name.
 //!   A path may begin with a [`Disambiguator`], as ``[`type@u64`]``, where it alone could name several things;
 //!   a shortcut shows the path without it.
+//!   A link to a section names its document's path, then `#` and the section's name, as `[text](frost:lang.functions#rest-parameters)`:
+//!   always inline, never as a shortcut, and without a disambiguator. [`DocSet::resolve_section_link`] gives what it names.
 //! - Paragraphs, bullet and numbered lists, tables, code spans, emphasis, and strong emphasis are as CommonMark has them.
 //!   A table row has no more cells than its header; a `|` in a cell is escaped, as `\|`.
 //!

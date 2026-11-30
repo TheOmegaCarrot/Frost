@@ -6,6 +6,7 @@ use frostlang::Arity;
 use frostlang::docs::DocsSource;
 
 use crate::ingest::SIGNATURE;
+use crate::ir::written_section_link;
 use crate::place::{DocumentId, Location, Target};
 use crate::{Disambiguator, IngestError, ItemKind};
 
@@ -173,14 +174,14 @@ pub enum Problem {
         /// The Function's arity.
         arity: Arity,
     },
-    /// A Frost link resolves to nothing.
+    /// A Frost link to a path, not a section, resolves to nothing.
     BrokenLink {
         /// The link's path, without its disambiguator.
         path: String,
         /// The link's disambiguator, if it has one.
         disambiguator: Option<Disambiguator>,
     },
-    /// A Frost link resolves to several things.
+    /// A Frost link to a path, not a section, resolves to several things.
     AmbiguousLink {
         /// The link's path, without its disambiguator.
         path: String,
@@ -188,6 +189,31 @@ pub enum Problem {
         disambiguator: Option<Disambiguator>,
         /// What it may point to.
         candidates: Vec<Candidate>,
+    },
+    /// A link to a section names no document by its path: it names an entry, a type, or nothing.
+    BrokenSectionLink {
+        /// The document's path, as the link writes it.
+        path: String,
+        /// The section's name.
+        section: String,
+    },
+    /// A link to a section names a document that has no section of that name.
+    UnknownSection {
+        /// The document's path, as the link writes it.
+        path: String,
+        /// The section's name.
+        section: String,
+        /// The document the path names.
+        document: DocumentId,
+    },
+    /// A link to a section names several documents by its path.
+    AmbiguousSectionLink {
+        /// The documents' path, as the link writes it.
+        path: String,
+        /// The section's name.
+        section: String,
+        /// Each document the path names.
+        documents: Vec<DocumentId>,
     },
 }
 
@@ -345,6 +371,33 @@ impl fmt::Display for Problem {
                     f,
                     "the link to `{written}` may point to any of {}",
                     candidates.join("; ")
+                )
+            }
+            Self::BrokenSectionLink { path, section } => write!(
+                f,
+                "the link to `{}` resolves to nothing: `{path}` names no document, and only a document has sections",
+                written_section_link(path, section)
+            ),
+            Self::UnknownSection {
+                path,
+                section,
+                document,
+            } => write!(
+                f,
+                "the link to `{}` names no section of {document}",
+                written_section_link(path, section)
+            ),
+            Self::AmbiguousSectionLink {
+                path,
+                section,
+                documents,
+            } => {
+                let documents: Vec<String> = documents.iter().map(ToString::to_string).collect();
+                write!(
+                    f,
+                    "the link to `{}` may name a section of any of {}",
+                    written_section_link(path, section),
+                    documents.join("; ")
                 )
             }
         }

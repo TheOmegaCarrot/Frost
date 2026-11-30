@@ -12,8 +12,8 @@ use crate::documents::{
 use crate::failure::{CheckError, Failure, Problem};
 use crate::items::Items;
 use crate::place::{DocumentId, Target};
-use crate::resolve::{Resolution, Resolver, path_within, scope_of};
-use crate::walk::{Contents, FoundItem};
+use crate::resolve::{Dropped, Resolution, Resolver, SectionResolution, path_within, scope_of};
+use crate::walk::{Contents, FoundItem, FrostLink};
 use crate::{Block, Disambiguator, Document, LinkTarget};
 
 /// A module's documentation to assemble: its import path and its `Docs`, its own first.
@@ -45,8 +45,8 @@ pub(crate) struct DocumentLinks {
     pub(crate) targets: LinkTable,
 }
 
-/// What links of a document point to, each link by its disambiguator and path: `None` where unavailable.
-pub(crate) type LinkTable = HashMap<(Option<Disambiguator>, String), Option<Target>>;
+/// What the Frost links of a document point to, each link by its target as written: `None` where unavailable.
+pub(crate) type LinkTable = HashMap<LinkTarget, Option<Target>>;
 
 impl Assembly {
     /// The assembly of the core's documentation and `modules`, each of which has at least its own document.
@@ -62,7 +62,7 @@ impl Assembly {
         );
         let introduction = reader.read_pages(INTRODUCTION, frostlang::docs::introduction());
         let language = reader.read_pages(LANGUAGE, frostlang::docs::language());
-        let mut dropped = BTreeMap::new();
+        let mut dropped = Dropped::default();
         let mut read_modules = BTreeMap::new();
         let mut items = BTreeMap::from([(DocumentId::Globals, Items::globals())]);
         for ModuleToAssemble {
@@ -78,7 +78,7 @@ impl Assembly {
                 // A partial set documents one configuration, so it leaves out what that lacks;
                 // a complete set documents every configuration, so it keeps everything.
                 if completeness == Completeness::Partial {
-                    dropped.insert(path.clone(), module.drop_absent(&module_items));
+                    module.drop_absent(&path, &module_items, &mut dropped);
                 }
                 items.insert(module_id(&path), module_items);
             }
@@ -140,40 +140,82 @@ impl Assembly {
             targets: HashMap::new(),
         };
         for link in self.walk(document).links {
-            let problem = match self
-                .resolver
-                .resolve_link(document, link.disambiguator, link.path)
-            {
-                Resolution::Found(target) => {
-                    links
-                        .references
-                        .push((target.clone(), link.referrer(document)));
-                    links
-                        .targets
-                        .insert((link.disambiguator, link.path.to_string()), Some(target));
-                    continue;
+            let resolved = match link.target {
+                FrostLink::Path {
+                    path,
+                    disambiguator,
+                } => self.resolve_path_link(document, disambiguator, path),
+                FrostLink::Section { path, section } => {
+                    self.resolve_section_link(document, path, section)
                 }
-                Resolution::Unavailable => {
-                    links
-                        .targets
-                        .insert((link.disambiguator, link.path.to_string()), None);
-                    continue;
-                }
-                Resolution::Broken => Problem::BrokenLink {
-                    path: link.path.to_string(),
-                    disambiguator: link.disambiguator,
-                },
-                Resolution::Ambiguous(targets) => Problem::AmbiguousLink {
-                    path: link.path.to_string(),
-                    disambiguator: link.disambiguator,
-                    candidates: self.resolver.candidates(document, link.path, targets),
-                },
             };
-            let item = link.item.map(FoundItem::name);
-            let failure = Failure::at(origin, document.clone(), item, problem);
-            links.failures.push(failure);
+            match resolved {
+                Ok(target) => {
+                    if let Some(target) = &target {
+                        links
+                            .references
+                            .push((target.clone(), link.referrer(document)));
+                    }
+                    links.targets.insert(link.target.to_link_target(), target);
+                }
+                Err(problem) => {
+                    let item = link.item.map(FoundItem::name);
+                    let failure = Failure::at(origin, document.clone(), item, problem);
+                    links.failures.push(failure);
+                }
+            }
         }
         links
+    }
+
+    /// What the link to `path` with `disambiguator`, written in `document`, points to: `None` where unavailable.
+    fn resolve_path_link(
+        &self,
+        document: &DocumentId,
+        disambiguator: Option<Disambiguator>,
+        path: &str,
+    ) -> Result<Option<Target>, Problem> {
+        match self.resolver.resolve_link(document, disambiguator, path) {
+            Resolution::Found(target) => Ok(Some(target)),
+            Resolution::Unavailable => Ok(None),
+            Resolution::Broken => Err(Problem::BrokenLink {
+                path: path.to_string(),
+                disambiguator,
+            }),
+            Resolution::Ambiguous(targets) => Err(Problem::AmbiguousLink {
+                path: path.to_string(),
+                disambiguator,
+                candidates: self.resolver.candidates(document, path, targets),
+            }),
+        }
+    }
+
+    /// What the link to the section named `section` of the document at `path`, written in `document`, points to:
+    /// `None` where unavailable.
+    fn resolve_section_link(
+        &self,
+        document: &DocumentId,
+        path: &str,
+        section: &str,
+    ) -> Result<Option<Target>, Problem> {
+        match self.resolver.resolve_section_link(document, path, section) {
+            SectionResolution::Found(target) => Ok(Some(target)),
+            SectionResolution::Unavailable => Ok(None),
+            SectionResolution::NoDocument => Err(Problem::BrokenSectionLink {
+                path: path.to_string(),
+                section: section.to_string(),
+            }),
+            SectionResolution::NoSection(document) => Err(Problem::UnknownSection {
+                path: path.to_string(),
+                section: section.to_string(),
+                document,
+            }),
+            SectionResolution::Ambiguous(documents) => Err(Problem::AmbiguousSectionLink {
+                path: path.to_string(),
+                section: section.to_string(),
+                documents,
+            }),
+        }
     }
 }
 
@@ -187,23 +229,35 @@ impl DocumentedModule<LinkTarget> {
             .map(String::as_str)
     }
 
-    /// Drops what `items` lacks: the documents of absent namespaces, and the entries naming nothing.
-    /// Gives the paths of the entries and types dropped, and the namespaces whose documents were.
-    fn drop_absent(&mut self, items: &Items) -> BTreeSet<String> {
-        let mut dropped = BTreeSet::new();
+    /// Drops from this, the module at `path`, what `items` lacks: the documents of absent namespaces, and the entries naming nothing.
+    /// Notes in `dropped` the paths of the entries and types dropped, the namespaces whose documents were,
+    /// and the sections within the entries dropped.
+    fn drop_absent(&mut self, path: &str, items: &Items, dropped: &mut Dropped) {
+        let dropped_items = dropped.items.entry(path.to_string()).or_default();
         self.namespaces.retain(|namespace, content| {
             if items.has_namespace(namespace) {
                 return true;
             }
             let contents = Contents::of(&content.summary, &content.body);
-            dropped.extend(contents.documented().map(str::to_string));
-            dropped.insert(namespace.clone());
+            dropped_items.extend(contents.documented().map(str::to_string));
+            dropped_items.insert(namespace.clone());
             false
         });
-        for content in std::iter::once(&mut self.own).chain(self.namespaces.values_mut()) {
-            drop_entries(&mut content.body, items, None, &mut dropped);
+        let own = std::iter::once((module_id(path), &mut self.own));
+        let namespaces = self
+            .namespaces
+            .iter_mut()
+            .map(|(namespace, content)| (namespace_id(path, namespace), content));
+        for (document, content) in own.chain(namespaces) {
+            let mut entries = DroppedEntries {
+                paths: &mut *dropped_items,
+                sections: BTreeSet::new(),
+            };
+            drop_entries(&mut content.body, items, None, &mut entries);
+            if !entries.sections.is_empty() {
+                dropped.sections.insert(document, entries.sections);
+            }
         }
-        dropped
     }
 }
 
@@ -342,17 +396,33 @@ impl Reader {
     }
 }
 
-/// Drops from `blocks` the entries naming none of `module_items`, adding their paths to `dropped`.
+/// What [`drop_entries`] notes of the entries it drops from a document.
+struct DroppedEntries<'a> {
+    /// The entries' paths.
+    paths: &'a mut BTreeSet<String>,
+    /// The names of the sections within the entries.
+    sections: BTreeSet<String>,
+}
+
+/// Drops from `blocks` the entries naming none of `module_items`, noting them in `dropped`.
 /// `member_of` is the type enclosing `blocks`, if any.
 fn drop_entries(
     blocks: &mut Vec<Block>,
     module_items: &Items,
     member_of: Option<&str>,
-    dropped: &mut BTreeSet<String>,
+    dropped: &mut DroppedEntries,
 ) {
     blocks.retain_mut(|block| match block {
-        Block::Entry { path, .. } if module_items.names_nothing(path, member_of) => {
-            dropped.insert(path.clone());
+        Block::Entry {
+            path,
+            summary,
+            body,
+        } if module_items.names_nothing(path, member_of) => {
+            dropped.paths.insert(path.clone());
+            let sections = Contents::of(summary, body).sections;
+            dropped
+                .sections
+                .extend(sections.into_iter().map(str::to_string));
             false
         }
         Block::Type { name, body, .. } => {

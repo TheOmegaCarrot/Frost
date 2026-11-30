@@ -9,6 +9,7 @@ use pulldown_cmark::{
     BrokenLink, CodeBlockKind, CowStr, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd,
 };
 
+use crate::ir::{name_from_text, section_name, split_section};
 use crate::{Alignment, Block, Disambiguator, Document, IngestError, Inline, LinkTarget};
 use crate::{expect, signature};
 
@@ -97,6 +98,8 @@ struct Reader<'a> {
     entry_paths: HashSet<String>,
     /// The names of the types read so far, each documented once.
     type_names: HashSet<String>,
+    /// The names of the sections read so far, each unique in the document.
+    section_names: HashSet<String>,
 }
 
 type IngestResult<T> = Result<T, IngestError>;
@@ -114,6 +117,7 @@ impl<'a> Reader<'a> {
             origin,
             entry_paths: HashSet::new(),
             type_names: HashSet::new(),
+            section_names: HashSet::new(),
         };
         // A link reference definition reads as no event at all, so it is rejected up front.
         if let Some(offset) = parser
@@ -290,11 +294,34 @@ impl<'a> Reader<'a> {
             ([Inline::Code { code: path }], false) => self.entry(offset, level, path, context),
             (_, true) => Err(self.error(offset, "a type's heading is its name, as a code span")),
             ([], false) => Err(self.error(offset, "a heading is not empty")),
-            (_, false) => Ok(Block::Section {
-                title,
-                content: self.blocks(level, context)?,
-            }),
+            (_, false) => self.section(offset, level, title, context),
         }
+    }
+
+    /// The section titled `title`, whose heading at `level` begins at `offset`, and the blocks under it.
+    fn section(
+        &mut self,
+        offset: usize,
+        level: usize,
+        title: Vec<Inline>,
+        context: &Context,
+    ) -> IngestResult<Block> {
+        let name = section_name(&title);
+        if let Some(name) = &name
+            && !self.section_names.insert(name.clone())
+        {
+            return Err(self.error(
+                offset,
+                format!(
+                    "another section of the document is named `{name}`: a section's name, made from its heading's text, is unique in its document"
+                ),
+            ));
+        }
+        Ok(Block::Section {
+            title,
+            name,
+            content: self.blocks(level, context)?,
+        })
     }
 
     fn entry(
@@ -682,7 +709,8 @@ impl<'a> Reader<'a> {
                 text: self.inlines(TagEnd::Link)?,
             });
         };
-        let (disambiguator, path) = Disambiguator::split(written).map_err(|prefix| {
+        let (written_path, section) = split_section(written);
+        let (disambiguator, path) = Disambiguator::split(written_path).map_err(|prefix| {
             let prefixes =
                 Disambiguator::ALL.map(|disambiguator| format!("`{}`", disambiguator.prefix()));
             let message = format!(
@@ -691,6 +719,16 @@ impl<'a> Reader<'a> {
             );
             self.error(offset, message)
         })?;
+        if let Some(section) = section {
+            self.check_section_link(offset, link_type, disambiguator, path, section)?;
+            return Ok(Inline::Link {
+                target: LinkTarget::Section {
+                    path: path.to_string(),
+                    section: section.to_string(),
+                },
+                text: self.inlines(TagEnd::Link)?,
+            });
+        }
         if path.is_empty() {
             return Err(self.error(offset, "a `frost:` link names a path"));
         }
@@ -709,6 +747,48 @@ impl<'a> Reader<'a> {
             },
             text,
         })
+    }
+
+    /// Errors unless a Frost link of `link_type` to `section`, of the document at `path` with `disambiguator`, is written as one may be:
+    /// inline, naming the document by its path alone, and the section by a name a heading could have.
+    fn check_section_link(
+        &self,
+        offset: usize,
+        link_type: LinkType,
+        disambiguator: Option<Disambiguator>,
+        path: &str,
+        section: &str,
+    ) -> IngestResult<()> {
+        if link_type == LinkType::ShortcutUnknown {
+            return Err(self.error(
+                offset,
+                "a link to a section is written inline, as `[text](frost:lang.functions#rest-parameters)`, not as a shortcut",
+            ));
+        }
+        if path.is_empty() {
+            return Err(self.error(
+                offset,
+                "a link to a section names its document's path, as `frost:lang.functions#rest-parameters`",
+            ));
+        }
+        if disambiguator.is_some() {
+            return Err(self.error(
+                offset,
+                "a link to a section names its document by a path alone, without a disambiguator",
+            ));
+        }
+        if section.is_empty() {
+            return Err(self.error(offset, "a link's `#` is followed by a section's name"));
+        }
+        if name_from_text(section).as_deref() != Some(section) {
+            return Err(self.error(
+                offset,
+                format!(
+                    "`{section}` is no section's name: a name is made from its heading's text, lowercase ASCII letters and digits with each run of anything else one `-`, as `rest-parameters`"
+                ),
+            ));
+        }
+        Ok(())
     }
 
     /// The error for a construct the documentation format has no place for.

@@ -21,7 +21,7 @@ pub enum Resolution {
     /// What it points to.
     Found(Target),
     /// Something a set assembled [`from_importer`](crate::DocSet::from_importer) leaves out:
-    /// an entry naming nothing the configuration provides, a namespace it lacks,
+    /// an entry naming nothing the configuration provides, or a section within one; a namespace it lacks;
     /// or a standard library module or extension it does not provide.
     /// Not a failure: a renderer shows the link's text without the link.
     Unavailable,
@@ -29,6 +29,37 @@ pub enum Resolution {
     Broken,
     /// Several things, each of which it may point to.
     Ambiguous(Vec<Target>),
+}
+
+/// What a link to a section resolves to, recording why it fails where it does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SectionResolution {
+    /// The section, a [`Target::Section`].
+    Found(Target),
+    /// Something the set leaves out, as for [`Resolution::Unavailable`].
+    Unavailable,
+    /// The path names no document.
+    NoDocument,
+    /// The path names this document, which has no section of the name.
+    NoSection(DocumentId),
+    /// The path names each of these documents.
+    Ambiguous(Vec<DocumentId>),
+}
+
+impl From<SectionResolution> for Resolution {
+    fn from(resolution: SectionResolution) -> Self {
+        match resolution {
+            SectionResolution::Found(target) => Self::Found(target),
+            SectionResolution::Unavailable => Self::Unavailable,
+            SectionResolution::NoDocument | SectionResolution::NoSection(_) => Self::Broken,
+            SectionResolution::Ambiguous(documents) => Self::Ambiguous(
+                documents
+                    .into_iter()
+                    .map(|document| Target::Document { document })
+                    .collect(),
+            ),
+        }
+    }
 }
 
 /// What Frost links resolve to among the documents of a set.
@@ -40,9 +71,19 @@ pub(crate) struct Resolver {
     names: BTreeMap<DocumentId, BTreeMap<String, Vec<Target>>>,
     // The path of every page about the language.
     pages: BTreeSet<String>,
+    // The name of every section of each document.
+    sections: BTreeMap<DocumentId, BTreeSet<String>>,
     completeness: Completeness,
-    // What was dropped from each module, by import path: the paths of entries and types, and the namespaces whose documents were dropped.
-    dropped: BTreeMap<String, BTreeSet<String>>,
+    dropped: Dropped,
+}
+
+/// What a partial set dropped from its modules: what links to are [unavailable](Resolution::Unavailable).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Dropped {
+    /// From each module, by import path: the paths of entries and types, and the namespaces whose documents were dropped.
+    pub(crate) items: BTreeMap<String, BTreeSet<String>>,
+    /// From each document kept: the names of the sections within the entries dropped.
+    pub(crate) sections: BTreeMap<DocumentId, BTreeSet<String>>,
 }
 
 impl Resolver {
@@ -50,7 +91,7 @@ impl Resolver {
     pub(crate) fn new(
         documents: &Documents<LinkTarget>,
         completeness: Completeness,
-        dropped: BTreeMap<String, BTreeSet<String>>,
+        dropped: Dropped,
     ) -> Self {
         let pages = documents
             .pages()
@@ -59,9 +100,18 @@ impl Resolver {
                 _ => None,
             })
             .collect();
+        let mut sections = BTreeMap::new();
+        for (document, content) in documents.iter() {
+            let names = Contents::of(&content.summary, &content.body).sections;
+            // Of two core pages sharing a path, the first wins, as `Documents::get` finds it.
+            sections
+                .entry(document)
+                .or_insert_with(|| names.into_iter().map(str::to_string).collect());
+        }
         Self {
             names: link_names(documents),
             pages,
+            sections,
             completeness,
             dropped,
         }
@@ -85,10 +135,75 @@ impl Resolver {
         disambiguator: Option<Disambiguator>,
         path: &str,
     ) -> Resolution {
+        let globals_only = disambiguator == Some(Disambiguator::Global);
+        self.resolve_path(scope, globals_only, path, |target| {
+            admits(disambiguator, target)
+        })
+    }
+
+    /// What the link to the section named `section` of the document at `path`, written in `from`, points to
+    /// (see [`DocSet::resolve_section_link`](crate::DocSet::resolve_section_link)).
+    pub(crate) fn resolve_section_link(
+        &self,
+        from: &DocumentId,
+        path: &str,
+        section: &str,
+    ) -> SectionResolution {
+        self.resolve_section_within(scope_of(from).as_ref(), path, section)
+    }
+
+    /// What the link to the section named `section` of the document at `path` points to,
+    /// written in a document of `scope`, as for [`resolve_within`](Self::resolve_within).
+    pub(crate) fn resolve_section_within(
+        &self,
+        scope: Option<&DocumentId>,
+        path: &str,
+        section: &str,
+    ) -> SectionResolution {
+        // Each target kept is a document, which `Target::document` gives.
+        let document = match self.resolve_path(scope, false, path, is_document) {
+            Resolution::Found(target) => target.document().clone(),
+            Resolution::Unavailable => return SectionResolution::Unavailable,
+            Resolution::Broken => return SectionResolution::NoDocument,
+            Resolution::Ambiguous(targets) => {
+                return SectionResolution::Ambiguous(
+                    targets
+                        .into_iter()
+                        .map(|target| target.document().clone())
+                        .collect(),
+                );
+            }
+        };
+        let holds = |sections: &BTreeMap<DocumentId, BTreeSet<String>>| {
+            sections
+                .get(&document)
+                .is_some_and(|names| names.contains(section))
+        };
+        if holds(&self.sections) {
+            SectionResolution::Found(Target::Section {
+                document,
+                name: section.to_string(),
+            })
+        } else if holds(&self.dropped.sections) {
+            SectionResolution::Unavailable
+        } else {
+            SectionResolution::NoSection(document)
+        }
+    }
+
+    /// What `path` points to, written in a document of `scope`, among the targets `wanted` keeps:
+    /// only among the globals' with `globals_only`.
+    fn resolve_path(
+        &self,
+        scope: Option<&DocumentId>,
+        globals_only: bool,
+        path: &str,
+        wanted: impl Fn(&Target) -> bool,
+    ) -> Resolution {
         let admitted = |targets: &[Target]| -> Vec<Target> {
             targets
                 .iter()
-                .filter(|target| admits(disambiguator, target))
+                .filter(|target| wanted(target))
                 .cloned()
                 .collect()
         };
@@ -96,7 +211,7 @@ impl Resolver {
             let named = self.names.get(scope).and_then(|names| names.get(path));
             admitted(named.map_or(&[], Vec::as_slice))
         };
-        if disambiguator == Some(Disambiguator::Global) {
+        if globals_only {
             return found(named_in(&DocumentId::Globals)).unwrap_or(Resolution::Broken);
         }
         if let Some(resolution) = scope.and_then(|scope| found(named_in(scope))) {
@@ -181,6 +296,7 @@ impl Resolver {
     /// Whether `within` was dropped from the module at `module`.
     fn is_dropped(&self, module: &str, within: &str) -> bool {
         self.dropped
+            .items
             .get(module)
             .is_some_and(|dropped| dropped.contains(within))
     }
@@ -191,7 +307,7 @@ impl Resolver {
         if self.completeness == Completeness::Complete {
             return false;
         }
-        let dropped = self.dropped.iter().any(|(module, dropped)| {
+        let dropped = self.dropped.items.iter().any(|(module, dropped)| {
             path_within(module, path).is_some_and(|within| dropped.contains(within))
         });
         let mut segments = path.split('.');
@@ -235,6 +351,11 @@ fn admits(disambiguator: Option<Disambiguator>, target: &Target) -> bool {
             }
         ),
     }
+}
+
+/// Whether `target` is a whole document, the only target a link to a section may name before its `#`.
+fn is_document(target: &Target) -> bool {
+    matches!(target, Target::Document { .. })
 }
 
 /// The resolution of a link that may point to each of `targets`, if there are any.

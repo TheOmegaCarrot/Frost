@@ -71,6 +71,7 @@ First match wins.
         page.body,
         [Block::Section {
             title: vec![text("Arms")],
+            name: Some("arms".to_string()),
             content: vec![paragraph("First match wins.")],
         }]
     );
@@ -102,16 +103,19 @@ In two.
             paragraph("Before."),
             Block::Section {
                 title: vec![text("One")],
+                name: Some("one".to_string()),
                 content: vec![
                     paragraph("In one."),
                     Block::Section {
                         title: vec![text("One A")],
+                        name: Some("one-a".to_string()),
                         content: vec![paragraph("In one A.")],
                     },
                 ],
             },
             Block::Section {
                 title: vec![text("Two")],
+                name: Some("two".to_string()),
                 content: vec![paragraph("In two.")],
             },
         ]
@@ -125,6 +129,7 @@ fn a_section_title_may_be_formatted() {
         blocks,
         [Block::Section {
             title: vec![text("Using "), code("seed")],
+            name: Some("using-seed".to_string()),
             content: vec![],
         }]
     );
@@ -154,6 +159,7 @@ A new ULID.
         blocks,
         [Block::Section {
             title: vec![text("Generators")],
+            name: Some("generators".to_string()),
             content: vec![
                 Block::Entry {
                     path: "seed".to_string(),
@@ -162,6 +168,7 @@ A new ULID.
                         paragraph("More about seeds."),
                         Block::Section {
                             title: vec![text("Details")],
+                            name: Some("details".to_string()),
                             content: vec![paragraph("Deterministic.")],
                         },
                     ],
@@ -197,6 +204,7 @@ An Int.
             summary: vec![text("A generator.")],
             body: vec![Block::Section {
                 title: vec![text("Drawing")],
+                name: Some("drawing".to_string()),
                 content: vec![Block::Entry {
                     path: "rng.int".to_string(),
                     summary: vec![text("An Int.")],

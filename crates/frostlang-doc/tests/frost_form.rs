@@ -135,6 +135,67 @@ fn a_disambiguated_link_names_its_disambiguator() {
 }
 
 #[test]
+fn a_link_to_a_section_is_a_kind_of_its_own() {
+    let markdown = r"# Title
+
+[rest](frost:lang.functions#rest-parameters) [page](frost:lang.functions)
+";
+    let module =
+        Document::read_module(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+    let value = to_value(&module).expect("the module serializes");
+    // Compared whole, so that no key is more or fewer: a link to a section has no disambiguator.
+    let source = r"
+        def section = {kind: 'frost_section', path: 'lang.functions', section: 'rest-parameters'}
+        def page = {kind: 'frost', path: 'lang.functions', disambiguator: null}
+        match doc.summary {
+            [
+                {kind: 'link', target: (section)},
+                {kind: 'text', text: ' '},
+                {kind: 'link', target: (page)},
+            ] => 'matched',
+            _ => doc.summary,
+        }
+    ";
+    let result = run_with_doc(source, value);
+    assert_eq!(
+        result,
+        Value::from("matched"),
+        "a link to a section is a `frost_section` holding its path and section, beside a `frost` link, but the summary was {}",
+        result.to_pretty_string()
+    );
+}
+
+#[test]
+fn a_section_holds_its_name() {
+    let markdown = r"# Title
+
+Summary.
+
+## Rest parameters
+
+## ?!
+";
+    let page =
+        Document::read_page(&Docs::new("fixture", "a test", markdown)).expect("the page reads");
+    let value = to_value(&page).expect("the page serializes");
+    // Compared whole, so that no key is more or fewer: a section whose heading makes no name has Null.
+    let source = r"
+        def expected = [
+            {kind: 'section', title: [{kind: 'text', text: 'Rest parameters'}], name: 'rest-parameters', content: []},
+            {kind: 'section', title: [{kind: 'text', text: '?!'}], name: null, content: []},
+        ]
+        if doc.body == expected: 'matched' else: doc.body
+    ";
+    let result = run_with_doc(source, value);
+    assert_eq!(
+        result,
+        Value::from("matched"),
+        "each section holds its name, or Null for none, but the body was {}",
+        result.to_pretty_string()
+    );
+}
+
+#[test]
 fn a_url_link_a_list_and_absent_values_take_their_frost_form() {
     let markdown = r"# Title
 
@@ -330,6 +391,44 @@ To [`ext.missing`] and [`double`].
         result,
         Value::from("matched"),
         "the set's Frost form is Maps of documents with their identities, the index, and the references, but was {}",
+        result.to_pretty_string()
+    );
+}
+
+#[test]
+fn a_link_to_a_section_takes_its_frost_form_in_a_doc_set() {
+    let more = r"## Links
+
+To [these links](frost:ext.geometry#links).
+";
+    let importer = ImporterBuilder::new()
+        .with_extension(geometry::extension(false).with_docs(geometry::docs(more)))
+        .expect("an empty importer accepts any extension")
+        .build();
+    let set = DocSet::from_importer(&importer).expect("the set assembles");
+    let value = to_value(&set).expect("the set serializes");
+    // The section of links follows the extension's two entries, its type, and the entry `origin`.
+    let source = r"
+        def geometry = {kind: 'module', path: 'ext.geometry'}
+        def links = {kind: 'section', document: geometry, name: 'links'}
+        def link = {kind: 'frost_section', path: 'ext.geometry', section: 'links', target: links}
+        def parts = [
+            filter(doc.documents, fn document -> document.document == geometry),
+            filter(doc.references, fn reference -> reference.target == links),
+        ]
+        match parts {
+            [
+                [{content: {body: [_, _, _, _, {kind: 'section', name: 'links', content: [{text: [_, {target: (link)}, _]}]}]}}],
+                [{target: (links), referenced_by: [{kind: 'document', document: (geometry)}]}],
+            ] => 'matched',
+            _ => parts,
+        }
+    ";
+    let result = run_with_doc(source, value);
+    assert_eq!(
+        result,
+        Value::from("matched"),
+        "a link to a section holds its path and section as written, and its target is a section by its document and name, but was {}",
         result.to_pretty_string()
     );
 }

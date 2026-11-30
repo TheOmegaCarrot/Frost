@@ -1,6 +1,6 @@
 # Units
 
-Conversions, used by [`double`] on [the module's page](frost:ext.geometry).
+Conversions, used by [`double`] on [the module's page](frost:ext.geometry), under [measuring](frost:ext.geometry#measuring).
 
 ## `units.half`
 

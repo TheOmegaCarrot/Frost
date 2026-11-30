@@ -40,6 +40,8 @@ The origin, a point. Compare [`ext.survey.measure`].
 
 : A colon begins this paragraph, as mdbook would read a definition.
 
+It is where [measuring](frost:ext.geometry#measuring) begins.
+
 ## `pen` {.type}
 
 A pen, whose title is not `{{#title Replaced}}`.
@@ -71,3 +73,11 @@ geometry.pen.ink()
 ```toml
 sides = 3
 ```
+
+#### Ink: `blue`, or *black*?
+
+A section within an entry, its name made from code and emphasis.
+
+#### ?!
+
+A section whose name is empty, which no link names.

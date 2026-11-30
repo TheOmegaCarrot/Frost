@@ -8,6 +8,8 @@ use crate::{Block, CallForm, Disambiguator, Expectation, Inline, LinkTarget};
 pub(crate) struct Contents<'a> {
     pub(crate) entries: Vec<FoundEntry<'a>>,
     pub(crate) types: Vec<&'a str>,
+    // The name of each section that has one.
+    pub(crate) sections: Vec<&'a str>,
     pub(crate) examples: Vec<FoundExample<'a>>,
     pub(crate) links: Vec<FoundLink<'a>>,
 }
@@ -39,8 +41,38 @@ pub(crate) struct FoundExample<'a> {
 pub(crate) struct FoundLink<'a> {
     // The innermost entry or type the link sits under, if any.
     pub(crate) item: Option<FoundItem<'a>>,
-    pub(crate) path: &'a str,
-    pub(crate) disambiguator: Option<Disambiguator>,
+    pub(crate) target: FrostLink<'a>,
+}
+
+/// A Frost link's target, as written: a [`LinkTarget`] other than a URL.
+#[derive(Clone, Copy)]
+pub(crate) enum FrostLink<'a> {
+    /// A link to a path: a [`LinkTarget::Frost`].
+    Path {
+        path: &'a str,
+        disambiguator: Option<Disambiguator>,
+    },
+    /// A [`LinkTarget::Section`].
+    Section { path: &'a str, section: &'a str },
+}
+
+impl FrostLink<'_> {
+    /// The [`LinkTarget`] this is.
+    pub(crate) fn to_link_target(self) -> LinkTarget {
+        match self {
+            Self::Path {
+                path,
+                disambiguator,
+            } => LinkTarget::Frost {
+                path: path.to_string(),
+                disambiguator,
+            },
+            Self::Section { path, section } => LinkTarget::Section {
+                path: path.to_string(),
+                section: section.to_string(),
+            },
+        }
+    }
 }
 
 impl FoundLink<'_> {
@@ -134,7 +166,12 @@ impl<'a> Walker<'a> {
             }
             // An entry notes its own signature.
             Block::Code { .. } | Block::Signature { .. } => {}
-            Block::Section { title, content } => {
+            Block::Section {
+                title,
+                name,
+                content,
+            } => {
+                self.contents.sections.extend(name.as_deref());
                 self.inlines(title, scope);
                 self.blocks(content, scope);
             }
@@ -191,17 +228,25 @@ impl<'a> Walker<'a> {
                 Inline::Text { .. } | Inline::Code { .. } => {}
                 Inline::Emphasis { text } | Inline::Strong { text } => self.inlines(text, scope),
                 Inline::Link { target, text } => {
-                    if let LinkTarget::Frost {
-                        path,
-                        disambiguator,
-                    } = target
-                    {
-                        self.contents.links.push(FoundLink {
-                            item: scope.item,
+                    let frost_link = match target {
+                        LinkTarget::Frost {
+                            path,
+                            disambiguator,
+                        } => Some(FrostLink::Path {
                             path,
                             disambiguator: *disambiguator,
-                        });
-                    }
+                        }),
+                        LinkTarget::Section { path, section } => {
+                            Some(FrostLink::Section { path, section })
+                        }
+                        LinkTarget::Url { .. } => None,
+                    };
+                    self.contents
+                        .links
+                        .extend(frost_link.map(|target| FoundLink {
+                            item: scope.item,
+                            target,
+                        }));
                     self.inlines(text, scope);
                 }
             }

@@ -44,7 +44,7 @@ fn configured(more: &str) -> DocSet {
 /// One Frost link of a resolved document: its path and disambiguator as written, and its target.
 type FrostLink = (String, Option<Disambiguator>, Option<Target>);
 
-/// Each Frost link of `content`, in the order written.
+/// Each Frost link of `content` to an entry, a type, or a document, in the order written.
 fn frost_links(content: &Document<ResolvedLink>) -> Vec<FrostLink> {
     let mut links = Vec::new();
     // Mapping visits every link in order; the mapped document itself is not wanted.
@@ -56,6 +56,25 @@ fn frost_links(content: &Document<ResolvedLink>) -> Vec<FrostLink> {
         } = link
         {
             links.push((path, disambiguator, target));
+        }
+    });
+    links
+}
+
+/// One link to a section of a resolved document: its path and section's name as written, and its target.
+type SectionLink = (String, String, Option<Target>);
+
+/// Each link of `content` to a section, in the order written.
+fn section_links(content: &Document<ResolvedLink>) -> Vec<SectionLink> {
+    let mut links = Vec::new();
+    content.clone().map_links(|link| {
+        if let ResolvedLink::Section {
+            path,
+            section,
+            target,
+        } = link
+        {
+            links.push((path, section, target));
         }
     });
     links
@@ -146,19 +165,40 @@ fn every_link_of_every_document_carries_what_resolving_it_gives() {
         configured(LINKS),
         DocSet::complete(&[geometry::docs("")]).expect("every link resolves"),
     ] {
-        let mut checked = 0;
+        // What the set's own link resolves to, `None` where unavailable.
+        let expected =
+            |resolution: Resolution, written: &str, document: &DocumentId| match resolution {
+                Resolution::Found(target) => Some(target),
+                Resolution::Unavailable => None,
+                failing => panic!("the link to `{written}` in {document} fails: {failing:?}"),
+            };
+        let (mut checked, mut checked_sections) = (0, 0);
         for (document, content) in set.documents() {
             for (path, disambiguator, target) in frost_links(content) {
-                let expected = match set.resolve_link(&document, disambiguator, &path) {
-                    Resolution::Found(target) => Some(target),
-                    Resolution::Unavailable => None,
-                    failing => panic!("the link to `{path}` in {document} fails: {failing:?}"),
-                };
-                assert_eq!(target, expected, "the link to `{path}` in {document}");
+                let resolution = set.resolve_link(&document, disambiguator, &path);
+                assert_eq!(
+                    target,
+                    expected(resolution, &path, &document),
+                    "the link to `{path}` in {document}"
+                );
                 checked += 1;
+            }
+            for (path, section, target) in section_links(content) {
+                let written = format!("{path}#{section}");
+                let resolution = set.resolve_section_link(&document, &path, &section);
+                assert_eq!(
+                    target,
+                    expected(resolution, &written, &document),
+                    "the link to `{written}` in {document}"
+                );
+                checked_sections += 1;
             }
         }
         assert!(checked > 0, "the documents hold links to check");
+        assert!(
+            checked_sections > 0,
+            "the documents hold links to sections to check"
+        );
     }
 }
 
@@ -523,9 +563,15 @@ fn the_references_are_those_the_links_make() {
     let from_links: BTreeSet<(Target, DocumentId)> = set
         .documents()
         .flat_map(|(document, content)| {
-            frost_links(content)
+            let item_targets = frost_links(content)
                 .into_iter()
-                .filter_map(move |(_, _, target)| Some((target?, document.clone())))
+                .map(|(_, _, target)| target);
+            let section_targets = section_links(content)
+                .into_iter()
+                .map(|(_, _, target)| target);
+            item_targets
+                .chain(section_targets)
+                .filter_map(move |target| Some((target?, document.clone())))
         })
         .collect();
     let from_references: BTreeSet<(Target, DocumentId)> = set
@@ -679,6 +725,7 @@ To [`g`](https://example.com/g).
         .iter()
         .map(|link| match link {
             LinkTarget::Frost { path, .. } => path.clone(),
+            LinkTarget::Section { path, section } => format!("{path}#{section}"),
             LinkTarget::Url { url } => url.clone(),
         })
         .collect();

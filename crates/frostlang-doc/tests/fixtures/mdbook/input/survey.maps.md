@@ -9,3 +9,7 @@ Finds a map.
 ```frost signature
 maps.find()
 ```
+
+## Projections
+
+How a map is drawn.

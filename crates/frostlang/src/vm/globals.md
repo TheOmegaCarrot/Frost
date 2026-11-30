@@ -4,7 +4,7 @@ The functions every script may call without importing anything.
 
 The globals are grouped by what they work on.
 
-In a signature, `...name` stands for any number of further arguments (see [rest parameters](frost:lang.functions)).
+In a signature, `...name` stands for any number of further arguments (see [rest parameters](frost:lang.functions#rest-parameters)).
 
 ## Types and conversion
 
