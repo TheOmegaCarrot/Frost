@@ -97,7 +97,8 @@
 //!
 //! A backend renders a [`DocSet`] as it is, its links already resolved:
 //! it reads the set's documents through [`DocSet::documents`], each a [`Document`] whose links are [`ResolvedLink`]s.
-//! [`mdbook::render`] renders one as the source of a book for an unmodified mdbook.
+//! [`mdbook::render`] renders one as the source of a book for an unmodified mdbook,
+//! and [`frost_module::render`] as the source of a Frost module holding its Frost form.
 
 mod assembly;
 mod check;
@@ -107,6 +108,7 @@ mod emit;
 mod error;
 mod expect;
 mod failure;
+pub mod frost_module;
 mod ingest;
 mod ir;
 mod items;

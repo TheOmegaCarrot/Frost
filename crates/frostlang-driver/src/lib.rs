@@ -27,10 +27,9 @@
 //! - `docs` (on by default): the `docs` subcommand, which writes the
 //!   documentation of the language, of each module the [`Importer`]
 //!   provides, and of the program itself (see [`Driver::with_host_pages`]) as
-//!   a book, or with `--format frost` as a Frost module whose export `docs`
-//!   holds the documentation set's Frost form (see
-//!   [`DocSet`](frostlang_doc::DocSet)). It compiles that documentation into
-//!   the build; see [`frostlang::docs`].
+//!   a book, or with `--format frost` as a Frost module holding it as data
+//!   (see [`frost_module::render`](frostlang_doc::frost_module::render)). It
+//!   compiles that documentation into the build; see [`frostlang::docs`].
 //! - `graphical-diagnostics` (off by default): draw compile errors as source
 //!   snippets with their labels, in color at a terminal, rather than narrating
 //!   them as plain text. A command-line interface for people almost certainly
@@ -50,8 +49,6 @@ use std::process::{ExitCode, Termination};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use clap::FromArgMatches;
-#[cfg(feature = "docs")]
-use frostlang::RenderLimits;
 use frostlang::bytecode;
 use frostlang::compile::{
     CompilerOptions, Diagnostic, Diagnostics, OptimizationOptions, ParseLimits, compile_in_scope,
@@ -544,7 +541,7 @@ impl Session<'_> {
             DocsFormat::Book => {
                 frostlang_doc::mdbook::render(&set, program, program).write_to(output)
             }
-            DocsFormat::Frost => fs::write(output, docs_module(&set)),
+            DocsFormat::Frost => fs::write(output, frostlang_doc::frost_module::render(&set)),
         };
         match written {
             Ok(()) => Exit::Success,
@@ -827,18 +824,6 @@ fn unloadable(error: &ImageError) -> String {
         ImageError::Damaged => "it is damaged".to_string(),
         other => other.to_string(),
     }
-}
-
-/// The source of a Frost module exporting `set`'s Frost form as `docs`.
-#[cfg(feature = "docs")]
-fn docs_module(set: &frostlang_doc::DocSet) -> String {
-    let docs = frostlang::to_value(set).expect("a doc set's Frost form is plain data");
-    // Plain data, with no Function or Opaque, renders as the Frost literal of itself;
-    // without limits, nothing in it is cut short. The top level is a Map, so every String
-    // is nested, and quoted. Compact, not pretty: the module is for scripts, not readers,
-    // and indentation would multiply its size.
-    let literal = docs.to_frost_string_within(RenderLimits::UNLIMITED);
-    format!("export def docs = {literal}\n")
 }
 
 /// How messages and diagnostics name `script`.

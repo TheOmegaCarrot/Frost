@@ -16,7 +16,7 @@ use frostlang::compile::{
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{Docs, Extension, ImporterBuilder, Value, VmRuntimeConfiguration, image};
 #[cfg(feature = "docs")]
-use frostlang::{Importer, Stdlib, Vm, compile::compile_program, to_value};
+use frostlang::{Importer, Stdlib};
 use frostlang_driver::{Driver, Exit, ReplSettings};
 use frostlang_repl::{
     Frontend, InvalidName, MetacommandSpec, ReplError, ScriptedFrontend, Transcript,
@@ -2813,52 +2813,19 @@ fn docs_format_frost_writes_a_module_exporting_the_set_s_frost_form() {
     assert_eq!(ran.stderr, "", "{ran:?}");
     assert_eq!(ran.stdout, "", "{ran:?}");
 
-    let source = fs::read_to_string(&output).expect("the module is written");
-    assert!(
-        source.starts_with("export def docs = {"),
-        "the module exports the set's Frost form, a Map, as `docs`: {}",
-        &source[..source.len().min(200)]
-    );
-    // Compact: the literal's Strings escape their newlines, so the module's only one ends it.
-    assert!(
-        source.ends_with("}\n") && source.matches('\n').count() == 1,
-        "the module is one line, the compact literal, ending with a newline: {}",
-        &source[source.len().saturating_sub(200)..]
-    );
-
-    let program = compile_program(&output, &source, CompilerOptions::new())
-        .unwrap_or_else(|errors| panic!("the module compiles:\n{}", errors.render_narrated()));
-    let closure = program
-        .code
-        .into_closure()
-        .expect("the module captures nothing");
-    let result = Vm::factory()
-        .build(closure)
-        .run()
-        .unwrap_or_else(|error| panic!("the module runs: {}", error.into_error().message()));
-    let exports: Vec<&str> = result.exports().map(|(name, _)| name).collect();
-    assert_eq!(exports, ["docs"], "the module exports `docs` alone");
-
     // The set the book holds: the importer's documentation and the host pages.
+    // What the module holds, and its shape, are frostlang-doc's to test.
     let set = frostlang_doc::DocSet::from_importer_with_host_pages(
         &documented_importer(GREET_DOCS),
         &greeter_pages(),
     )
     .expect("the documentation passes its checks");
-    let expected = to_value(&set).expect("the set serializes");
-    let docs = result.get_export("docs").expect("`docs` is exported");
-    // The values are large, so a mismatch shows only where they start to differ.
-    if *docs != expected {
-        let (written, expected) = (docs.to_pretty_string(), expected.to_pretty_string());
-        let difference = written
-            .lines()
-            .zip(expected.lines())
-            .enumerate()
-            .find(|(_, (written, expected))| written != expected);
-        panic!(
-            "`docs` is the set's Frost form, but their renderings differ at (line, (written, expected)): {difference:?}"
-        );
-    }
+    let written = fs::read_to_string(&output).expect("the module is written");
+    assert!(
+        written == frostlang_doc::frost_module::render(&set),
+        "the file holds the Frost-data backend's module of the set, and nothing of what it held: {}",
+        &written[..written.len().min(200)]
+    );
 }
 
 #[cfg(feature = "docs")]
