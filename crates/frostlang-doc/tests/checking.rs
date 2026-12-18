@@ -2,9 +2,11 @@
 
 use std::sync::Arc;
 
-use frostlang::docs::DocsSource;
+use frostlang::docs::MarkdownOrigin;
 use frostlang::stdlib::StdlibConfig;
-use frostlang::{Docs, HostComponent, Importer, ImporterBuilder, Stdlib, Value, frost_fn};
+use frostlang::{
+    HostComponent, Importer, ImporterBuilder, MarkdownSource, Stdlib, Value, frost_fn,
+};
 use frostlang_doc::{
     Candidate, Disambiguator, DocSet, DocumentId, Failure, IngestError, Location, PageFamily,
     Problem, Resolution, Target, check, check_extension,
@@ -55,7 +57,7 @@ Its area.
 
 #[test]
 fn an_undocumented_function_or_opaque_fails() {
-    let docs = Docs::new(
+    let docs = MarkdownSource::new(
         "geometry",
         ORIGIN,
         r"# Geometry
@@ -98,7 +100,7 @@ pen.ink()
 #[test]
 fn a_type_does_not_document_a_function_or_opaque_of_its_name() {
     // A type documents a kind of value, not the Function or Opaque sharing its name, which still needs an entry.
-    let docs = Docs::new(
+    let docs = MarkdownSource::new(
         "geometry",
         ORIGIN,
         r"# Geometry
@@ -171,7 +173,7 @@ A point.
 
 #[test]
 fn an_undocumented_member_of_a_type_named_like_a_namespace_fails() {
-    let docs = Docs::new(
+    let docs = MarkdownSource::new(
         "geometry",
         ORIGIN,
         r"# Geometry
@@ -238,7 +240,7 @@ A third of a number.
 
 #[test]
 fn a_member_naming_nothing_in_a_type_named_like_a_namespace_fails() {
-    let docs = Docs::new(
+    let docs = MarkdownSource::new(
         "geometry",
         ORIGIN,
         r"# Geometry
@@ -337,7 +339,7 @@ fn a_configuration_without_the_module_fails() {
 
 #[test]
 fn unreadable_documentation_fails() {
-    let docs = Docs::new("geometry", ORIGIN, "No title.\n");
+    let docs = MarkdownSource::new("geometry", ORIGIN, "No title.\n");
     let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
     let [failure] = failures.as_slice() else {
         panic!("one failure, not {failures:?}");
@@ -521,7 +523,7 @@ fn an_example_failing_in_every_configuration_gives_each_reason() {
 
 #[test]
 fn examples_are_numbered_within_their_item_or_their_document() {
-    let docs = Docs::new(
+    let docs = MarkdownSource::new(
         "geometry",
         ORIGIN,
         r"# Geometry
@@ -689,7 +691,11 @@ fn with_compass(compass_docs: &'static str) -> Arc<Importer> {
     let compass = frostlang::Extension::builder("compass")
         .function(north_frost())
         .build()
-        .with_docs([Docs::new("compass", "the compass docs", compass_docs)]);
+        .with_docs([MarkdownSource::new(
+            "compass",
+            "the compass docs",
+            compass_docs,
+        )]);
     ImporterBuilder::new()
         .with_stdlib(Stdlib::complete(StdlibConfig::default()))
         .with_extension(geometry::extension(false))
@@ -766,7 +772,7 @@ fn overview() -> i64 {
 
 /// A configuration with the extension, documented, and a host component named `name`, holding the function `overview`, documented.
 fn with_component(name: &'static str) -> Arc<Importer> {
-    let docs = Docs::new(
+    let docs = MarkdownSource::new(
         name,
         "the component docs",
         r"# Component
@@ -896,7 +902,7 @@ fn links_are_found_wherever_text_is() {
 
 #[test]
 fn entries_and_examples_are_found_under_sections_and_in_lists() {
-    let docs = Docs::new(
+    let docs = MarkdownSource::new(
         "geometry",
         ORIGIN,
         r"# Geometry
@@ -994,7 +1000,7 @@ fn unreadable_documentation_of_another_module_in_the_configuration_fails() {
 
 #[test]
 fn each_failure_reads_as_its_origin_location_and_problem() {
-    let origin = || DocsSource::Label("the docs".into());
+    let origin = || MarkdownOrigin::Label("the docs".into());
     let failure = |item: Option<&str>, problem| Failure {
         origin: origin(),
         location: at(item),
@@ -1148,7 +1154,7 @@ fn a_failure_in_a_namespace_document_reads_as_the_namespace_s_path() {
         namespace: "units".to_string(),
     };
     let failure = Failure {
-        origin: DocsSource::Label("the units docs".into()),
+        origin: MarkdownOrigin::Label("the units docs".into()),
         location: Location {
             document: units.clone(),
             item: Some("origin".to_string()),
@@ -1186,7 +1192,7 @@ Thrice.
 ";
 
 #[test]
-fn a_check_error_reads_as_a_count_and_each_failure() {
+fn a_doc_error_reads_as_a_count_and_each_failure() {
     let more = r"## `triple`
 
 Thrice.
@@ -1223,7 +1229,7 @@ fn a_constant_value_is_never_required() {
         .with_component(component)
         .expect("the name is free")
         .build();
-    let docs = Docs::new(
+    let docs = MarkdownSource::new(
         "data",
         ORIGIN,
         r"# Data

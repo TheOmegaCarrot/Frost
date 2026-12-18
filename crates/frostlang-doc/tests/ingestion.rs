@@ -1,6 +1,6 @@
 //! What each Markdown construct reads as.
 
-use frostlang::{Docs, Value};
+use frostlang::{MarkdownSource, Value};
 use frostlang_doc::{
     Alignment, Block, Disambiguator, Document, Expectation, Inline, LinkTarget, Outcome,
 };
@@ -10,7 +10,7 @@ use crate::helpers::{code, paragraph, strings, text};
 /// A module's Markdown: a title, a summary, and then `body`.
 fn module(body: &str) -> Document {
     let markdown = format!("# Title\n\nSummary.\n\n{body}");
-    Document::read_module(&Docs::new("fixture", "a test", markdown))
+    Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
         .unwrap_or_else(|error| panic!("the module reads: {error}"))
 }
 
@@ -35,9 +35,12 @@ fn a_module_has_its_name_title_and_summary() {
 
 Shapes and *their* measures.
 ";
-    let module = Document::read_module(&Docs::new("geometry", "a test", markdown))
+    let module = Document::read_module(&MarkdownSource::new("geometry", "a test", markdown))
         .expect("the module reads");
-    assert_eq!(module.name, "geometry", "the name is the `Docs`'s");
+    assert_eq!(
+        module.name, "geometry",
+        "the name is the `MarkdownSource`'s"
+    );
     assert_eq!(module.title, "Geometry");
     assert_eq!(
         module.summary,
@@ -62,8 +65,8 @@ How arms are chosen.
 
 First match wins.
 ";
-    let page =
-        Document::read_page(&Docs::new("matching", "a test", markdown)).expect("the page reads");
+    let page = Document::read_page(&MarkdownSource::new("matching", "a test", markdown))
+        .expect("the page reads");
     assert_eq!(page.name, "matching");
     assert_eq!(page.title, "Matching");
     assert_eq!(page.summary, [text("How arms are chosen.")]);

@@ -3,7 +3,7 @@
 //! Most cases are a module's body, after a preamble giving it a title and a summary.
 //! Such a case's expected line counts from the body's first line, as line 1.
 
-use frostlang::Docs;
+use frostlang::MarkdownSource;
 use frostlang_doc::{Document, IngestError};
 
 /// The lines before each case's body, giving it a title and a summary.
@@ -60,9 +60,9 @@ fn in_body(
 }
 
 /// Checks that reading each case with `read` gives its error.
-fn check(cases: &[Rejection], read: impl Fn(&Docs) -> Result<(), IngestError>) {
+fn check(cases: &[Rejection], read: impl Fn(&MarkdownSource) -> Result<(), IngestError>) {
     for case in cases {
-        let docs = Docs::new("fixture", "a test", case.markdown.clone());
+        let docs = MarkdownSource::new("fixture", "a test", case.markdown.clone());
         let error = read(&docs).expect_err(&format!("case `{}` is rejected", case.name));
         let IngestError::Invalid {
             line,
@@ -91,11 +91,11 @@ fn check(cases: &[Rejection], read: impl Fn(&Docs) -> Result<(), IngestError>) {
     }
 }
 
-fn read_module(docs: &Docs) -> Result<(), IngestError> {
+fn read_module(docs: &MarkdownSource) -> Result<(), IngestError> {
     Document::read_module(docs).map(drop)
 }
 
-fn read_page(docs: &Docs) -> Result<(), IngestError> {
+fn read_page(docs: &MarkdownSource) -> Result<(), IngestError> {
     Document::read_page(docs).map(drop)
 }
 
@@ -1331,7 +1331,7 @@ fn an_error_position_counts_characters_not_bytes() {
 
 #[test]
 fn an_error_names_its_source_line_and_column() {
-    let docs = Docs::new("fixture", "a test", format!("{PREAMBLE}> quoted\n"));
+    let docs = MarkdownSource::new("fixture", "a test", format!("{PREAMBLE}> quoted\n"));
     let error = Document::read_module(&docs).expect_err("a block quote is rejected");
     assert_eq!(
         error.to_string(),

@@ -1,7 +1,7 @@
 //! The Frost form of the documentation: the IR serialized through the serde bridge, as a script sees it.
 
 use frostlang::compile::{CompilerOptions, compile_in_scope};
-use frostlang::{Docs, ImporterBuilder, Value, Vm, to_value};
+use frostlang::{ImporterBuilder, MarkdownSource, Value, Vm, to_value};
 use frostlang_doc::{DocSet, Document, Expectation, Outcome};
 
 use crate::geometry;
@@ -51,8 +51,8 @@ See [`seed`] and *more*.
 | :-- |
 | a |
 ";
-    let module =
-        Document::read_module(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
+        .expect("the module reads");
     let value = to_value(&module).expect("the module serializes");
     let source = r"
         match doc {
@@ -109,8 +109,8 @@ fn a_disambiguated_link_names_its_disambiguator() {
 
 [`type@u64`] [`item@u64`] [`global@map`]
 ";
-    let module =
-        Document::read_module(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
+        .expect("the module reads");
     let value = to_value(&module).expect("the module serializes");
     let source = r"
         def frost = fn path, disambiguator -> {kind: 'frost', path, disambiguator}
@@ -140,8 +140,8 @@ fn a_link_to_a_section_is_a_kind_of_its_own() {
 
 [rest](frost:lang.functions#rest-parameters) [page](frost:lang.functions)
 ";
-    let module =
-        Document::read_module(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
+        .expect("the module reads");
     let value = to_value(&module).expect("the module serializes");
     // Compared whole, so that no key is more or fewer: a link to a section has no disambiguator.
     let source = r"
@@ -175,8 +175,8 @@ Summary.
 
 ## ?!
 ";
-    let page =
-        Document::read_page(&Docs::new("fixture", "a test", markdown)).expect("the page reads");
+    let page = Document::read_page(&MarkdownSource::new("fixture", "a test", markdown))
+        .expect("the page reads");
     let value = to_value(&page).expect("the page serializes");
     // Compared whole, so that no key is more or fewer: a section whose heading makes no name has Null.
     let source = r"
@@ -207,8 +207,8 @@ Summary.
 plain
 ```
 ";
-    let module =
-        Document::read_module(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
+        .expect("the module reads");
     let value = to_value(&module).expect("the module serializes");
     let source = r"
         match doc.body {
@@ -247,8 +247,8 @@ dig(collection)
 dig(collection, ...keys)
 ```
 ";
-    let module =
-        Document::read_module(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
+        .expect("the module reads");
     let value = to_value(&module).expect("the module serializes");
     // Compared whole, so that no key is more or fewer: an absent rest is Null.
     let source = r"

@@ -30,7 +30,7 @@ pub fn bits() -> StdlibModule {
         .function(float_to_bits_frost())
         .function(float_from_bits_frost())
         .build()
-        .with_docs([crate::frost_docs!("bits", file = "bits.md")])
+        .with_docs([crate::markdown_source!("bits", file = "bits.md")])
 }
 
 #[frost_fn]

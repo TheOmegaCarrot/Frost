@@ -55,7 +55,7 @@ use frostlang::compile::{
 };
 use frostlang::image::{self, ImageError};
 use frostlang::{
-    AbortReason, Docs, FrostError, Importer, MissingCaptures, RunErrorKind, Value, Vm,
+    AbortReason, FrostError, Importer, MarkdownSource, MissingCaptures, RunErrorKind, Value, Vm,
     VmRuntimeConfiguration, WellFormedProgram,
 };
 use frostlang_parse::parse_program_with_limits;
@@ -85,7 +85,7 @@ pub struct Driver {
     parse_limits: ParseLimits,
     repl: ReplSettings,
     // Read only by the `docs` subcommand.
-    host_pages: Vec<Docs>,
+    host_pages: Vec<MarkdownSource>,
 }
 
 impl Default for Driver {
@@ -134,7 +134,7 @@ impl Driver {
     ///
     /// Without the `docs` feature, there is no `docs` subcommand, and the
     /// pages are unused.
-    pub fn with_host_pages(mut self, pages: Vec<Docs>) -> Self {
+    pub fn with_host_pages(mut self, pages: Vec<MarkdownSource>) -> Self {
         self.host_pages = pages;
         self
     }
@@ -525,7 +525,7 @@ impl Session<'_> {
     fn write_docs(
         mut self,
         program: &str,
-        host_pages: &[Docs],
+        host_pages: &[MarkdownSource],
         format: DocsFormat,
         output: &Path,
     ) -> Exit {

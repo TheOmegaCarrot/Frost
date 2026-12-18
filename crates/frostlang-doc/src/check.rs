@@ -4,11 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use frostlang::stdlib::StdlibConfig;
-use frostlang::{Docs, Extension, Importer, ImporterBuilder, MapKey, Stdlib, Value};
+use frostlang::{Extension, Importer, ImporterBuilder, MapKey, MarkdownSource, Stdlib, Value};
 
 use crate::assembly::{Assembly, ModuleToAssemble};
 use crate::documents::{Completeness, ModuleKind, module_id, page_id};
-use crate::failure::{CheckError, Failure, Problem};
+use crate::failure::{DocError, Failure, Problem};
 use crate::items::{ItemKind, Items};
 use crate::place::{DocumentId, PageFamily};
 use crate::resolve::path_within;
@@ -59,16 +59,16 @@ use crate::walk::{FoundEntry, FoundExample};
 ///
 /// If `docs` is empty: a module's documentation has at least its own document.
 pub fn check(
-    docs: &[Docs],
+    docs: &[MarkdownSource],
     path: &str,
     configurations: &[Arc<Importer>],
-) -> Result<(), CheckError> {
+) -> Result<(), DocError> {
     let [own_docs, ..] = docs else {
         panic!("a module's documentation has at least its own document");
     };
     // The modules the links may point to: every module the configurations provide,
     // with the documentation being checked in place of any at its path.
-    let mut provided: BTreeMap<&str, &[Docs]> = BTreeMap::new();
+    let mut provided: BTreeMap<&str, &[MarkdownSource]> = BTreeMap::new();
     for module in configurations
         .iter()
         .flat_map(|importer| importer.modules())
@@ -85,14 +85,14 @@ pub fn check(
             items: None,
         });
     let assembly = Assembly::new(modules, &[], Completeness::Partial)?;
-    CheckError::unless_any(module_failures(&assembly, own_docs, path, configurations))
+    DocError::unless_any(module_failures(&assembly, own_docs, path, configurations))
 }
 
 /// The failures of the documentation of the module at `path`, one of `assembly`'s, whose own document is `own_docs`,
 /// against that module in each of `configurations`, as [`check`] checks it.
 fn module_failures(
     assembly: &Assembly,
-    own_docs: &Docs,
+    own_docs: &MarkdownSource,
     path: &str,
     configurations: &[Arc<Importer>],
 ) -> Vec<Failure> {
@@ -116,7 +116,7 @@ fn module_failures(
                 fixtures.push((configuration, fixture));
             }
             None => failures.push(Failure::at(
-                own_docs.source(),
+                own_docs.origin(),
                 own.clone(),
                 None,
                 Problem::Unregistered { configuration },
@@ -187,11 +187,11 @@ fn namespace_name(namespace: &str) -> &str {
 ///
 /// If `docs` is empty, as [`check`] does.
 pub fn check_extension(
-    docs: &[Docs],
+    docs: &[MarkdownSource],
     configurations: impl IntoIterator<Item = Extension>,
-) -> Result<(), CheckError> {
+) -> Result<(), DocError> {
     // With no documentation, `check` panics, whatever the path.
-    let name = docs.first().map_or("", Docs::name);
+    let name = docs.first().map_or("", MarkdownSource::name);
     let importers: Vec<Arc<Importer>> = configurations
         .into_iter()
         .map(|extension| {
@@ -216,7 +216,7 @@ pub fn check_extension(
 ///   As for [`check`], a link into a standard library module or extension with no documentation in `importer` is not checked here.
 ///
 /// The check reads the documentation of every module `importer` provides, failing if any cannot be read.
-pub fn check_host_docs(pages: &[Docs], importer: &Arc<Importer>) -> Result<(), CheckError> {
+pub fn check_host(pages: &[MarkdownSource], importer: &Arc<Importer>) -> Result<(), DocError> {
     let documented = || {
         importer
             .modules()
@@ -258,7 +258,7 @@ pub fn check_host_docs(pages: &[Docs], importer: &Arc<Importer>) -> Result<(), C
             std::slice::from_ref(importer),
         ));
     }
-    CheckError::unless_any(failures)
+    DocError::unless_any(failures)
 }
 
 /// Checks the core's own documentation: the globals, the pages about the language, and each standard library module.
@@ -267,7 +267,7 @@ pub fn check_host_docs(pages: &[Docs], importer: &Arc<Importer>) -> Result<(), C
 /// The globals are checked the same way, against the functions every script may call.
 /// The examples of the pages about the language are run, and their links resolved.
 /// Links into extensions are left for checking the whole documentation, as for [`check`].
-pub fn check_core() -> Result<(), CheckError> {
+pub fn check_core() -> Result<(), DocError> {
     let importer = stdlib_importer().build();
     // This assembly holds no host pages; the filter names the core families so a future family is considered here.
     let std_modules = importer
@@ -318,7 +318,7 @@ pub fn check_core() -> Result<(), CheckError> {
         if module.docs().is_empty() {
             continue;
         }
-        if let Err(CheckError(module_failures)) = check(
+        if let Err(DocError(module_failures)) = check(
             module.docs(),
             module.path(),
             std::slice::from_ref(&importer),
@@ -326,7 +326,7 @@ pub fn check_core() -> Result<(), CheckError> {
             failures.extend(module_failures);
         }
     }
-    CheckError::unless_any(failures)
+    DocError::unless_any(failures)
 }
 
 /// An importer builder with the complete standard library, as the checks' examples have.

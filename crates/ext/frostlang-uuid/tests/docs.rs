@@ -10,9 +10,9 @@ fn the_documentation_passes_its_check() {
 }
 
 #[test]
-fn frost_docs_keeps_markdown_whenever_frostlang_docs_is_enabled() {
+fn markdown_source_keeps_markdown_whenever_frostlang_docs_is_enabled() {
     // This crate has no `docs` feature of its own: `frostlang/docs` is enabled only through the `frostlang-doc` dev-dependency.
-    // `frost_docs!` must decide by `frostlang`'s features, not by those of the crate invoking it.
+    // `markdown_source!` must decide by `frostlang`'s features, not by those of the crate invoking it.
     for docs in docs() {
         assert!(
             docs.markdown().is_some(),

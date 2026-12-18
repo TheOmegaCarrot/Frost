@@ -3,7 +3,7 @@
 use std::fmt;
 
 use frostlang::Arity;
-use frostlang::docs::DocsSource;
+use frostlang::docs::MarkdownOrigin;
 
 use crate::ingest::SIGNATURE;
 use crate::ir::written_section_link;
@@ -12,9 +12,9 @@ use crate::{Disambiguator, IngestError, ItemKind};
 
 /// Why documentation failed a check: all of its [`Failure`]s.
 #[derive(Clone, Debug, PartialEq)]
-pub struct CheckError(pub(crate) Vec<Failure>);
+pub struct DocError(pub(crate) Vec<Failure>);
 
-impl CheckError {
+impl DocError {
     /// Each failure, in the order found.
     pub fn failures(&self) -> &[Failure] {
         &self.0
@@ -30,7 +30,7 @@ impl CheckError {
     }
 }
 
-impl fmt::Display for CheckError {
+impl fmt::Display for DocError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let count = self.0.len();
         let plural = if count == 1 { "" } else { "s" };
@@ -42,13 +42,13 @@ impl fmt::Display for CheckError {
     }
 }
 
-impl std::error::Error for CheckError {}
+impl std::error::Error for DocError {}
 
 /// One way in which documentation fails a check.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Failure {
     /// Where the failing document's Markdown came from.
-    pub origin: DocsSource,
+    pub origin: MarkdownOrigin,
     /// The place in the documentation that fails.
     pub location: Location,
     /// What is wrong there.
@@ -58,7 +58,7 @@ pub struct Failure {
 impl Failure {
     /// `problem` at `item`, if any, in `document`, whose Markdown came from `origin`.
     pub(crate) fn at(
-        origin: &DocsSource,
+        origin: &MarkdownOrigin,
         document: DocumentId,
         item: Option<&str>,
         problem: Problem,

@@ -4,7 +4,7 @@
 //! and md2 read and written again must be md2 byte for byte.
 //! Each fixture's canonical form is checked in beside it, pinning the spelling a whole document is written in.
 
-use frostlang::Docs;
+use frostlang::MarkdownSource;
 use frostlang_doc::Document;
 
 const MODULE: &str = include_str!("fixtures/module.md");
@@ -12,8 +12,8 @@ const MODULE_CANONICAL: &str = include_str!("fixtures/module.canonical.md");
 const PAGE: &str = include_str!("fixtures/page.md");
 const PAGE_CANONICAL: &str = include_str!("fixtures/page.canonical.md");
 
-fn docs(markdown: impl Into<String>) -> Docs {
-    Docs::new("fixture", "a test fixture", markdown.into())
+fn docs(markdown: impl Into<String>) -> MarkdownSource {
+    MarkdownSource::new("fixture", "a test fixture", markdown.into())
 }
 
 fn read_module(markdown: impl Into<String>) -> Document {

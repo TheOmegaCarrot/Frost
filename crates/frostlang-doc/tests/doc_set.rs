@@ -1,7 +1,7 @@
 //! Assembling a `DocSet`, resolving links within it, and the references they make.
 
 use frostlang::stdlib::StdlibConfig;
-use frostlang::{Docs, HostComponent, ImporterBuilder, Stdlib, Value};
+use frostlang::{HostComponent, ImporterBuilder, MarkdownSource, Stdlib, Value};
 use frostlang_doc::{
     Block, DocSet, DocumentId, PageFamily, Problem, Resolution, ResolvedLink, Target, check_core,
 };
@@ -68,7 +68,7 @@ fn documented_paths<L>(blocks: &[Block<L>]) -> Vec<&str> {
 
 #[test]
 fn a_set_from_a_configuration_drops_entries_it_does_not_provide() {
-    let docs = Docs::new(
+    let docs = MarkdownSource::new(
         "geometry",
         geometry::ORIGIN,
         r"# Geometry
@@ -161,7 +161,7 @@ fn a_set_holds_the_core_documentation() {
     let names = |pages: &[frostlang_doc::Document<ResolvedLink>]| -> Vec<String> {
         pages.iter().map(|page| page.name.clone()).collect()
     };
-    let core_names = |pages: &[Docs]| -> Vec<String> {
+    let core_names = |pages: &[MarkdownSource]| -> Vec<String> {
         pages.iter().map(|docs| docs.name().to_string()).collect()
     };
     assert_eq!(
@@ -180,7 +180,7 @@ fn a_set_holds_the_core_documentation() {
 fn a_set_lists_its_documents_in_reading_order_with_their_content() {
     // Two extensions, given out of path order, one with documents for a namespace and one under it.
     let titled = |name: &'static str, title: &str| {
-        Docs::new(name, "a test", format!("# {title}\n\nAbout {title}.\n"))
+        MarkdownSource::new(name, "a test", format!("# {title}\n\nAbout {title}.\n"))
     };
     let zeta = vec![titled("zeta", "Zeta")];
     let alpha = vec![
@@ -239,13 +239,13 @@ fn a_set_lists_its_documents_in_reading_order_with_their_content() {
 
     for (document, content) in set.documents() {
         assert_eq!(
-            set.content(&document),
+            set.document(&document),
             Some(content),
             "{document}'s content is found by its identity"
         );
     }
     let gamma = set
-        .content(&namespace("beta.gamma"))
+        .document(&namespace("beta.gamma"))
         .expect("the namespace's document is the set's");
     assert_eq!(gamma.title, "Gamma");
 
@@ -262,7 +262,7 @@ fn a_set_lists_its_documents_in_reading_order_with_their_content() {
         },
     ];
     for document in missing {
-        assert_eq!(set.content(&document), None, "{document} is not the set's");
+        assert_eq!(set.document(&document), None, "{document} is not the set's");
     }
 }
 
@@ -279,7 +279,7 @@ fn a_set_from_documentation_mounts_extensions_under_ext() {
 
 #[test]
 fn a_set_with_unreadable_documentation_fails() {
-    let docs = Docs::new("broken", "the broken docs", "No title.\n");
+    let docs = MarkdownSource::new("broken", "the broken docs", "No title.\n");
     let failures = failures(DocSet::complete(&[vec![docs]]));
     let [failure] = failures.as_slice() else {
         panic!("one failure, not {failures:?}");
@@ -324,7 +324,7 @@ fn a_link_to_a_dropped_entry_of_its_own_module_is_unavailable_not_a_namesake() {
     let component = HostComponent::builder("extra")
         .value("answer", Value::Int(42))
         .build()
-        .with_docs([Docs::new(
+        .with_docs([MarkdownSource::new(
             "extra",
             "the extra docs",
             r"# Extra
@@ -452,7 +452,7 @@ fn a_page_resolves_only_absolutely() {
 
 #[test]
 fn a_set_gives_each_target_with_what_links_to_it() {
-    let uses = Docs::new(
+    let uses = MarkdownSource::new(
         "uses",
         "the uses docs",
         r"# Uses
@@ -580,7 +580,7 @@ fn every_standard_library_module_is_documented() {
     let stdlib = Stdlib::complete(StdlibConfig::default());
     for module in stdlib.modules() {
         assert_eq!(
-            module.docs().first().map(Docs::name),
+            module.docs().first().map(MarkdownSource::name),
             Some(module.name()),
             "std.{} carries its own document first",
             module.name()

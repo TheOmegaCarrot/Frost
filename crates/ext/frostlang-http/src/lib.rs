@@ -78,6 +78,9 @@ pub fn extension(config: HttpConfig) -> Extension {
 
 /// The script-author documentation of `ext.http`, which [`extension`] attaches;
 /// see [`frostlang::docs`].
-pub fn docs() -> Vec<frostlang::Docs> {
-    vec![frostlang::frost_docs!("http", file = "../docs/http.md")]
+pub fn docs() -> Vec<frostlang::MarkdownSource> {
+    vec![frostlang::markdown_source!(
+        "http",
+        file = "../docs/http.md"
+    )]
 }

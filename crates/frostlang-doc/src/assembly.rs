@@ -2,13 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use frostlang::docs::DocsSource;
-use frostlang::{Docs, is_identifier_like, is_identifier_like_and_not_keyword};
+use frostlang::docs::MarkdownOrigin;
+use frostlang::{MarkdownSource, is_identifier_like, is_identifier_like_and_not_keyword};
 
 use crate::documents::{
     Completeness, DocumentedModule, Documents, module_id, namespace_id, page_id,
 };
-use crate::failure::{CheckError, Failure, Problem};
+use crate::failure::{DocError, Failure, Problem};
 use crate::items::Items;
 use crate::place::{DocumentId, PageFamily, Target};
 use crate::resolve::{Dropped, Resolution, Resolver, SectionResolution, path_within, scope_of};
@@ -18,10 +18,10 @@ use crate::{Block, Disambiguator, Document, LinkTarget};
 #[cfg(test)]
 mod page_names_tests;
 
-/// A module's documentation to assemble: its import path and its `Docs`, its own first.
+/// A module's documentation to assemble: its import path and its `MarkdownSource`s, its own first.
 pub(crate) struct ModuleToAssemble<'a> {
     pub(crate) path: String,
-    pub(crate) docs: &'a [Docs],
+    pub(crate) docs: &'a [MarkdownSource],
     /// The module's items, where the set is built from the live module.
     /// A partial set drops what names none of them (see [`Resolution::Unavailable`]).
     pub(crate) items: Option<Items>,
@@ -30,7 +30,7 @@ pub(crate) struct ModuleToAssemble<'a> {
 /// The documentation of a set, read and arranged, its links not yet checked.
 pub(crate) struct Assembly {
     pub(crate) documents: Documents<LinkTarget>,
-    origins: BTreeMap<DocumentId, DocsSource>,
+    origins: BTreeMap<DocumentId, MarkdownOrigin>,
     pub(crate) resolver: Resolver,
     // What is known of the items the globals' entries, and a live module's, document,
     // keyed by the globals' document or the module's own.
@@ -55,9 +55,9 @@ impl Assembly {
     /// each of which has at least its own document.
     pub(crate) fn new<'a>(
         modules: impl IntoIterator<Item = ModuleToAssemble<'a>>,
-        host_pages: &[Docs],
+        host_pages: &[MarkdownSource],
         completeness: Completeness,
-    ) -> Result<Self, CheckError> {
+    ) -> Result<Self, DocError> {
         let mut reader = Reader::default();
         let globals = reader.read(
             DocumentId::Globals,
@@ -91,7 +91,7 @@ impl Assembly {
             read_modules.insert(path, module);
         }
         let Reader { origins, failures } = reader;
-        CheckError::unless_any(failures)?;
+        DocError::unless_any(failures)?;
         let documents = Documents {
             globals: globals.expect("documentation that cannot be read leaves a failure"),
             introduction,
@@ -129,7 +129,7 @@ impl Assembly {
     }
 
     /// Where the Markdown of `document`, one of the assembly's, came from.
-    pub(crate) fn origin(&self, document: &DocumentId) -> &DocsSource {
+    pub(crate) fn origin(&self, document: &DocumentId) -> &MarkdownOrigin {
         &self.origins[document]
     }
 
@@ -285,7 +285,7 @@ fn page_name_problems(name: &str, previous: Option<&str>) -> impl Iterator<Item 
 /// Reads documents, noting where each came from and each failure to read one.
 #[derive(Default)]
 struct Reader {
-    origins: BTreeMap<DocumentId, DocsSource>,
+    origins: BTreeMap<DocumentId, MarkdownOrigin>,
     failures: Vec<Failure>,
 }
 
@@ -293,19 +293,19 @@ impl Reader {
     fn read<T>(
         &mut self,
         document: DocumentId,
-        docs: &Docs,
-        read: impl FnOnce(&Docs) -> Result<T, crate::IngestError>,
+        docs: &MarkdownSource,
+        read: impl FnOnce(&MarkdownSource) -> Result<T, crate::IngestError>,
     ) -> Option<T> {
-        self.origins.insert(document.clone(), docs.source().clone());
+        self.origins.insert(document.clone(), docs.origin().clone());
         read(docs)
-            .map_err(|error| self.fail(docs.source(), document, None, Problem::Unreadable(error)))
+            .map_err(|error| self.fail(docs.origin(), document, None, Problem::Unreadable(error)))
             .ok()
     }
 
     /// Notes the failure that [`Failure::at`] makes of these.
     fn fail(
         &mut self,
-        origin: &DocsSource,
+        origin: &MarkdownOrigin,
         document: DocumentId,
         item: Option<&str>,
         problem: Problem,
@@ -317,7 +317,7 @@ impl Reader {
     /// Reads `pages`, the pages of `family` in reading order, noting each that breaks the rules for a page's name
     /// (see [`DocSet::from_importer_with_host_pages`](crate::DocSet::from_importer_with_host_pages) and [`Problem`]).
     /// Of pages sharing a name, only the first is read.
-    fn read_pages(&mut self, family: PageFamily, pages: &[Docs]) -> Vec<Document> {
+    fn read_pages(&mut self, family: PageFamily, pages: &[MarkdownSource]) -> Vec<Document> {
         let mut names_seen = BTreeSet::new();
         let mut previous: Option<&str> = None;
         let mut read = Vec::new();
@@ -325,11 +325,11 @@ impl Reader {
             let name = docs.name();
             let document = page_id(family, name);
             for problem in page_name_problems(name, previous) {
-                self.fail(docs.source(), document.clone(), None, problem);
+                self.fail(docs.origin(), document.clone(), None, problem);
             }
             previous = Some(name);
             if !names_seen.insert(name) {
-                self.fail(docs.source(), document, None, Problem::DuplicatePage);
+                self.fail(docs.origin(), document, None, Problem::DuplicatePage);
                 continue;
             }
             read.extend(self.read(document, docs, Document::read_page));
@@ -339,13 +339,17 @@ impl Reader {
 
     /// Reads `docs`, the documentation of the module at `path`, its own document first,
     /// noting what breaks the rules for a module's documents.
-    fn read_module(&mut self, path: &str, docs: &[Docs]) -> Option<DocumentedModule<LinkTarget>> {
+    fn read_module(
+        &mut self,
+        path: &str,
+        docs: &[MarkdownSource],
+    ) -> Option<DocumentedModule<LinkTarget>> {
         let (own_docs, namespace_docs) = docs.split_first()?;
         let own_document = module_id(path);
         // A module's name holds no `.`; a namespace document's does, so a first document with one is out of order.
         if own_docs.name().contains('.') {
             let problem = Problem::OwnDocumentNotFirst;
-            self.fail(own_docs.source(), own_document, None, problem);
+            self.fail(own_docs.origin(), own_document, None, problem);
             return None;
         }
         let own = self.read(own_document.clone(), own_docs, Document::read_module);
@@ -357,13 +361,13 @@ impl Reader {
             let Some(namespace) = namespace else {
                 let module = own_docs.name().to_string();
                 let problem = Problem::MisnamedDocument { module };
-                self.fail(docs.source(), own_document.clone(), None, problem);
+                self.fail(docs.origin(), own_document.clone(), None, problem);
                 continue;
             };
             let document = namespace_id(path, namespace);
             // Only the first document of a namespace is read, so its origin is the one recorded.
             if !namespaces_seen.insert(namespace) {
-                self.fail(docs.source(), document, None, Problem::DuplicateDocument);
+                self.fail(docs.origin(), document, None, Problem::DuplicateDocument);
                 continue;
             }
             if let Some(read) = self.read(document, docs, Document::read_module) {

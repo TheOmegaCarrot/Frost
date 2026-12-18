@@ -1,6 +1,6 @@
 //! Sections: the names their headings make, and links to them, written `frost:<document>#<section>`.
 
-use frostlang::{Docs, HostComponent, ImporterBuilder, frost_fn};
+use frostlang::{HostComponent, ImporterBuilder, MarkdownSource, frost_fn};
 use frostlang_doc::{
     Block, Disambiguator, DocSet, Document, DocumentId, Inline, LinkTarget, PageFamily, Problem,
     Resolution, ResolvedLink, Target,
@@ -53,8 +53,8 @@ How a heading names its section.
 ",
         e = '\u{e9}'
     );
-    let page =
-        Document::read_page(&Docs::new("names", "a test", markdown)).expect("the page reads");
+    let page = Document::read_page(&MarkdownSource::new("names", "a test", markdown))
+        .expect("the page reads");
     let expected = [
         Some("rest-parameters"),
         // A code span gives its code.
@@ -92,8 +92,8 @@ Seeds.
 
 A generator.
 ";
-    let module =
-        Document::read_module(&Docs::new("module", "a test", markdown)).expect("the module reads");
+    let module = Document::read_module(&MarkdownSource::new("module", "a test", markdown))
+        .expect("the module reads");
     assert!(
         matches!(
             module.body.as_slice(),
@@ -120,7 +120,7 @@ A module.
 
 Text, an entry beside the section of its name.
 ";
-    let module = Document::read_module(&Docs::new("module", "a test", markdown))
+    let module = Document::read_module(&MarkdownSource::new("module", "a test", markdown))
         .expect("only sections' names are unique, and only those that have them");
     assert_eq!(section_names(&module.body), ["text"]);
 }
@@ -131,8 +131,8 @@ fn a_link_to_a_section_reads_back_from_its_markdown() {
 
 To [the rule](frost:lang.functions#rest-parameters), [`lang.functions`](frost:lang.functions#rest-parameters), and [`lang.functions`].
 ";
-    let page =
-        Document::read_page(&Docs::new("links", "a test", markdown)).expect("the page reads");
+    let page = Document::read_page(&MarkdownSource::new("links", "a test", markdown))
+        .expect("the page reads");
     let section_link = |text: Inline| Inline::Link {
         target: LinkTarget::Section {
             path: "lang.functions".to_string(),
@@ -164,7 +164,7 @@ To [the rule](frost:lang.functions#rest-parameters), [`lang.functions`](frost:la
         written.contains("[`lang.functions`](frost:lang.functions#rest-parameters)"),
         "a link to a section is written inline even where its text is its path's code, as no shortcut names a section:\n{written}"
     );
-    let reread = Document::read_page(&Docs::new("links", "a test", written.clone()))
+    let reread = Document::read_page(&MarkdownSource::new("links", "a test", written.clone()))
         .unwrap_or_else(|error| panic!("the written page reads back: {error}\n{written}"));
     assert_eq!(reread, page, "the written page reads back as the page");
 }
@@ -242,10 +242,10 @@ Notes on thirds.
 ";
 
 /// The extension's documentation: its own document followed by `more`, which begins with a `##` heading, and that of `units`.
-fn docs(more: &str) -> Vec<Docs> {
+fn docs(more: &str) -> Vec<MarkdownSource> {
     vec![
-        Docs::new("geometry", geometry::ORIGIN, format!("{OWN}\n{more}")),
-        Docs::new("geometry.units", geometry::ORIGIN, UNITS),
+        MarkdownSource::new("geometry", geometry::ORIGIN, format!("{OWN}\n{more}")),
+        MarkdownSource::new("geometry.units", geometry::ORIGIN, UNITS),
     ]
 }
 
@@ -546,10 +546,10 @@ fn the_set_s_links_to_sections_carry_their_targets() {
     let rounding = section(units_document(), "rounding");
     let measuring = section(own_document(), "measuring");
     let own = set
-        .content(&own_document())
+        .document(&own_document())
         .expect("the set holds the document");
     let units = set
-        .content(&units_document())
+        .document(&units_document())
         .expect("the set holds the document");
     let link_in = |content: &Document<ResolvedLink>| match &content.summary[1] {
         Inline::Link { target, .. } => target.clone(),
@@ -626,7 +626,7 @@ fn a_set_gives_the_block_of_a_section() {
 /// The target of each link to a section in the section of links that ends the extension's own document in `set`.
 fn targets_of_section_links(set: &DocSet) -> Vec<Option<Target>> {
     let own = set
-        .content(&own_document())
+        .document(&own_document())
         .expect("the set holds the document");
     let Some(Block::Section { content, .. }) = own.body.last() else {
         panic!("the document ends with the section of links");
@@ -733,7 +733,7 @@ fn a_link_to_a_section_whose_path_names_several_documents_fails() {
         .module("overview", |overview| overview.function(sketch_frost()))
         .build()
         .with_docs([
-            Docs::new(
+            MarkdownSource::new(
                 "lang",
                 "the component docs",
                 r"# Lang
@@ -741,7 +741,7 @@ fn a_link_to_a_section_whose_path_names_several_documents_fails() {
 A host component.
 ",
             ),
-            Docs::new(
+            MarkdownSource::new(
                 "lang.overview",
                 "the component docs",
                 r"# Overview

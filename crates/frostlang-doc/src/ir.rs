@@ -25,7 +25,7 @@ pub(crate) fn as_nullable<T: Serialize, S: Serializer>(
 /// in a [`DocSet`](crate::DocSet), whose links are checked, a [`ResolvedLink`].
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Document<L = LinkTarget> {
-    /// The document's name, as its [`Docs`](frostlang::Docs) gives it.
+    /// The document's name, as its [`MarkdownSource`](frostlang::MarkdownSource) gives it.
     /// A module's own document is named for the module, as `geometry`, and a namespace's for the module and the namespace, as `geometry.units`;
     /// a page is named by its path among the pages of its family, as `functions.closures` (see [`DocumentId::Page`](crate::DocumentId::Page)).
     pub name: String,

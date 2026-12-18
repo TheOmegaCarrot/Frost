@@ -7,7 +7,7 @@ use crate::{host_pages, importer};
 #[test]
 fn frost_s_own_documentation_passes_its_checks() {
     // Its pages' examples run against the importer `frost` gives a script outside any directory.
-    if let Err(error) = frostlang_doc::check_host_docs(&host_pages(), &importer(None)) {
+    if let Err(error) = frostlang_doc::check_host(&host_pages(), &importer(None)) {
         panic!("{error}");
     }
 }
@@ -15,7 +15,7 @@ fn frost_s_own_documentation_passes_its_checks() {
 #[test]
 fn frost_documents_itself_on_its_page_and_the_page_under_it() {
     let pages = host_pages();
-    let names: Vec<&str> = pages.iter().map(frostlang::Docs::name).collect();
+    let names: Vec<&str> = pages.iter().map(frostlang::MarkdownSource::name).collect();
     assert_eq!(
         names,
         ["frost", "frost.data"],

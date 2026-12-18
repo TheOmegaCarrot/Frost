@@ -1,6 +1,6 @@
 //! Disambiguators: `type@`, `item@`, and `global@` choosing among what a link's path may name.
 
-use frostlang::{Docs, Extension, HostComponent, ImporterBuilder, Value};
+use frostlang::{Extension, HostComponent, ImporterBuilder, MarkdownSource, Value};
 use frostlang_doc::{
     Candidate, Disambiguator, DocSet, DocumentId, Location, PageFamily, Problem, Resolution,
     Target, check, check_extension,
@@ -48,7 +48,7 @@ fn a_page() -> DocumentId {
 }
 
 /// A set of the extension documented by `docs`.
-fn set_of(docs: Vec<Docs>) -> DocSet {
+fn set_of(docs: Vec<MarkdownSource>) -> DocSet {
     let importer = ImporterBuilder::new()
         .with_extension(geometry::extension(false).with_docs(docs))
         .expect("an empty importer accepts any extension")
@@ -62,7 +62,7 @@ fn set_with(more: &str) -> DocSet {
 }
 
 /// The extension documented with `units` in a document of its own and, in its own document, a type `units` too, then `more`.
-fn units_namespace_and_type(more: &str) -> Vec<Docs> {
+fn units_namespace_and_type(more: &str) -> Vec<MarkdownSource> {
     let own = format!(
         r"# Geometry
 
@@ -111,8 +111,8 @@ units.half(n)
 ```
 ";
     vec![
-        Docs::new("geometry", ORIGIN, own),
-        Docs::new("geometry.units", ORIGIN, units),
+        MarkdownSource::new("geometry", ORIGIN, own),
+        MarkdownSource::new("geometry.units", ORIGIN, units),
     ]
 }
 
@@ -263,7 +263,7 @@ fn global_reaches_a_global_that_a_module_entry_shadows() {
     let tools = HostComponent::builder("tools")
         .value("print", Value::Int(1))
         .build()
-        .with_docs([Docs::new(
+        .with_docs([MarkdownSource::new(
             "tools",
             "the tools docs",
             r"# Tools
@@ -407,7 +407,7 @@ fn a_disambiguated_link_may_stay_ambiguous() {
     let lang = HostComponent::builder("lang")
         .value("overview", Value::Int(1))
         .build()
-        .with_docs([Docs::new(
+        .with_docs([MarkdownSource::new(
             "lang",
             "the lang docs",
             r"# Lang
@@ -473,7 +473,7 @@ To [`type@double`], [`item@double`], and [`global@print`].
 #[test]
 fn an_entry_for_a_namespace_with_a_document_of_its_own_fails() {
     // With both, `item@units` would have two candidates.
-    let own = Docs::new(
+    let own = MarkdownSource::new(
         "geometry",
         ORIGIN,
         r"# Geometry
@@ -501,7 +501,7 @@ A pen.
 The pen's ink.
 ",
     );
-    let units = Docs::new(
+    let units = MarkdownSource::new(
         "geometry.units",
         ORIGIN,
         r"# Units
@@ -529,7 +529,7 @@ fn a_type_s_member_at_the_path_of_a_namespace_with_a_document_of_its_own_fails()
             pen.module("ink", |ink| ink.value("color", Value::from("blue")))
         })
         .build();
-    let own = Docs::new(
+    let own = MarkdownSource::new(
         "probe",
         ORIGIN,
         r"# Probe
@@ -545,7 +545,7 @@ A pen.
 Its ink.
 ",
     );
-    let ink = Docs::new(
+    let ink = MarkdownSource::new(
         "probe.pen.ink",
         ORIGIN,
         r"# Ink
@@ -569,7 +569,7 @@ Ink.
 #[test]
 fn a_type_documented_twice_fails_once_not_again_for_each_member() {
     let mut docs = units_namespace_and_type("");
-    docs[1] = Docs::new(
+    docs[1] = MarkdownSource::new(
         "geometry.units",
         ORIGIN,
         r"# Units
@@ -601,7 +601,7 @@ The pen's ink, again.
 fn a_type_s_member_and_an_entry_of_one_path_in_two_documents_fail() {
     // The type `pen`'s member `pen.ink` in the own document, and an entry `pen.ink` in the document of the namespace `pen`:
     // with both, `item@pen.ink` would have two candidates.
-    let pen = Docs::new(
+    let pen = MarkdownSource::new(
         "geometry.pen",
         ORIGIN,
         r"# Pen
@@ -637,7 +637,7 @@ fn a_disambiguated_link_to_an_entry_the_configuration_dropped_is_unavailable() {
     let extra = HostComponent::builder("extra")
         .value("answer", Value::Int(42))
         .build()
-        .with_docs([Docs::new(
+        .with_docs([MarkdownSource::new(
             "extra",
             "the extra docs",
             r"# Extra

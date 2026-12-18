@@ -2,7 +2,7 @@ use std::{borrow::Borrow, collections::BTreeMap, marker::PhantomData, sync::Arc}
 
 use crate::native::NativeDef;
 use crate::{
-    Docs, FrostError, MapKey, Value, ValueMap,
+    FrostError, MapKey, MarkdownSource, Value, ValueMap,
     core::util::identifier::is_identifier_like_and_not_keyword,
 };
 
@@ -139,7 +139,7 @@ pub struct Importer {
 pub struct RegisteredModule {
     path: String,
     content: Value,
-    docs: Box<[Docs]>,
+    docs: Box<[MarkdownSource]>,
 }
 
 impl RegisteredModule {
@@ -155,7 +155,7 @@ impl RegisteredModule {
 
     /// The module's documentation for script authors, empty if it has none
     /// (see [`Extension::with_docs`]).
-    pub fn docs(&self) -> &[Docs] {
+    pub fn docs(&self) -> &[MarkdownSource] {
         &self.docs
     }
 }
@@ -181,7 +181,7 @@ struct Module {
     name: String,
     content: Value,
     // A boxed slice rather than a `Vec`, so that rejections carrying a module back stay small.
-    docs: Box<[Docs]>,
+    docs: Box<[MarkdownSource]>,
 }
 
 impl Module {
@@ -226,14 +226,14 @@ impl StdlibModule {
     /// Returns this module documented by `docs`, replacing any documentation it had,
     /// as [`Extension::with_docs`] does.
     #[must_use]
-    pub(crate) fn with_docs(mut self, docs: impl IntoIterator<Item = Docs>) -> Self {
+    pub(crate) fn with_docs(mut self, docs: impl IntoIterator<Item = MarkdownSource>) -> Self {
         self.0.docs = docs.into_iter().collect();
         self
     }
 
     /// The module's documentation for script authors: its own document, and perhaps one for each namespace
     /// documented in a document of its own (see the [`docs`](crate::docs) module).
-    pub fn docs(&self) -> &[Docs] {
+    pub fn docs(&self) -> &[MarkdownSource] {
         &self.0.docs
     }
 }
@@ -333,13 +333,13 @@ impl Extension {
     /// its own document, and perhaps one for each namespace documented in a document of its own.
     /// See the [`docs`](crate::docs) module.
     #[must_use]
-    pub fn with_docs(mut self, docs: impl IntoIterator<Item = Docs>) -> Self {
+    pub fn with_docs(mut self, docs: impl IntoIterator<Item = MarkdownSource>) -> Self {
         self.0.docs = docs.into_iter().collect();
         self
     }
 
     /// The extension's documentation for script authors, empty if it has none (see [`with_docs`](Self::with_docs)).
-    pub fn docs(&self) -> &[Docs] {
+    pub fn docs(&self) -> &[MarkdownSource] {
         &self.0.docs
     }
 
@@ -560,13 +560,13 @@ impl HostComponent {
     /// Returns this component documented by `docs`, replacing any documentation it had,
     /// as [`Extension::with_docs`] does.
     #[must_use]
-    pub fn with_docs(mut self, docs: impl IntoIterator<Item = Docs>) -> Self {
+    pub fn with_docs(mut self, docs: impl IntoIterator<Item = MarkdownSource>) -> Self {
         self.0.docs = docs.into_iter().collect();
         self
     }
 
     /// The component's documentation for script authors, empty if it has none.
-    pub fn docs(&self) -> &[Docs] {
+    pub fn docs(&self) -> &[MarkdownSource] {
         &self.0.docs
     }
 

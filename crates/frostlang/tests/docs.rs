@@ -1,4 +1,4 @@
-//! Script-author documentation carried by modules: `Docs`, `frost_docs!`, its
+//! Script-author documentation carried by modules: `MarkdownSource`, `markdown_source!`, its
 //! attachment to extensions and host components, `Importer::modules`, and the
 //! core's own documentation.
 //!
@@ -8,38 +8,39 @@
 use std::sync::Arc;
 
 use frostlang::{
-    Docs, Extension, FrostError, HostComponent, ImportCtx, ImportResolver, ImporterBuilder,
-    RegisteredModule, Stdlib, Value, docs, frost_docs, is_identifier_like_and_not_keyword, stdlib,
+    Extension, FrostError, HostComponent, ImportCtx, ImportResolver, ImporterBuilder,
+    MarkdownSource, RegisteredModule, Stdlib, Value, docs, is_identifier_like_and_not_keyword,
+    markdown_source, stdlib,
 };
 
-use frostlang::docs::DocsSource;
+use frostlang::docs::MarkdownOrigin;
 
 use crate::script::Script;
 
 /// The Markdown of `tests/docs/geometry.md`, read directly.
 const GEOMETRY_MARKDOWN: &str = include_str!("docs/geometry.md");
 
-/// Whether `frost_docs!` keeps Markdown in this build.
+/// Whether `markdown_source!` keeps Markdown in this build.
 const DOCS_ENABLED: bool = cfg!(feature = "docs");
 
-/// What `frost_docs!` holds of `markdown` in this build.
+/// What `markdown_source!` holds of `markdown` in this build.
 fn kept(markdown: &'static str) -> Option<&'static str> {
     DOCS_ENABLED.then_some(markdown)
 }
 
-fn geometry_docs() -> Docs {
-    frost_docs!("geometry", file = "docs/geometry.md")
+fn geometry_docs() -> MarkdownSource {
+    markdown_source!("geometry", file = "docs/geometry.md")
 }
 
-fn other_docs() -> Docs {
-    Docs::new("other", "made at runtime", "# Other\n")
+fn other_docs() -> MarkdownSource {
+    MarkdownSource::new("other", "made at runtime", "# Other\n")
 }
 
-// -- frost_docs! --
+// -- markdown_source! --
 
 #[test]
 fn inline_markdown_is_kept_only_with_the_feature() {
-    let docs = frost_docs!(
+    let docs = markdown_source!(
         "geometry",
         r"# Geometry
 
@@ -55,13 +56,13 @@ Shapes and their measures.
 }
 
 #[test]
-fn inline_markdown_names_its_invocation_as_its_source() {
-    // Where `frost_docs!` begins on the next line.
+fn inline_markdown_names_its_invocation_as_its_origin() {
+    // Where `markdown_source!` begins on the next line.
     let (line, column) = (line!() + 1, 16);
-    let docs = frost_docs!("geometry", "# Geometry\n");
+    let docs = markdown_source!("geometry", "# Geometry\n");
     assert_eq!(
-        docs.source(),
-        &DocsSource::Inline {
+        docs.origin(),
+        &MarkdownOrigin::Inline {
             package: "frostlang",
             file: file!(),
             line,
@@ -70,7 +71,7 @@ fn inline_markdown_names_its_invocation_as_its_source() {
         "inline Markdown comes from where the macro is invoked"
     );
     assert_eq!(
-        docs.source().to_string(),
+        docs.origin().to_string(),
         format!("{}:{line}:{column}", file!())
     );
 }
@@ -88,53 +89,53 @@ fn a_file_is_read_relative_to_the_invoking_file_only_with_the_feature() {
 #[test]
 fn without_the_feature_a_file_is_never_read() {
     // This compiles only because the missing file is never read.
-    let docs = frost_docs!("missing", file = "docs/no-such-file.md");
+    let docs = markdown_source!("missing", file = "docs/no-such-file.md");
     assert_eq!(docs.markdown(), None);
 }
 
 #[test]
-fn a_file_source_names_the_file_and_its_includer() {
+fn a_file_origin_names_the_file_and_its_includer() {
     let docs = geometry_docs();
     assert_eq!(
-        docs.source(),
-        &DocsSource::File {
+        docs.origin(),
+        &MarkdownOrigin::File {
             package: "frostlang",
             path: "docs/geometry.md",
             included_by: file!(),
         },
     );
     assert_eq!(
-        docs.source().to_string(),
+        docs.origin().to_string(),
         format!("docs/geometry.md (included by {})", file!()),
     );
 }
 
 #[test]
 fn a_trailing_comma_is_accepted() {
-    let inline = frost_docs!("geometry", "# Geometry\n",);
-    let file = frost_docs!("geometry", file = "docs/geometry.md",);
+    let inline = markdown_source!("geometry", "# Geometry\n",);
+    let file = markdown_source!("geometry", file = "docs/geometry.md",);
     assert_eq!(inline.name(), "geometry");
     assert_eq!(file, geometry_docs());
 }
 
 #[test]
 fn the_macro_initializes_consts_and_statics() {
-    const INLINE: Docs = frost_docs!("inline", "# Inline\n");
-    static FILE: Docs = frost_docs!("geometry", file = "docs/geometry.md");
+    const INLINE: MarkdownSource = markdown_source!("inline", "# Inline\n");
+    static FILE: MarkdownSource = markdown_source!("geometry", file = "docs/geometry.md");
     assert_eq!(INLINE.name(), "inline");
     assert_eq!(INLINE.markdown(), kept("# Inline\n"));
     assert_eq!(FILE, geometry_docs());
 }
 
-// -- Docs::new --
+// -- MarkdownSource::new --
 
 #[test]
 fn runtime_docs_keep_their_markdown_whatever_the_feature() {
     let markdown = String::from("# Made\n\nAt runtime.\n");
-    let docs = Docs::new(String::from("made"), "a host", markdown.clone());
+    let docs = MarkdownSource::new(String::from("made"), "a host", markdown.clone());
     assert_eq!(docs.name(), "made");
-    assert_eq!(docs.source(), &DocsSource::Label("a host".into()));
-    assert_eq!(docs.source().to_string(), "a host");
+    assert_eq!(docs.origin(), &MarkdownOrigin::Label("a host".into()));
+    assert_eq!(docs.origin().to_string(), "a host");
     assert_eq!(
         docs.markdown(),
         Some(markdown.as_str()),
@@ -145,8 +146,8 @@ fn runtime_docs_keep_their_markdown_whatever_the_feature() {
 // -- Attachment --
 
 /// Documentation of a namespace of `geometry`, on a page of its own.
-fn units_docs() -> Docs {
-    Docs::new("geometry.units", "made at runtime", "# Units\n")
+fn units_docs() -> MarkdownSource {
+    MarkdownSource::new("geometry.units", "made at runtime", "# Units\n")
 }
 
 #[test]
@@ -183,7 +184,7 @@ fn a_renamed_extension_keeps_its_docs_and_their_name() {
         .rename("shapes")
         .expect("a valid name");
     assert_eq!(extension.name(), "shapes");
-    let names: Vec<&str> = extension.docs().iter().map(Docs::name).collect();
+    let names: Vec<&str> = extension.docs().iter().map(MarkdownSource::name).collect();
     assert_eq!(
         names,
         ["geometry"],
@@ -308,7 +309,7 @@ fn a_listed_module_carries_its_docs() {
         .with_extension(Extension::builder("bare").build())
         .expect("an unclaimed name")
         .build();
-    let docs: Vec<(&str, &[Docs])> = importer
+    let docs: Vec<(&str, &[MarkdownSource])> = importer
         .modules()
         .iter()
         .map(|m| (m.path(), m.docs()))
@@ -448,7 +449,7 @@ fn the_globals_are_documented() {
 }
 
 /// Checks that `pages`, the pages of `what`, are compiled in exactly with the feature, and are uniquely named by paths.
-fn assert_uniquely_named_pages(what: &str, pages: &[Docs]) {
+fn assert_uniquely_named_pages(what: &str, pages: &[MarkdownSource]) {
     assert!(!pages.is_empty(), "the {what} has at least one page");
     for page in pages {
         assert_eq!(
@@ -458,7 +459,7 @@ fn assert_uniquely_named_pages(what: &str, pages: &[Docs]) {
             page.name()
         );
     }
-    let mut names: Vec<&str> = pages.iter().map(Docs::name).collect();
+    let mut names: Vec<&str> = pages.iter().map(MarkdownSource::name).collect();
     names.sort_unstable();
     names.dedup();
     assert_eq!(

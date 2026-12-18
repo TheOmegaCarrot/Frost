@@ -111,6 +111,9 @@ pub fn extension() -> Extension {
 
 /// The script-author documentation of `ext.sqlite`, which [`extension`] attaches;
 /// see [`frostlang::docs`].
-pub fn docs() -> Vec<frostlang::Docs> {
-    vec![frostlang::frost_docs!("sqlite", file = "../docs/sqlite.md")]
+pub fn docs() -> Vec<frostlang::MarkdownSource> {
+    vec![frostlang::markdown_source!(
+        "sqlite",
+        file = "../docs/sqlite.md"
+    )]
 }

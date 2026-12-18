@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use frostlang::{Docs, Extension, ImporterBuilder, Value, frost_fn};
+use frostlang::{Extension, ImporterBuilder, MarkdownSource, Value, frost_fn};
 use frostlang_doc::{
     Block, Disambiguator, DocSet, Document, DocumentId, Inline, ItemKind, LinkTarget, PageFamily,
     Problem, Resolution, ResolvedLink, Target,
@@ -83,7 +83,7 @@ fn section_links(content: &Document<ResolvedLink>) -> Vec<SectionLink> {
 
 /// The content of the extension's document in `set`.
 fn geometry_content(set: &DocSet) -> &Document<ResolvedLink> {
-    set.content(&geometry_document())
+    set.document(&geometry_document())
         .expect("the extension's document is the set's")
 }
 
@@ -338,8 +338,8 @@ fn survey() -> Extension {
 }
 
 /// The documentation of `ext.survey`: its own document, and one for `units` documenting both its items.
-fn survey_docs() -> Vec<Docs> {
-    let own = Docs::new(
+fn survey_docs() -> Vec<MarkdownSource> {
+    let own = MarkdownSource::new(
         "survey",
         "the survey docs",
         r"# Survey
@@ -347,7 +347,7 @@ fn survey_docs() -> Vec<Docs> {
 Measuring land.
 ",
     );
-    let units = Docs::new(
+    let units = MarkdownSource::new(
         "survey.units",
         "the units docs",
         r"# Units
@@ -534,7 +534,7 @@ fn a_target_s_block_and_document_are_found() {
     };
     assert_eq!(set.block(&own), None, "a document is no block");
     assert_eq!(
-        set.content(own.document())
+        set.document(own.document())
             .map(|content| content.title.as_str()),
         Some("Geometry")
     );
@@ -655,11 +655,13 @@ A pen, whose ink doubles as [`double`] does.
 The pen's ink, halved by [`units.half`].
 ";
     let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(vec![Docs::new(
-            "geometry",
-            geometry::ORIGIN,
-            markdown,
-        )]))
+        .with_extension(
+            geometry::extension(false).with_docs(vec![MarkdownSource::new(
+                "geometry",
+                geometry::ORIGIN,
+                markdown,
+            )]),
+        )
         .expect("an empty importer accepts any extension")
         .build();
     let set = DocSet::from_importer(&importer).expect("the set assembles, every link resolving");
@@ -707,8 +709,8 @@ See [`a`].
 
 To [`g`](https://example.com/g).
 ";
-    let document =
-        Document::read_module(&Docs::new("fixture", "a test", markdown)).expect("the module reads");
+    let document = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
+        .expect("the module reads");
     let mut visited = Vec::new();
     let mapped = document.clone().map_links(|link| {
         visited.push(link.clone());

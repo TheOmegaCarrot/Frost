@@ -1,6 +1,6 @@
 //! FrostDoc: documentation for Frost's script authors, read from the Markdown that modules carry.
 //!
-//! A module's documentation arrives as one or more [`Docs`](frostlang::Docs) (see [`frostlang::docs`]).
+//! A module's documentation arrives as one or more [`MarkdownSource`](frostlang::MarkdownSource)s (see [`frostlang::docs`]).
 //! [`Document::read_module`] reads each into a [`Document`], and [`Document::read_page`] reads a page into one:
 //! a page about the language, or one of a host's own, about the program that runs scripts.
 //! Reading is total: every construct in the Markdown is kept, or reading fails with an [`IngestError`] locating it.
@@ -12,7 +12,7 @@
 //! there Null is a value (`{result: null}` expects a Null result), so it cannot also mean absent.
 //!
 //! ```
-//! use frostlang::Docs;
+//! use frostlang::MarkdownSource;
 //! use frostlang_doc::{Block, Document};
 //!
 //! // Lines of Markdown, as a module's documentation file would hold them.
@@ -32,7 +32,7 @@
 //!     "```",
 //! ]
 //! .join("\n");
-//! let docs = Docs::new("geometry", "an example", markdown);
+//! let docs = MarkdownSource::new("geometry", "an example", markdown);
 //! let document = Document::read_module(&docs)?;
 //! assert!(matches!(&document.body[..], [Block::Entry { path, .. }] if path == "full_turn"));
 //! # Ok::<(), frostlang_doc::IngestError>(())
@@ -88,7 +88,7 @@
 //!
 //! A module's own crate checks its documentation against the module, in a test,
 //! with [`check`], or [`check_extension`] for an extension: entries against items, signatures against arities, examples against their expectations, and links.
-//! [`check_core`] checks the core's own documentation, and [`check_host_docs`] a host's: its own pages and its host components'.
+//! [`check_core`] checks the core's own documentation, and [`check_host`] a host's: its own pages and its host components'.
 //!
 //! A [`DocSet`] holds the documentation of a whole build, checked together, and exists only once its checks pass.
 //! A host adds its own pages to one with [`DocSet::from_importer_with_host_pages`].
@@ -119,11 +119,11 @@ mod run;
 mod signature;
 mod walk;
 
-pub use check::{check, check_core, check_extension, check_host_docs};
+pub use check::{check, check_core, check_extension, check_host};
 pub use docset::{DocSet, IndexRecord, References};
 pub use documents::DocumentedModule;
 pub use error::IngestError;
-pub use failure::{Candidate, CheckError, Failure, Problem};
+pub use failure::{Candidate, DocError, Failure, Problem};
 pub use ir::{
     Alignment, Block, CallForm, Disambiguator, Document, Expectation, Inline, LinkTarget, Outcome,
     ResolvedLink,

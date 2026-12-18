@@ -47,7 +47,7 @@ pub use core::{
     write_escaped_string, write_quoted_string,
 };
 
-pub use docs::Docs;
+pub use docs::MarkdownSource;
 
 pub use vm::{
     AbortReason, Arity, CancelCallback, CancelToken, ChildVmFactory, Closure, CompiledProgram,
@@ -353,7 +353,7 @@ pub mod __private {
     pub use crate::native::{Args, Bundle, FrostArg, IntoNativeResult, MutableBundle};
     pub use crate::{FrostType, NativeCtx, Params, Value, is_identifier_like_and_not_keyword};
 
-    pub use crate::docs::DocsSource;
+    pub use crate::docs::MarkdownOrigin;
     pub use crate::native::NativeDef;
 
     use std::borrow::Cow;
@@ -369,13 +369,13 @@ pub mod __private {
         NativeDef::new(base_name, make)
     }
 
-    /// For [`frost_docs!`](crate::frost_docs).
-    pub const fn macro_docs(
+    /// For [`markdown_source!`](crate::markdown_source).
+    pub const fn macro_markdown_source(
         name: &'static str,
-        source: DocsSource,
+        origin: MarkdownOrigin,
         markdown: Option<&'static str>,
-    ) -> crate::Docs {
-        crate::Docs::from_macro(name, source, markdown)
+    ) -> crate::MarkdownSource {
+        crate::MarkdownSource::from_macro(name, origin, markdown)
     }
 
     /// `param`, narrowed to accept only `types`, for a `#[frost(types = ...)]`

@@ -1,16 +1,16 @@
-//! A host's own pages: their family, the rules for their names, links to them, checking them with `check_host_docs`,
+//! A host's own pages: their family, the rules for their names, links to them, checking them with `check_host`,
 //! and their Frost form.
 
 use std::sync::Arc;
 
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{
-    Docs, HostComponent, Importer, ImporterBuilder, Stdlib, Value, frost_fn, to_value,
+    HostComponent, Importer, ImporterBuilder, MarkdownSource, Stdlib, Value, frost_fn, to_value,
 };
 use frostlang_doc::mdbook::render;
 use frostlang_doc::{
     DocSet, DocumentId, Location, PageFamily, Problem, Resolution, Target, check, check_extension,
-    check_host_docs,
+    check_host,
 };
 
 use crate::frost_form::run_with_doc;
@@ -21,12 +21,12 @@ use crate::helpers::page;
 const PAGES_ORIGIN: &str = "the host's pages";
 
 /// A host page named `name`, holding `markdown`.
-fn host_page(name: &'static str, markdown: &str) -> Docs {
-    Docs::new(name, PAGES_ORIGIN, markdown.to_string())
+fn host_page(name: &'static str, markdown: &str) -> MarkdownSource {
+    MarkdownSource::new(name, PAGES_ORIGIN, markdown.to_string())
 }
 
 /// A host page named `name`, titled `title`, with a summary and nothing else.
-fn titled_page(name: &'static str, title: &str) -> Docs {
+fn titled_page(name: &'static str, title: &str) -> MarkdownSource {
     host_page(name, &format!("# {title}\n\nAbout {title}.\n"))
 }
 
@@ -60,7 +60,11 @@ fn game(markdown: &str) -> HostComponent {
     HostComponent::builder("game")
         .function(score_frost())
         .build()
-        .with_docs([Docs::new("game", "the game docs", markdown.to_string())])
+        .with_docs([MarkdownSource::new(
+            "game",
+            "the game docs",
+            markdown.to_string(),
+        )])
 }
 
 /// Documentation of `game` linking to the host's page `running`.
@@ -93,7 +97,7 @@ fn importer_with(components: impl IntoIterator<Item = HostComponent>) -> Arc<Imp
 }
 
 /// The host's pages of the examples here: `running`, a page under it, and `game`.
-fn pages() -> Vec<Docs> {
+fn pages() -> Vec<MarkdownSource> {
     vec![
         host_page(
             "running",
@@ -112,7 +116,7 @@ Scripts start.
 }
 
 /// A set of `importer`'s configuration with `pages`, which must assemble.
-fn set_with(importer: &Importer, pages: &[Docs]) -> DocSet {
+fn set_with(importer: &Importer, pages: &[MarkdownSource]) -> DocSet {
     DocSet::from_importer_with_host_pages(importer, pages)
         .unwrap_or_else(|error| panic!("the set assembles: {error}"))
 }
@@ -134,7 +138,7 @@ fn on_page(name: &str) -> Location {
 }
 
 /// The failures of assembling a set with `pages` as the host's, which must fail.
-fn page_failures(pages: &[Docs]) -> Vec<(Location, Problem)> {
+fn page_failures(pages: &[MarkdownSource]) -> Vec<(Location, Problem)> {
     located(&failures(DocSet::from_importer_with_host_pages(
         &importer_with([]),
         pages,
@@ -222,7 +226,7 @@ fn a_set_holds_the_host_s_pages_after_the_core_s_in_the_order_given() {
     );
 
     let running = set
-        .content(&host("running"))
+        .document(&host("running"))
         .expect("the page is the set's");
     assert_eq!(running.title, "Running scripts");
 }
@@ -279,7 +283,7 @@ fn host_pages_named_by_the_rules_assemble() {
         "match.if",
         "snake_case2",
     ];
-    let pages: Vec<Docs> = names.iter().map(|name| titled_page(name, name)).collect();
+    let pages: Vec<MarkdownSource> = names.iter().map(|name| titled_page(name, name)).collect();
     let set = set_with(&importer_with([]), &pages);
     let read: Vec<&str> = set
         .host_pages()
@@ -320,7 +324,7 @@ fn two_host_pages_of_one_name_fail() {
 fn a_host_page_under_another_follows_it_or_a_page_under_it() {
     // The failures of assembling the host pages named `names`, in order.
     let failures_of = |names: &[&'static str]| {
-        let pages: Vec<Docs> = names.iter().map(|name| titled_page(name, name)).collect();
+        let pages: Vec<MarkdownSource> = names.iter().map(|name| titled_page(name, name)).collect();
         match DocSet::from_importer_with_host_pages(&importer_with([]), &pages) {
             Ok(_) => Vec::new(),
             Err(error) => located(error.failures()),
@@ -487,7 +491,7 @@ fn component_named_host(markdown: &str) -> HostComponent {
     HostComponent::builder("host")
         .function(frost_frost())
         .build()
-        .with_docs([Docs::new(
+        .with_docs([MarkdownSource::new(
             "host",
             "the host component's docs",
             markdown.to_string(),
@@ -590,7 +594,7 @@ fn an_ambiguous_section_link_to_a_component_named_host_says_to_rename_it() {
         .module("frost", |namespace| namespace.function(score_frost()))
         .build()
         .with_docs([
-            Docs::new(
+            MarkdownSource::new(
                 "host",
                 "the host component's docs",
                 r"# Host
@@ -598,7 +602,7 @@ fn an_ambiguous_section_link_to_a_component_named_host_says_to_rename_it() {
 A component.
 ",
             ),
-            Docs::new(
+            MarkdownSource::new(
                 "host.frost",
                 "the host component's docs",
                 r"# Frost
@@ -657,7 +661,7 @@ fn an_ambiguity_without_a_component_named_host_gives_no_advice_to_rename() {
     let component = HostComponent::builder("lang")
         .value("overview", Value::Int(1))
         .build()
-        .with_docs([Docs::new(
+        .with_docs([MarkdownSource::new(
             "lang",
             "the lang docs",
             r"# Lang
@@ -730,15 +734,15 @@ fn a_host_page_named_after_a_core_page_is_its_own_page() {
     }
 }
 
-// -- check_host_docs --
+// -- check_host --
 
 #[test]
 fn a_host_s_pages_and_components_pass_together() {
     let importer = importer_with([game(GAME_DOCS)]);
-    assert_eq!(check_host_docs(&pages(), &importer), Ok(()));
+    assert_eq!(check_host(&pages(), &importer), Ok(()));
     // Alone, the component's link to the host's page resolves to nothing.
     let alone = failures(check(
-        &[Docs::new("game", "the game docs", GAME_DOCS)],
+        &[MarkdownSource::new("game", "the game docs", GAME_DOCS)],
         "game",
         &[Arc::clone(&importer)],
     ));
@@ -770,7 +774,7 @@ Scripts start.
     let importer = importer_with([game(GAME_DOCS)]);
     let mut with_examples = pages();
     with_examples[0] = host_page("running", markdown);
-    assert_eq!(check_host_docs(&with_examples, &importer), Ok(()));
+    assert_eq!(check_host(&with_examples, &importer), Ok(()));
 
     // Nothing is bound: `game` is reached only by importing it.
     let unbound = r"# Running
@@ -787,7 +791,7 @@ game.score()
 Scripts start.
 ";
     with_examples[0] = host_page("running", unbound);
-    let found = located(&failures(check_host_docs(&with_examples, &importer)));
+    let found = located(&failures(check_host(&with_examples, &importer)));
     assert!(
         matches!(found.as_slice(), [(location, Problem::FailedExample { ordinal: 1, .. })] if *location == on_page("running")),
         "{found:?}"
@@ -795,7 +799,7 @@ Scripts start.
 }
 
 #[test]
-fn check_host_docs_reports_each_failure_of_a_host_page() {
+fn check_host_reports_each_failure_of_a_host_page() {
     let markdown = r"# Running
 
 To [`host.missing`] and [the start](frost:host.running#missing).
@@ -810,7 +814,7 @@ def = 1
 ```
 ";
     let importer = importer_with([]);
-    let found = located(&failures(check_host_docs(
+    let found = located(&failures(check_host(
         &[host_page("running", markdown)],
         &importer,
     )));
@@ -836,9 +840,9 @@ def = 1
 }
 
 #[test]
-fn check_host_docs_fails_on_a_host_page_it_cannot_read_or_that_is_misnamed() {
+fn check_host_fails_on_a_host_page_it_cannot_read_or_that_is_misnamed() {
     let importer = importer_with([]);
-    let unreadable = located(&failures(check_host_docs(
+    let unreadable = located(&failures(check_host(
         &[host_page("running", "No title.\n")],
         &importer,
     )));
@@ -846,7 +850,7 @@ fn check_host_docs_fails_on_a_host_page_it_cannot_read_or_that_is_misnamed() {
         matches!(unreadable.as_slice(), [(location, Problem::Unreadable(_))] if *location == on_page("running")),
         "{unreadable:?}"
     );
-    let misnamed = located(&failures(check_host_docs(
+    let misnamed = located(&failures(check_host(
         &[titled_page("running.arguments", "Arguments")],
         &importer,
     )));
@@ -862,14 +866,14 @@ fn check_host_docs_fails_on_a_host_page_it_cannot_read_or_that_is_misnamed() {
 }
 
 #[test]
-fn check_host_docs_checks_each_host_component_as_check_does() {
+fn check_host_checks_each_host_component_as_check_does() {
     // `score` has no entry, and the link to `host.missing` resolves to nothing.
     let markdown = r"# Game
 
 The host's game, as [`host.missing`] tells.
 ";
     let importer = importer_with([game(markdown)]);
-    let found = located(&failures(check_host_docs(&pages(), &importer)));
+    let found = located(&failures(check_host(&pages(), &importer)));
     let at_game = Location {
         document: DocumentId::Module {
             path: "game".to_string(),
@@ -897,7 +901,7 @@ The host's game, as [`host.missing`] tells.
 }
 
 #[test]
-fn check_host_docs_runs_a_component_s_examples_with_it_bound() {
+fn check_host_runs_a_component_s_examples_with_it_bound() {
     let markdown = r"# Game
 
 The host's game.
@@ -916,20 +920,20 @@ game.score()
 ```
 ";
     let importer = importer_with([game(markdown)]);
-    assert_eq!(check_host_docs(&[], &importer), Ok(()));
+    assert_eq!(check_host(&[], &importer), Ok(()));
 }
 
 #[test]
-fn check_host_docs_fails_when_a_module_s_documentation_cannot_be_read() {
+fn check_host_fails_when_a_module_s_documentation_cannot_be_read() {
     let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs([Docs::new(
+        .with_extension(geometry::extension(false).with_docs([MarkdownSource::new(
             "geometry",
             "broken",
             "No title.\n",
         )]))
         .expect("an empty importer accepts any extension")
         .build();
-    let failures = failures(check_host_docs(&pages(), &importer));
+    let failures = failures(check_host(&pages(), &importer));
     assert!(
         matches!(failures.as_slice(), [failure] if matches!(failure.problem, Problem::Unreadable(_))
             && failure.location.document == DocumentId::Module { path: "ext.geometry".to_string() }),
@@ -938,7 +942,7 @@ fn check_host_docs_fails_when_a_module_s_documentation_cannot_be_read() {
 }
 
 #[test]
-fn check_host_docs_leaves_an_extension_s_own_documentation_to_its_own_check() {
+fn check_host_leaves_an_extension_s_own_documentation_to_its_own_check() {
     // The geometry documentation leaves the extension's function `extra` undocumented.
     let extension_docs = geometry::docs("");
     assert!(
@@ -950,14 +954,14 @@ fn check_host_docs_leaves_an_extension_s_own_documentation_to_its_own_check() {
         .expect("an empty importer accepts any extension")
         .build();
     assert_eq!(
-        check_host_docs(&pages(), &importer),
+        check_host(&pages(), &importer),
         Ok(()),
         "only the host's components and pages are checked, not an extension's modules"
     );
 }
 
 #[test]
-fn check_host_docs_resolves_links_among_the_importer_s_modules() {
+fn check_host_resolves_links_among_the_importer_s_modules() {
     let pages = vec![host_page(
         "running",
         r"# Running
@@ -972,7 +976,7 @@ With [`ext.geometry.double`], [`std.math`], [`game.score`], and [`map`].
         .with_component(game(GAME_DOCS))
         .expect("the component's name is free")
         .build();
-    assert_eq!(check_host_docs(&pages, &importer), Ok(()));
+    assert_eq!(check_host(&pages, &importer), Ok(()));
 }
 
 // -- Frost form --

@@ -3,8 +3,8 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use frostlang::docs::DocsSource;
-use frostlang::{Docs, is_identifier_like_and_not_keyword};
+use frostlang::docs::MarkdownOrigin;
+use frostlang::{MarkdownSource, is_identifier_like_and_not_keyword};
 use pulldown_cmark::{
     BrokenLink, CodeBlockKind, CowStr, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd,
 };
@@ -30,17 +30,17 @@ pub(crate) const TYPE_CLASS: &str = "type";
 
 impl Document {
     /// Reads a document of a module's documentation (its own, or a namespace's) from the Markdown of `docs`.
-    pub fn read_module(docs: &Docs) -> Result<Self, IngestError> {
+    pub fn read_module(docs: &MarkdownSource) -> Result<Self, IngestError> {
         Self::read(docs, Context::Module)
     }
 
     /// Reads a page, about the language or a host's own, from the Markdown of `docs`,
     /// as [`read_module`](Self::read_module) reads a module's document, except that a page documents no entries or types.
-    pub fn read_page(docs: &Docs) -> Result<Self, IngestError> {
+    pub fn read_page(docs: &MarkdownSource) -> Result<Self, IngestError> {
         Self::read(docs, Context::Page)
     }
 
-    fn read(docs: &Docs, context: Context) -> Result<Self, IngestError> {
+    fn read(docs: &MarkdownSource, context: Context) -> Result<Self, IngestError> {
         let (title, summary, body) = read_document(docs, context)?;
         Ok(Self {
             name: docs.name().to_string(),
@@ -67,13 +67,13 @@ enum Context {
 /// A document's title, summary, and body.
 type DocumentParts = (String, Vec<Inline>, Vec<Block>);
 
-fn read_document(docs: &Docs, context: Context) -> Result<DocumentParts, IngestError> {
+fn read_document(docs: &MarkdownSource, context: Context) -> Result<DocumentParts, IngestError> {
     let Some(markdown) = docs.markdown() else {
         return Err(IngestError::NotIncluded {
-            origin: docs.source().clone(),
+            origin: docs.origin().clone(),
         });
     };
-    Reader::new(markdown, docs.source())?.document(context)
+    Reader::new(markdown, docs.origin())?.document(context)
 }
 
 /// Resolves a shortcut link whose label is a code span, as in ``[`random.seed`]``, as a Frost link to that path.
@@ -93,7 +93,7 @@ struct Reader<'a> {
     events: Vec<(Event<'a>, Range<usize>)>,
     next: usize,
     markdown: &'a str,
-    origin: &'a DocsSource,
+    origin: &'a MarkdownOrigin,
     /// The paths of the entries read so far, each documented once.
     entry_paths: HashSet<String>,
     /// The names of the types read so far, each documented once.
@@ -105,7 +105,7 @@ struct Reader<'a> {
 type IngestResult<T> = Result<T, IngestError>;
 
 impl<'a> Reader<'a> {
-    fn new(markdown: &'a str, origin: &'a DocsSource) -> IngestResult<Self> {
+    fn new(markdown: &'a str, origin: &'a MarkdownOrigin) -> IngestResult<Self> {
         // Footnotes are parsed only to be rejected: unparsed, their syntax would read as links.
         let options =
             Options::ENABLE_TABLES | Options::ENABLE_HEADING_ATTRIBUTES | Options::ENABLE_FOOTNOTES;

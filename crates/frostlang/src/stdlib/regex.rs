@@ -43,7 +43,7 @@ pub fn regex() -> StdlibModule {
         )
         .function(compile_frost())
         .build()
-        .with_docs([crate::frost_docs!("regex", file = "regex.md")])
+        .with_docs([crate::markdown_source!("regex", file = "regex.md")])
 }
 
 // --- Compiled patterns ---

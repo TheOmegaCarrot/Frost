@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use frostlang::stdlib::StdlibConfig;
-use frostlang::{Docs, Extension, HostComponent, Importer, ImporterBuilder, Stdlib, frost_fn};
+use frostlang::{
+    Extension, HostComponent, Importer, ImporterBuilder, MarkdownSource, Stdlib, frost_fn,
+};
 use frostlang_doc::mdbook::{Book, render};
-use frostlang_doc::{DocSet, check_extension, check_host_docs};
+use frostlang_doc::{DocSet, check_extension, check_host};
 
 use crate::geometry;
 use crate::helpers::section_names;
@@ -23,7 +25,7 @@ fn golden_root() -> PathBuf {
 /// Documentation read from `tests/fixtures/mdbook/input/<name>.md`, named `name`.
 macro_rules! input {
     ($name:literal) => {
-        Docs::new(
+        MarkdownSource::new(
             $name,
             concat!("tests/fixtures/mdbook/input/", $name, ".md"),
             include_str!(concat!("fixtures/mdbook/input/", $name, ".md")),
@@ -60,11 +62,11 @@ fn survey(with_maps: bool) -> Extension {
         .build()
 }
 
-fn geometry_docs() -> Vec<Docs> {
+fn geometry_docs() -> Vec<MarkdownSource> {
     vec![input!("geometry"), input!("geometry.units")]
 }
 
-fn survey_docs() -> Vec<Docs> {
+fn survey_docs() -> Vec<MarkdownSource> {
     vec![
         input!("survey"),
         input!("survey.land"),
@@ -95,7 +97,7 @@ fn configuration() -> Arc<Importer> {
 /// The host's own page read from `tests/fixtures/mdbook/input/program/<name>.md`, named `name`.
 macro_rules! host_page {
     ($name:literal) => {
-        Docs::new(
+        MarkdownSource::new(
             $name,
             concat!("tests/fixtures/mdbook/input/program/", $name, ".md"),
             include_str!(concat!("fixtures/mdbook/input/program/", $name, ".md")),
@@ -104,7 +106,7 @@ macro_rules! host_page {
 }
 
 /// The fixture's own pages, the program's: one with a page under it, and one named like the host component `game`.
-fn host_pages() -> Vec<Docs> {
+fn host_pages() -> Vec<MarkdownSource> {
     vec![
         host_page!("running"),
         host_page!("running.arguments"),
@@ -205,7 +207,7 @@ fn the_fixture_s_documentation_passes_its_checks() {
         .with_component(game().with_docs([input!("game")]))
         .expect("the component's name is free")
         .build();
-    assert_eq!(check_host_docs(&host_pages(), &importer), Ok(()));
+    assert_eq!(check_host(&host_pages(), &importer), Ok(()));
 }
 
 #[test]
@@ -272,7 +274,7 @@ fn a_link_to_a_page_about_the_language_leads_to_it() {
 To [the page](frost:lang.{page}).
 "
     );
-    let set = DocSet::complete(&[vec![Docs::new("linking", "a test", markdown)]])
+    let set = DocSet::complete(&[vec![MarkdownSource::new("linking", "a test", markdown)]])
         .expect("the set assembles, the link resolving");
     let book = render(&set, "Linking", PROGRAM);
     let expected = format!("[the page](../lang/{}.md)", page.replace('.', "/"));
@@ -297,7 +299,7 @@ fn a_link_to_a_section_of_a_page_leads_to_its_heading_s_anchor() {
 To [the rule](frost:lang.{page}#{name}).
 "
     );
-    let set = DocSet::complete(&[vec![Docs::new("linking", "a test", markdown)]])
+    let set = DocSet::complete(&[vec![MarkdownSource::new("linking", "a test", markdown)]])
         .expect("the set assembles, the link resolving");
     let book = render(&set, "Linking", PROGRAM);
     let page_file = format!("lang/{}.md", page.replace('.', "/"));

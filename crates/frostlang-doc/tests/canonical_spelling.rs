@@ -1,6 +1,6 @@
 //! The canonical Markdown each construct is written as, and that it reads back as what was written.
 
-use frostlang::{Docs, Value};
+use frostlang::{MarkdownSource, Value};
 use frostlang_doc::{Alignment, Block, Document, Expectation, Inline, LinkTarget, Outcome};
 
 use crate::helpers::{code, paragraph, strings, text};
@@ -14,7 +14,7 @@ fn write(body: Vec<Block>) -> String {
         body,
     };
     let written = module.to_markdown();
-    let read = Document::read_module(&Docs::new("fixture", "a test", written.clone()))
+    let read = Document::read_module(&MarkdownSource::new("fixture", "a test", written.clone()))
         .unwrap_or_else(|error| panic!("the written Markdown reads: {error}\n{written}"));
     assert_eq!(
         read, module,

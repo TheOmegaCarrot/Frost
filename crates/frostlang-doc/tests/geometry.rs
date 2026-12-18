@@ -1,7 +1,7 @@
 //! A small extension, `ext.geometry`, to check documentation against, and its documentation.
 
-use frostlang::{Docs, Extension, FrostOpaque, Value, frost_fn};
-use frostlang_doc::{CheckError, DocumentId, Failure, Location, Problem};
+use frostlang::{Extension, FrostOpaque, MarkdownSource, Value, frost_fn};
+use frostlang_doc::{DocError, DocumentId, Failure, Location, Problem};
 
 #[frost_fn]
 fn double(n: i64) -> i64 {
@@ -99,8 +99,12 @@ pen.ink()
 ";
 
 /// The documentation of the extension: everything but `extra`, followed by `more`.
-pub(crate) fn docs(more: &str) -> Vec<Docs> {
-    vec![Docs::new("geometry", ORIGIN, format!("{COMPLETE}\n{more}"))]
+pub(crate) fn docs(more: &str) -> Vec<MarkdownSource> {
+    vec![MarkdownSource::new(
+        "geometry",
+        ORIGIN,
+        format!("{COMPLETE}\n{more}"),
+    )]
 }
 
 /// The failures of checking `docs(more)` against the extension without `extra`.
@@ -112,7 +116,7 @@ pub(crate) fn check(more: &str) -> Vec<Failure> {
 }
 
 /// The failures of a check expected to fail.
-pub(crate) fn failures<T: std::fmt::Debug>(result: Result<T, CheckError>) -> Vec<Failure> {
+pub(crate) fn failures<T: std::fmt::Debug>(result: Result<T, DocError>) -> Vec<Failure> {
     match result {
         Ok(passed) => panic!("the check passes, giving {passed:?}, but should fail"),
         Err(error) => error.failures().to_vec(),

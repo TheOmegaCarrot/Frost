@@ -19,7 +19,7 @@ graphical-diagnostics = [
 ]
 # Saving compiled programs to bytes and loading them back: the `image` module.
 image = ["dep:postcard"]
-# Script-author documentation compiled in: the Markdown `frost_docs!` takes.
+# Script-author documentation compiled in: the Markdown `markdown_source!` takes.
 # Off by default, so that only the final binary decides (see the `docs` module).
 docs = []
 

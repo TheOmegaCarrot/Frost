@@ -3,15 +3,15 @@
 //! White-box: the core's pages are fixed in `frostlang`, so no set built through the public API
 //! holds a core page breaking the rules; the host's pages, which the public API takes, are tested in `tests/host_pages.rs`.
 
-use frostlang::Docs;
+use frostlang::MarkdownSource;
 
 use crate::assembly::Reader;
 use crate::failure::Problem;
 use crate::place::{DocumentId, PageFamily};
 
 /// A page named `name`, with a title and a summary.
-fn page(name: &'static str) -> Docs {
-    Docs::new(name, "a test", format!("# {name}\n\nAbout {name}.\n"))
+fn page(name: &'static str) -> MarkdownSource {
+    MarkdownSource::new(name, "a test", format!("# {name}\n\nAbout {name}.\n"))
 }
 
 #[test]

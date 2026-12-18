@@ -1,6 +1,6 @@
 //! A module documented across several documents: its own, and one for each namespace documented on a page of its own.
 
-use frostlang::{Docs, Extension, ImporterBuilder, frost_fn};
+use frostlang::{Extension, ImporterBuilder, MarkdownSource, frost_fn};
 use frostlang_doc::{
     DocSet, DocumentId, Location, Problem, Resolution, Target, check, check_extension,
 };
@@ -41,7 +41,7 @@ pen.ink()
 const UNITS_ORIGIN: &str = "the units docs";
 
 /// The document of `units`, documenting `units.half`, followed by `more`.
-fn units(more: &str) -> Docs {
+fn units(more: &str) -> MarkdownSource {
     let markdown = format!(
         r"# Units
 
@@ -62,13 +62,13 @@ units.half(4)
 
 {more}"
     );
-    Docs::new("geometry.units", UNITS_ORIGIN, markdown)
+    MarkdownSource::new("geometry.units", UNITS_ORIGIN, markdown)
 }
 
 /// The extension's documentation: its own document followed by `own_more`, and that of `units` followed by `units_more`.
-fn split(own_more: &str, units_more: &str) -> Vec<Docs> {
+fn split(own_more: &str, units_more: &str) -> Vec<MarkdownSource> {
     vec![
-        Docs::new("geometry", ORIGIN, format!("{OWN}\n{own_more}")),
+        MarkdownSource::new("geometry", ORIGIN, format!("{OWN}\n{own_more}")),
         units(units_more),
     ]
 }
@@ -211,7 +211,7 @@ units.half(4)
 #[test]
 fn a_namespace_document_of_a_namespace_the_module_lacks_fails() {
     let mut docs = geometry::docs("");
-    docs.push(Docs::new(
+    docs.push(MarkdownSource::new(
         "geometry.nowhere",
         "the nowhere docs",
         r"# Nowhere
@@ -279,9 +279,9 @@ A meter.
 
 /// The extension's documentation with documents for `units` and `units.metric`,
 /// each followed by `units_more` and `metric_more`, and its own by `own_more`.
-fn nested(own_more: &str, units_more: &str, metric_more: &str) -> Vec<Docs> {
+fn nested(own_more: &str, units_more: &str, metric_more: &str) -> Vec<MarkdownSource> {
     let mut docs = split(own_more, units_more);
-    docs.push(Docs::new(
+    docs.push(MarkdownSource::new(
         "geometry.units.metric",
         "the metric docs",
         format!(
@@ -346,8 +346,8 @@ fn a_nested_namespace_document_s_examples_have_it_bound_by_its_last_segment() {
         })
         .build();
     let docs = vec![
-        Docs::new("geometry", ORIGIN, "# Geometry\n\nShapes.\n"),
-        Docs::new(
+        MarkdownSource::new("geometry", ORIGIN, "# Geometry\n\nShapes.\n"),
+        MarkdownSource::new(
             "geometry.units.metric",
             "the metric docs",
             r"# Metric
@@ -426,8 +426,8 @@ A shape.
 fn a_document_not_named_for_a_namespace_of_the_module_fails() {
     for name in ["units", "geo.units", "geometry.", "geometry.not-a-name"] {
         let docs = [
-            Docs::new("geometry", ORIGIN, OWN),
-            Docs::new(
+            MarkdownSource::new("geometry", ORIGIN, OWN),
+            MarkdownSource::new(
                 name,
                 "the misnamed docs",
                 r"# Misnamed
@@ -456,7 +456,11 @@ Misnamed.
 
 #[test]
 fn two_documents_of_one_namespace_fail() {
-    let docs = vec![Docs::new("geometry", ORIGIN, OWN), units(""), units("")];
+    let docs = vec![
+        MarkdownSource::new("geometry", ORIGIN, OWN),
+        units(""),
+        units(""),
+    ];
     let failures = failures(DocSet::complete(&[docs]));
     assert_eq!(
         problems(&failures),
@@ -470,7 +474,7 @@ fn failures_in_the_first_of_two_documents_of_a_namespace_name_its_origin() {
 
 The origin, in the wrong document.
 ";
-    let duplicate = Docs::new(
+    let duplicate = MarkdownSource::new(
         "geometry.units",
         "the duplicate docs",
         r"# Units
@@ -479,7 +483,7 @@ Again.
 ",
     );
     let docs = vec![
-        Docs::new("geometry", ORIGIN, OWN),
+        MarkdownSource::new("geometry", ORIGIN, OWN),
         units(misplaced_origin),
         duplicate,
     ];
@@ -503,7 +507,7 @@ Again.
 
 #[test]
 fn documents_beginning_with_a_namespace_s_fail() {
-    let docs = vec![units(""), Docs::new("geometry", ORIGIN, OWN)];
+    let docs = vec![units(""), MarkdownSource::new("geometry", ORIGIN, OWN)];
     let failures = failures(DocSet::complete(&[docs]));
     let [failure] = failures.as_slice() else {
         panic!("one failure, not {failures:?}");
@@ -566,9 +570,9 @@ pins.rare()
 ";
 
 /// The documentation of `ext.atlas`, with documents for `maps` and `pins`.
-fn atlas_docs() -> Vec<Docs> {
+fn atlas_docs() -> Vec<MarkdownSource> {
     vec![
-        Docs::new(
+        MarkdownSource::new(
             "atlas",
             "the atlas docs",
             r"# Atlas
@@ -584,7 +588,7 @@ atlas.find()
 ```
 ",
         ),
-        Docs::new(
+        MarkdownSource::new(
             "atlas.maps",
             "the maps docs",
             r"# Maps
@@ -600,7 +604,7 @@ maps.find()
 ```
 ",
         ),
-        Docs::new("atlas.pins", "the pins docs", PINS),
+        MarkdownSource::new("atlas.pins", "the pins docs", PINS),
     ]
 }
 

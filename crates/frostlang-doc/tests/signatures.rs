@@ -5,7 +5,8 @@
 use frostlang::compile::{CompilerOptions, compile_in_scope};
 use frostlang::native::{Optional, Rest};
 use frostlang::{
-    Arity, Docs, Extension, ExtensionBuilder, FrostOpaque, ImporterBuilder, Value, Vm, frost_fn,
+    Arity, Extension, ExtensionBuilder, FrostOpaque, ImporterBuilder, MarkdownSource, Value, Vm,
+    frost_fn,
 };
 use frostlang_doc::{
     Block, CallForm, DocSet, Document, DocumentId, ItemKind, Location, Problem, check_extension,
@@ -69,8 +70,8 @@ fn calls(items: impl FnOnce(ExtensionBuilder) -> ExtensionBuilder) -> Extension 
 }
 
 /// The own document of `ext.calls`: a title and summary, then `body`.
-fn own_docs(body: &str) -> Docs {
-    Docs::new(
+fn own_docs(body: &str) -> MarkdownSource {
+    MarkdownSource::new(
         "calls",
         ORIGIN,
         format!(
@@ -99,7 +100,7 @@ What it does.
 }
 
 /// The item and problem of each failure of checking `docs` against `extension`, all in the module's own document; none if it passes.
-fn problems_of(docs: Vec<Docs>, extension: Extension) -> Vec<(Option<String>, Problem)> {
+fn problems_of(docs: Vec<MarkdownSource>, extension: Extension) -> Vec<(Option<String>, Problem)> {
     let Err(error) = check_extension(&docs, [extension]) else {
         return Vec::new();
     };
@@ -276,8 +277,8 @@ calls.gather(1, 2, 3)
 #= {result: 6}
 ```
 ";
-    let document =
-        Document::read_module(&Docs::new("calls", ORIGIN, markdown)).expect("the document reads");
+    let document = Document::read_module(&MarkdownSource::new("calls", ORIGIN, markdown))
+        .expect("the document reads");
     assert_eq!(
         document.to_markdown(),
         markdown,
@@ -665,7 +666,7 @@ fn an_item_of_a_namespace_is_called_through_the_module_in_its_own_document() {
 #[test]
 fn an_item_in_a_namespace_s_document_is_called_through_the_namespace() {
     let namespace_docs = |line: &str| {
-        Docs::new(
+        MarkdownSource::new(
             "calls.tools",
             "the tools docs",
             format!(

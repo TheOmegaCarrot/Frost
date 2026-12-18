@@ -14,7 +14,7 @@ use frostlang::compile::{
 };
 #[cfg(feature = "docs")]
 use frostlang::stdlib::StdlibConfig;
-use frostlang::{Docs, Extension, ImporterBuilder, Value, VmRuntimeConfiguration, image};
+use frostlang::{Extension, ImporterBuilder, MarkdownSource, Value, VmRuntimeConfiguration, image};
 #[cfg(feature = "docs")]
 use frostlang::{Importer, Stdlib};
 use frostlang_driver::{Driver, Exit, ReplSettings};
@@ -2527,7 +2527,11 @@ fn documented_importer(greet_docs: &str) -> Arc<Importer> {
     let greet = Extension::builder("greet")
         .value("greeting", Value::from("hello"))
         .build()
-        .with_docs([Docs::new("greet", "the greet docs", greet_docs.to_string())]);
+        .with_docs([MarkdownSource::new(
+            "greet",
+            "the greet docs",
+            greet_docs.to_string(),
+        )]);
     let bare = Extension::builder("bare")
         .value("answer", Value::Int(42))
         .build();
@@ -2613,10 +2617,10 @@ As written.
 ";
 
 /// The host pages of `greeter`: `running`, and `running.arguments` under it.
-fn greeter_pages() -> Vec<Docs> {
+fn greeter_pages() -> Vec<MarkdownSource> {
     vec![
-        Docs::new("running", "the running page", RUNNING_PAGE),
-        Docs::new("running.arguments", "the arguments page", ARGUMENTS_PAGE),
+        MarkdownSource::new("running", "the running page", RUNNING_PAGE),
+        MarkdownSource::new("running.arguments", "the arguments page", ARGUMENTS_PAGE),
     ]
 }
 

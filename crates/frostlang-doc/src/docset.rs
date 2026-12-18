@@ -3,12 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use frostlang::stdlib::StdlibConfig;
-use frostlang::{Docs, Importer, Stdlib};
+use frostlang::{Importer, MarkdownSource, Stdlib};
 use serde::{Serialize, Serializer};
 
 use crate::assembly::{Assembly, LinkTable, ModuleToAssemble};
 use crate::documents::{Completeness, DocumentedModule, Documents};
-use crate::failure::CheckError;
+use crate::failure::DocError;
 use crate::ir::{as_nullable, split_section};
 use crate::items::{ItemKind, Items};
 use crate::place::{DocumentId, Target};
@@ -107,13 +107,13 @@ impl DocSet {
     ///
     /// Fails if any of the documentation cannot be read or breaks the rules for a module's documents,
     /// or if any Frost link resolves to nothing or to several things.
-    pub fn from_importer(importer: &Importer) -> Result<Self, CheckError> {
+    pub fn from_importer(importer: &Importer) -> Result<Self, DocError> {
         Self::from_importer_with_host_pages(importer, &[])
     }
 
     /// The documentation of `importer`'s configuration, as [`from_importer`](Self::from_importer) gives it,
     /// with `pages`, the host's own pages, in reading order: about the program that runs scripts, such as its command line.
-    /// Each is read as [`Document::read_page`] reads it, and linked to as `host.<name>`, its [`Docs::name`] (see [`PageFamily::Host`](crate::PageFamily::Host)).
+    /// Each is read as [`Document::read_page`] reads it, and linked to as `host.<name>`, its [`MarkdownSource::name`] (see [`PageFamily::Host`](crate::PageFamily::Host)).
     ///
     /// The pages of each family, the host's and the core's alike, are named by these rules:
     ///
@@ -129,8 +129,8 @@ impl DocSet {
     /// Fails as [`from_importer`](Self::from_importer) does, and also if any of `pages` breaks the rules for a page's name.
     pub fn from_importer_with_host_pages(
         importer: &Importer,
-        pages: &[Docs],
-    ) -> Result<Self, CheckError> {
+        pages: &[MarkdownSource],
+    ) -> Result<Self, DocError> {
         let modules = importer
             .modules()
             .iter()
@@ -149,7 +149,7 @@ impl DocSet {
     /// Fails as [`from_importer`](Self::from_importer) does, and also if any link is unavailable:
     /// every link of the whole documentation must resolve.
     /// The extensions are known only by their documentation, so the [`item_kind`](IndexRecord::item_kind) of their entries is unknown.
-    pub fn complete(extensions: &[Vec<Docs>]) -> Result<Self, CheckError> {
+    pub fn complete(extensions: &[Vec<MarkdownSource>]) -> Result<Self, DocError> {
         let stdlib = Stdlib::complete(StdlibConfig::default());
         let std = stdlib.modules().iter().map(|module| ModuleToAssemble {
             path: format!("std.{}", module.name()),
@@ -166,7 +166,7 @@ impl DocSet {
     }
 
     /// The set of `assembly`'s documentation, if every Frost link in it resolves or is unavailable.
-    fn checked(assembly: Assembly) -> Result<Self, CheckError> {
+    fn checked(assembly: Assembly) -> Result<Self, DocError> {
         let (references, link_tables) = check_links(&assembly)?;
         let index = build_index(&assembly);
         let positions = positions_by_target(&index);
@@ -216,14 +216,14 @@ impl DocSet {
     }
 
     /// The content of `document`, if it is one of the set's.
-    pub fn content(&self, document: &DocumentId) -> Option<&Document<ResolvedLink>> {
+    pub fn document(&self, document: &DocumentId) -> Option<&Document<ResolvedLink>> {
         self.documents.get(document)
     }
 
     /// The [`Block::Entry`], [`Block::Type`], or [`Block::Section`] that `target` names, if the set holds it.
-    /// `None` for a [`Target::Document`], whose content [`content`](Self::content) gives.
+    /// `None` for a [`Target::Document`], whose content [`document`](Self::document) gives.
     pub fn block(&self, target: &Target) -> Option<&Block<ResolvedLink>> {
-        let content = self.content(target.document())?;
+        let content = self.document(target.document())?;
         match target {
             Target::Document { .. } => None,
             Target::Section { name, .. } => section_block(&content.body, name),
@@ -366,7 +366,7 @@ impl Serialize for DocSet {
 /// if every Frost link in them resolves or is unavailable.
 fn check_links(
     assembly: &Assembly,
-) -> Result<(References, HashMap<DocumentId, LinkTable>), CheckError> {
+) -> Result<(References, HashMap<DocumentId, LinkTable>), DocError> {
     let mut failures = Vec::new();
     let mut references = References::default();
     let mut link_tables = HashMap::new();
@@ -378,7 +378,7 @@ fn check_links(
         }
         link_tables.insert(document, links.targets);
     }
-    CheckError::unless_any(failures)?;
+    DocError::unless_any(failures)?;
     Ok((references, link_tables))
 }
 

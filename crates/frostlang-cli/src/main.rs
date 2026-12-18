@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use frostlang::{
-    Docs, Importer, ImporterBuilder, Stdlib, VmRuntimeConfiguration, frost_docs,
+    Importer, ImporterBuilder, MarkdownSource, Stdlib, VmRuntimeConfiguration, markdown_source,
     stdlib::StdlibConfig,
 };
 use frostlang_driver::{Driver, Exit};
@@ -45,10 +45,10 @@ fn main() -> Exit {
 }
 
 /// The script-author documentation of `frost` itself, the book's part about the program.
-fn host_pages() -> Vec<Docs> {
+fn host_pages() -> Vec<MarkdownSource> {
     vec![
-        frost_docs!("frost", file = "../docs/frost.md"),
-        frost_docs!("frost.data", file = "../docs/frost.data.md"),
+        markdown_source!("frost", file = "../docs/frost.md"),
+        markdown_source!("frost.data", file = "../docs/frost.data.md"),
     ]
 }
 

@@ -40,8 +40,8 @@ pub fn extension() -> Extension {
 
 /// The script-author documentation of `ext.argparse`, which [`extension`] attaches;
 /// see [`frostlang::docs`].
-pub fn docs() -> Vec<frostlang::Docs> {
-    vec![frostlang::frost_docs!(
+pub fn docs() -> Vec<frostlang::MarkdownSource> {
+    vec![frostlang::markdown_source!(
         "argparse",
         file = "../docs/argparse.md"
     )]
