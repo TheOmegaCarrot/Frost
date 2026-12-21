@@ -120,11 +120,11 @@ enum Command {
     },
     /// Show the syntax tree a script parses to
     Ast { script: String },
-    /// Write the documentation of the language and of what scripts may import, and of the program itself, as a book or as Frost data
+    /// Write the documentation of the language, and whatever else the program documents, as a book or as Frost data
     ///
     /// The book is the source mdbook builds: build it with
-    /// `mdbook build PATH`. A module without documentation is left out.
-    /// The book's files replace any of the same names in PATH.
+    /// `mdbook build PATH`. The book's files replace any of the same names
+    /// in PATH.
     ///
     /// With `--format frost`, PATH is a Frost module whose export `docs`
     /// holds the same documentation as data. It replaces any file at PATH.

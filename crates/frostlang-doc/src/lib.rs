@@ -1,7 +1,8 @@
-//! FrostDoc: documentation for Frost's script authors, read from the Markdown that modules carry.
+//! FrostDoc: documentation for Frost's script authors, read from Markdown.
 //!
-//! A module's documentation arrives as one or more [`MarkdownSource`](frostlang::MarkdownSource)s (see [`frostlang::docs`]).
-//! [`Document::read_module`] reads each into a [`Document`], and [`Document::read_page`] reads a page into one:
+//! Documentation arrives as a [`DocSetInput`](frostlang::DocSetInput) (see [`frostlang::docs`]),
+//! from which [`DocSet::build`] builds a set, each [`MarkdownSource`](frostlang::MarkdownSource) one document of it.
+//! [`Document::read_module`] reads a module's document into a [`Document`], and [`Document::read_page`] reads a page into one:
 //! a page about the language, or one of a host's own, about the program that runs scripts.
 //! Reading is total: every construct in the Markdown is kept, or reading fails with an [`IngestError`] locating it.
 //!
@@ -94,12 +95,40 @@
 //!
 //! # Checking
 //!
-//! A module's own crate checks its documentation against the module, in a test,
-//! with [`check`], or [`check_extension`] for an extension: entries against items and their kinds, signatures against arities, examples against their expectations, and links.
-//! [`check_core`] checks the core's own documentation, and [`check_host`] a host's: its own pages and its host components'.
+//! Building a [`DocSet`] never looks at a live module and runs no example. A check does both, in a test:
+//! [`check_extension`] checks an extension's documentation, in the extension's crate,
+//! or [`check_extension_with_importers`] for an extension that requires another;
+//! [`check_host`] checks what a host wrote: its own pages, its host components' documentation, and that what it documents is installed;
+//! and [`check_core`] checks the core's own documentation.
+//! Each builds a set from a [`DocSetInput`](frostlang::DocSetInput) first, failing as [`DocSet::build`] fails,
+//! then checks the documents it is responsible for against live modules, read through [`Importer::modules`](frostlang::Importer::modules).
 //!
-//! A [`DocSet`] holds the documentation of a whole build, checked together, and exists only once its checks pass.
-//! A host adds its own pages to one with [`DocSet::from_importer_with_host_pages`].
+//! A module's documentation is checked against the module in each importer the check runs against:
+//!
+//! - Each namespace document documents a namespace the module has with some importer.
+//! - Every Function and Opaque of the module, with any importer, has an entry.
+//!   A namespace Map or a constant may have one.
+//! - Every entry names something in the module, with some importer.
+//!   A type's members are checked against the module only when the type is named like one of its namespace Maps,
+//!   as a closure bundle the module holds; any other type's members only by the checks below.
+//! - Every entry naming something in the module documents that item's [`ItemKind`], with the first importer holding it.
+//!   A signature calls the path the document's examples call the entry by (see [`Problem::SignaturePathMismatch`]),
+//!   and its lines fit the Function's arity, with the first importer holding it:
+//!   for exactly `n` arguments, every line has `n` names and no rest;
+//!   for `a` to `b`, every line has `a` to `b` names and no rest, one of them `a` and one `b`;
+//!   for at least `n`, a line has `n` names then a rest, a line with a rest has exactly `n` names before it, and one without, at least `n`.
+//!   The signature of a type's member naming nothing in the module, such as a member of a closure bundle a function returns,
+//!   is checked only for its path.
+//! - Every tested example matches its expectation with some importer,
+//!   run in a fresh VM importing from that importer, with the module bound to the name of its own document,
+//!   or, in a namespace's document, the namespace bound to its own name (`json`, in the document of `formats.json`).
+//!   It runs under a budget of calls, so that one that never ends fails.
+//!   The VM is fresh, but the importer's modules are not:
+//!   a module holding state, such as `std.random`'s shared generator, carries it from one example to the next, in document order.
+//! - Every illustrative example is valid Frost syntax.
+//!
+//! The globals are checked as a module is, against the functions every script may call.
+//! A page's examples are checked as a module's are, with nothing bound.
 //!
 //! # Rendering
 //!
@@ -127,7 +156,7 @@ mod run;
 mod signature;
 mod walk;
 
-pub use check::{check, check_core, check_extension, check_host};
+pub use check::{check_core, check_extension, check_extension_with_importers, check_host};
 pub use docset::{DocSet, IndexRecord, References};
 pub use documents::DocumentedModule;
 pub use error::IngestError;

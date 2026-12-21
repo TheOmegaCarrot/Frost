@@ -1,9 +1,9 @@
-//! Assembling a `DocSet`, resolving links within it, and the references they make.
+//! Building a `DocSet`, resolving links within it, and the references they make.
 
 use frostlang::stdlib::StdlibConfig;
-use frostlang::{HostComponent, ImporterBuilder, MarkdownSource, Stdlib, Value};
+use frostlang::{DocSetInput, MarkdownSource, ModuleMarkdown, Stdlib};
 use frostlang_doc::{
-    Block, DocSet, DocumentId, PageFamily, Problem, Resolution, ResolvedLink, Target, check_core,
+    DocSet, DocumentId, PageFamily, Problem, Resolution, ResolvedLink, Target, check_core,
 };
 
 use crate::geometry::{self, at, failures};
@@ -32,143 +32,17 @@ fn geometry_type(name: &str) -> Target {
     }
 }
 
-/// An entry for `extra`, which the configurations here leave out.
-const EXTRA: &str = r"## `extra`
-
-Not in this configuration.
-";
-
-/// A set assembled from a configuration of the extension without `extra`, documented with `more`.
-fn configured(more: &str) -> DocSet {
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs(more)))
-        .expect("an empty importer accepts any extension")
-        .build();
-    DocSet::from_importer(&importer).expect("the set assembles")
+/// The complete standard library, in its default configuration.
+fn complete_stdlib() -> Stdlib {
+    Stdlib::complete(StdlibConfig::default())
 }
 
-/// The path of every entry and the name of every type in `blocks`, at any depth, in order.
-fn documented_paths<L>(blocks: &[Block<L>]) -> Vec<&str> {
-    blocks
-        .iter()
-        .flat_map(|block| match block {
-            Block::Entry { path, .. } => vec![path.as_str()],
-            Block::Type { name, body, .. } => {
-                let mut paths = vec![name.as_str()];
-                paths.extend(documented_paths(body));
-                paths
-            }
-            Block::Section { content, .. } => documented_paths(content),
-            _ => Vec::new(),
-        })
-        .collect()
-}
-
-// -- Assembly --
-
-#[test]
-fn a_set_from_a_configuration_drops_entries_it_does_not_provide() {
-    let docs = MarkdownSource::new(
-        "geometry",
-        geometry::ORIGIN,
-        r"# Geometry
-
-Shapes and their measures.
-
-## `double`
-
-Twice a number.
-
-## `extra`
-
-Not in this configuration.
-
-## Grouped
-
-### `units.half`
-
-Half a number.
-
-### `units.third`
-
-Not in this configuration, under a section.
-
-## `origin`
-
-The origin.
-
-## `pen` {.type}
-
-A pen, a bundle the module holds.
-
-### `pen.ink`
-
-The pen's ink.
-
-```frost signature
-pen.ink()
-```
-
-### `pen.erase`
-
-Not in the configuration's `pen`.
-
-```frost signature
-pen.erase()
-```
-
-## `shape` {.type}
-
-A kind of value, not in the module.
-
-### `shape.area`
-
-Its area.
-
-```frost signature
-shape.area()
-```
-",
-    );
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs([docs]))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
-    let modules: Vec<_> = set.modules().collect();
-    let [("ext.geometry", module)] = modules.as_slice() else {
-        panic!("the one documented module is in the set, not {modules:?}");
-    };
-    assert_eq!(
-        documented_paths(&module.own().body),
-        [
-            "double",
-            "units.half",
-            "origin",
-            "pen",
-            "pen.ink",
-            "shape",
-            "shape.area"
-        ],
-        "absent entries are dropped, under a section or a type in the module; types, and members of a type outside the module, stay"
-    );
-    let from = geometry_document();
-    for path in ["extra", "units.third", "pen.erase"] {
-        assert_eq!(
-            set.resolve(&from, path),
-            Resolution::Unavailable,
-            "a link to the dropped `{path}`"
-        );
-    }
-    assert_eq!(
-        set.resolve(&from, "shape.area"),
-        Resolution::Found(geometry_entry("shape.area"))
-    );
-}
+// -- Building --
 
 #[test]
 fn a_set_holds_the_core_documentation() {
-    let set = DocSet::complete(&[]).expect("the core's documentation assembles");
+    let input = DocSetInput::new();
+    let set = DocSet::build(&input).expect("the core's documentation builds");
     assert_eq!(set.globals().name, "globals");
     let names = |pages: &[frostlang_doc::Document<ResolvedLink>]| -> Vec<String> {
         pages.iter().map(|page| page.name.clone()).collect()
@@ -178,13 +52,22 @@ fn a_set_holds_the_core_documentation() {
     };
     assert_eq!(
         names(set.introduction()),
-        core_names(frostlang::docs::introduction()),
+        core_names(input.introduction()),
         "the introduction's pages are the core's, in order"
     );
     assert_eq!(
         names(set.language()),
-        core_names(frostlang::docs::language()),
+        core_names(input.language()),
         "the reference's pages are the core's, in order"
+    );
+    assert_eq!(
+        set.modules().count(),
+        0,
+        "a set of the core alone holds no module"
+    );
+    assert!(
+        set.host_pages().is_empty(),
+        "a set of the core alone holds no host page"
     );
 }
 
@@ -194,23 +77,27 @@ fn a_set_lists_its_documents_in_reading_order_with_their_content() {
     let titled = |name: &'static str, title: &str| {
         MarkdownSource::new(name, "a test", format!("# {title}\n\nAbout {title}.\n"))
     };
-    let zeta = vec![titled("zeta", "Zeta")];
-    let alpha = vec![
-        titled("alpha", "Alpha"),
-        titled("alpha.beta.gamma", "Gamma"),
-        titled("alpha.beta", "Beta"),
-    ];
-    let set = DocSet::complete(&[zeta, alpha]).expect("the set assembles");
+    let zeta = ModuleMarkdown::new(titled("zeta", "Zeta"));
+    let alpha = ModuleMarkdown::new(titled("alpha", "Alpha"))
+        .with_namespace(titled("alpha.beta.gamma", "Gamma"))
+        .with_namespace(titled("alpha.beta", "Beta"));
+    let input = DocSetInput::new()
+        .with_stdlib(&complete_stdlib())
+        .with_extension(zeta)
+        .with_extension(alpha);
+    let set = DocSet::build(&input).expect("the set builds");
     let documents: Vec<DocumentId> = set.documents().map(|(document, _)| document).collect();
 
     let core = std::iter::once(DocumentId::Globals)
         .chain(
-            frostlang::docs::introduction()
+            input
+                .introduction()
                 .iter()
                 .map(|docs| page(PageFamily::Introduction, docs.name())),
         )
         .chain(
-            frostlang::docs::language()
+            input
+                .language()
                 .iter()
                 .map(|docs| page(PageFamily::Language, docs.name())),
         );
@@ -279,8 +166,11 @@ fn a_set_lists_its_documents_in_reading_order_with_their_content() {
 }
 
 #[test]
-fn a_set_from_documentation_mounts_extensions_under_ext() {
-    let set = DocSet::complete(&[geometry::docs("")]).expect("the set assembles");
+fn a_set_mounts_extensions_under_ext() {
+    let input = DocSetInput::new()
+        .with_stdlib(&complete_stdlib())
+        .with_extension(geometry::docs(""));
+    let set = DocSet::build(&input).expect("the set builds");
     let extensions: Vec<&str> = set
         .modules()
         .map(|(path, _)| path)
@@ -292,7 +182,8 @@ fn a_set_from_documentation_mounts_extensions_under_ext() {
 #[test]
 fn a_set_with_unreadable_documentation_fails() {
     let docs = MarkdownSource::new("broken", "the broken docs", "No title.\n");
-    let failures = failures(DocSet::complete(&[vec![docs]]));
+    let input = DocSetInput::new().with_extension(ModuleMarkdown::new(docs));
+    let failures = failures(DocSet::build(&input));
     let [failure] = failures.as_slice() else {
         panic!("one failure, not {failures:?}");
     };
@@ -309,113 +200,74 @@ fn a_set_with_unreadable_documentation_fails() {
 }
 
 #[test]
-fn a_set_from_an_importer_leaves_out_its_undocumented_modules() {
-    let bare = HostComponent::builder("bare")
-        .value("answer", Value::Int(42))
-        .build();
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs("")))
-        .expect("an empty importer accepts any extension")
-        .with_component(bare)
-        .expect("the component's name is free")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
+fn a_set_holds_exactly_the_modules_its_input_documents() {
+    let math = Stdlib::new()
+        .with_module(frostlang::stdlib::math())
+        .expect("an empty standard library accepts any module");
+    let notes = ModuleMarkdown::new(MarkdownSource::new(
+        "notes",
+        "the notes docs",
+        r"# Notes
+
+A host component.
+",
+    ));
+    let input = DocSetInput::new()
+        .with_stdlib(&math)
+        .with_extension(geometry::docs(""))
+        .with_component(notes);
+    let set = DocSet::build(&input).expect("the set builds");
     let modules: Vec<&str> = set.modules().map(|(path, _)| path).collect();
     assert_eq!(
         modules,
-        ["ext.geometry"],
-        "only the documented module is in the set"
+        ["ext.geometry", "notes", "std.math"],
+        "the extension under `ext`, the component at its name, and the one standard library module under `std`, \
+         in path order; no other standard library module"
     );
 }
 
 // -- Resolution --
 
 #[test]
-fn a_link_to_a_dropped_entry_of_its_own_module_is_unavailable_not_a_namesake() {
-    // The host component `extra` is linked to absolutely as `extra`, but the module means its own dropped entry.
-    let component = HostComponent::builder("extra")
-        .value("answer", Value::Int(42))
-        .build()
-        .with_docs([MarkdownSource::new(
-            "extra",
-            "the extra docs",
-            r"# Extra
-
-Data.
-",
-        )]);
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs(EXTRA)))
-        .expect("an empty importer accepts any extension")
-        .with_component(component)
-        .expect("the component's name is free")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
-    assert_eq!(
-        set.resolve(&geometry_document(), "extra"),
-        Resolution::Unavailable
-    );
-    let elsewhere = page(PageFamily::Language, "overview");
-    assert_eq!(
-        set.resolve(&elsewhere, "extra"),
-        Resolution::Found(Target::Document {
-            document: DocumentId::Module {
-                path: "extra".to_string()
-            }
-        }),
-        "from elsewhere, `extra` is the component"
-    );
-}
-
-#[test]
-fn links_to_what_a_configuration_leaves_out_are_unavailable() {
-    let set = configured(EXTRA);
+fn links_into_modules_the_set_lacks_are_unavailable() {
+    let set = geometry::set("");
     let from = geometry_document();
     for path in [
-        "extra",
-        "ext.geometry.extra",
         "ext.missing",
         "ext.missing.thing",
+        "std.math",
         "std.math.pi",
     ] {
         assert_eq!(
             set.resolve(&from, path),
             Resolution::Unavailable,
-            "`{path}` names something the configuration leaves out"
+            "`{path}` names something in an extension or a standard library module whose documentation the set lacks"
         );
     }
 }
 
 #[test]
-fn links_to_nothing_in_a_configuration_are_broken() {
-    let set = configured("");
+fn links_to_nothing_are_broken() {
+    let set = geometry::set("");
     let from = geometry_document();
     for path in [
         "missing",
         "ext.geometry.missing",
         "elsewhere.thing",
         "lang.missing",
+        "std.missing",
     ] {
         assert_eq!(
             set.resolve(&from, path),
             Resolution::Broken,
-            "`{path}` names nothing, in this configuration or any"
+            "`{path}` names nothing the set holds, nor a module it lacks"
         );
     }
 }
 
 #[test]
-fn links_to_what_documentation_alone_lacks_are_broken() {
-    let set = DocSet::complete(&[geometry::docs("")]).expect("the set assembles");
-    let from = geometry_document();
-    for path in ["ext.missing", "std.math.pi"] {
-        assert_eq!(set.resolve(&from, path), Resolution::Broken, "`{path}`");
-    }
-}
-
-#[test]
 fn links_resolve_to_documents_and_items() {
-    let set = DocSet::complete(&[geometry::docs("")]).expect("the set assembles");
+    let set = geometry::set("");
     let from = geometry_document();
     let page_target = |family, name| Target::Document {
         document: page(family, name),
@@ -451,7 +303,7 @@ fn links_resolve_to_documents_and_items() {
 
 #[test]
 fn a_page_resolves_only_absolutely() {
-    let set = DocSet::complete(&[geometry::docs("")]).expect("the set assembles");
+    let set = geometry::set("");
     let from = page(PageFamily::Introduction, "welcome");
     assert_eq!(set.resolve(&from, "double"), Resolution::Broken);
     assert_eq!(
@@ -476,7 +328,10 @@ Uses [`ext.geometry.double`].
 Like [`ext.geometry.double`], see [`ext.geometry`].
 ",
     );
-    let set = DocSet::complete(&[geometry::docs(""), vec![uses]]).expect("every link resolves");
+    let input = DocSetInput::new()
+        .with_extension(geometry::docs(""))
+        .with_extension(ModuleMarkdown::new(uses));
+    let set = DocSet::build(&input).expect("every link resolves");
     let references = set.references();
     let uses = DocumentId::Module {
         path: "ext.uses".to_string(),
@@ -531,51 +386,40 @@ fn a_set_fails_on_each_broken_link() {
 
 To [`nowhere`].
 ";
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs(more)))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let broken = [
-        (
-            "complete",
-            failures(DocSet::complete(&[geometry::docs(more)])),
-        ),
-        (
-            "from an importer",
-            failures(DocSet::from_importer(&importer)),
-        ),
-    ];
-    for (assembled, failures) in broken {
-        let problems: Vec<_> = failures
-            .iter()
-            .map(|failure| (failure.location.clone(), failure.problem.clone()))
-            .collect();
-        assert_eq!(
-            problems,
-            [(
-                at(None),
-                Problem::BrokenLink {
-                    path: "nowhere".to_string(),
-                    disambiguator: None,
-                }
-            )],
-            "a set assembled {assembled} fails on the link"
-        );
-    }
+    let input = DocSetInput::new().with_extension(geometry::docs(more));
+    let problems: Vec<_> = failures(DocSet::build(&input))
+        .iter()
+        .map(|failure| (failure.location.clone(), failure.problem.clone()))
+        .collect();
+    assert_eq!(
+        problems,
+        [(
+            at(None),
+            Problem::BrokenLink {
+                path: "nowhere".to_string(),
+                disambiguator: None,
+            }
+        )],
+        "the set fails on the link"
+    );
 }
 
 #[test]
-fn a_set_from_a_configuration_admits_unavailable_links() {
-    let more = r"## `extra`
+fn a_set_admits_unavailable_links() {
+    let more = r"## Links
 
-Not here. See [`extra`] and [`ext.missing`].
+To [`ext.missing`] and [`ext.missing.thing`].
 ";
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs(more)))
-        .expect("an empty importer accepts any extension")
-        .build();
-    DocSet::from_importer(&importer)
-        .expect("links to what the configuration leaves out are not failures");
+    // With the complete standard library in the set, only a link into an extension can be unavailable.
+    let input = DocSetInput::new()
+        .with_stdlib(&complete_stdlib())
+        .with_extension(geometry::docs(more));
+    let set = DocSet::build(&input)
+        .expect("links into an extension whose documentation the set lacks are not failures");
+    assert_eq!(
+        set.resolve(&geometry_document(), "ext.missing"),
+        Resolution::Unavailable
+    );
 }
 
 // -- The core --
@@ -589,25 +433,37 @@ fn the_core_documentation_passes_its_check() {
 
 #[test]
 fn every_standard_library_module_is_documented() {
-    let stdlib = Stdlib::complete(StdlibConfig::default());
-    for module in stdlib.modules() {
-        assert_eq!(
-            module.docs().first().map(MarkdownSource::name),
-            Some(module.name()),
-            "std.{} carries its own document first",
-            module.name()
-        );
-    }
+    let stdlib = complete_stdlib();
+    let input = DocSetInput::new().with_stdlib(&stdlib);
+    let documented: Vec<(String, String)> = input
+        .modules()
+        .map(|(path, docs)| (path.to_string(), docs.name().to_string()))
+        .collect();
+    let expected: Vec<(String, String)> = stdlib
+        .modules()
+        .iter()
+        .map(|module| (format!("std.{}", module.name()), module.name().to_string()))
+        .collect();
+    assert_eq!(
+        documented, expected,
+        "each standard library module is documented at `std.<name>`, by documentation named for it"
+    );
 }
 
 #[test]
-fn a_complete_set_holds_every_standard_library_module() {
-    let set = DocSet::complete(&[]).expect(
-        "the core's and the standard library's documentation assemble, their links resolving",
-    );
+fn a_set_with_the_complete_standard_library_holds_every_module_of_it() {
+    let stdlib = complete_stdlib();
+    let set = DocSet::build(&DocSetInput::new().with_stdlib(&stdlib))
+        .expect("the core's and the standard library's documentation build, their links resolving");
+    let modules: Vec<&str> = set.modules().map(|(path, _)| path).collect();
+    let mut expected: Vec<String> = stdlib
+        .modules()
+        .iter()
+        .map(|module| format!("std.{}", module.name()))
+        .collect();
+    expected.sort();
     assert_eq!(
-        set.modules().count(),
-        Stdlib::complete(StdlibConfig::default()).modules().len(),
-        "every standard library module is in the set"
+        modules, expected,
+        "every standard library module is in the set, in path order"
     );
 }

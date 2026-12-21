@@ -66,8 +66,11 @@ impl ImportResolver for Fails {
     }
 }
 
+/// A stdlib module with arbitrary content, and empty documentation.
 fn stdlib_module(name: &str, content: Value) -> StdlibModule {
-    StdlibModule(Module::new(name.to_string(), content))
+    let docs = crate::MarkdownSource::new(name.to_string(), "a test module", "");
+    UndocumentedStdlibModule(Module::new(name.to_string(), content))
+        .with_docs(ModuleMarkdown::new(docs))
 }
 
 /// An importer with a populated dummy registry and no resolvers.

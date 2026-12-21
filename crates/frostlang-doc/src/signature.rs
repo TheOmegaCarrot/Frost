@@ -105,13 +105,13 @@ fn read_line(line: &str) -> Result<(&str, CallForm), String> {
 
 /// A way the forms of a signature fail to match a function's arity.
 pub(crate) enum Misfit<'a> {
-    /// A form that does not fit the arity, by the rules [`check`](crate::check) states.
+    /// A form that does not fit the arity, by the rules [Checking](crate#checking) states.
     Form(&'a CallForm),
     /// No form takes exactly `count` named arguments, followed by a rest if `rest`, as the arity calls for.
     Missing { count: usize, rest: bool },
 }
 
-/// Each way `forms` fail to match `arity`, by the rules [`check`](crate::check) states:
+/// Each way `forms` fail to match `arity`, by the rules [Checking](crate#checking) states:
 /// the forms' own misfits in order, then any form missing.
 pub(crate) fn misfits(forms: &[CallForm], arity: Arity) -> Vec<Misfit<'_>> {
     let fits = |form: &CallForm| {

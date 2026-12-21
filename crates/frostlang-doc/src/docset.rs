@@ -1,28 +1,23 @@
-//! A whole set of documentation, checked, its links resolved among its documents.
+//! A whole set of documentation, well-formed, its links resolved among its documents.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use frostlang::stdlib::StdlibConfig;
-use frostlang::{Importer, MarkdownSource, Stdlib};
+use frostlang::DocSetInput;
 use serde::{Serialize, Serializer};
 
-use crate::assembly::{Assembly, LinkTable, ModuleToAssemble};
-use crate::documents::{Completeness, DocumentedModule, Documents};
+use crate::assembly::{Assembly, LinkTable};
+use crate::documents::{DocumentedModule, Documents};
 use crate::failure::DocError;
 use crate::ir::{as_nullable, split_section};
-use crate::items::Items;
 use crate::place::{DocumentId, Target};
 use crate::resolve::{Resolution, Resolver, scope_of};
 use crate::{Block, Disambiguator, Document, ItemKind, LinkTarget, ResolvedLink};
 
-/// The documentation of a whole build of Frost: the globals, the pages about the language, modules,
-/// and perhaps a host's own pages, checked, with every Frost link resolved.
+/// The documentation of a program, well-formed, with every Frost link resolved: ready for a backend.
 ///
-/// Assemble one [`from_importer`](Self::from_importer), for exactly what a host's configuration provides,
-/// perhaps [with the host's own pages](Self::from_importer_with_host_pages),
-/// or as [`complete`](Self::complete) first-party documentation.
-/// Either way, it holds the globals and the pages about the language from [`frostlang::docs`].
-/// A set exists only once its checks pass, as each constructor states.
+/// [`build`](Self::build) makes one from a [`DocSetInput`]:
+/// the globals and the pages about the language, and whatever else the input holds,
+/// such as standard library modules, extensions, host components, and a host's own pages.
 /// Each link of its documents is a [`ResolvedLink`], naming its [`Target`] or marked unavailable;
 /// [`index`](Self::index) lists what the set documents, and [`references`](Self::references) what links to each target;
 /// [`lookup`](Self::lookup) finds what a path names, as a reader asking for documentation by name writes it.
@@ -158,19 +153,23 @@ impl Serialize for IndexRecord {
 }
 
 impl DocSet {
-    /// The documentation of `importer`'s configuration: each of its [`modules`](Importer::modules) that has documentation.
-    /// The document of a namespace the configuration lacks, and each entry naming nothing it provides, are dropped;
-    /// links to what the set leaves out are [`Unavailable`](Resolution::Unavailable).
+    /// Builds the set from `input`, reading each document and resolving each Frost link.
+    /// It never looks at a live module and runs no example: the checks do (see [Checking](crate#checking)).
     ///
-    /// Fails if any of the documentation cannot be read or breaks the rules for a module's documents,
-    /// or if any Frost link resolves to nothing or to several things.
-    pub fn from_importer(importer: &Importer) -> Result<Self, DocError> {
-        Self::from_importer_with_host_pages(importer, &[])
-    }
-
-    /// The documentation of `importer`'s configuration, as [`from_importer`](Self::from_importer) gives it,
-    /// with `pages`, the host's own pages, in reading order: about the program that runs scripts, such as its command line.
-    /// Each is read as [`Document::read_page`] reads it, and linked to as `host.<name>`, its [`MarkdownSource::name`] (see [`PageFamily::Host`](crate::PageFamily::Host)).
+    /// Fails, with every failure found, where:
+    ///
+    /// - A document cannot be read ([`Problem::Unreadable`](crate::Problem::Unreadable)).
+    /// - A module is misnamed ([`MisnamedModule`](crate::Problem::MisnamedModule)) or given twice ([`DuplicateDocument`](crate::Problem::DuplicateDocument)).
+    /// - A namespace's document is misnamed ([`MisnamedDocument`](crate::Problem::MisnamedDocument)) or given twice ([`DuplicateDocument`](crate::Problem::DuplicateDocument)).
+    /// - An entry is in the wrong one of its module's documents ([`MisplacedEntry`](crate::Problem::MisplacedEntry)),
+    ///   an entry or a type is documented twice among them ([`DocumentedTwice`](crate::Problem::DocumentedTwice)),
+    ///   or an entry has the path of a namespace with a document of its own ([`EntryForDocumentedNamespace`](crate::Problem::EntryForDocumentedNamespace)).
+    /// - A page breaks the rules for a page's name, below ([`MisnamedPage`](crate::Problem::MisnamedPage),
+    ///   [`DuplicatePage`](crate::Problem::DuplicatePage), [`MisplacedPage`](crate::Problem::MisplacedPage)).
+    /// - A Frost link resolves to nothing or to several things ([`BrokenLink`](crate::Problem::BrokenLink),
+    ///   [`AmbiguousLink`](crate::Problem::AmbiguousLink), [`BrokenSectionLink`](crate::Problem::BrokenSectionLink),
+    ///   [`UnknownSection`](crate::Problem::UnknownSection)).
+    ///   A link into a standard library module or an extension whose documentation the set lacks is [`Unavailable`](Resolution::Unavailable) instead.
     ///
     /// The pages of each family, the host's and the core's alike, are named by these rules:
     ///
@@ -178,60 +177,16 @@ impl DocSet {
     /// - No two pages of a family share a name.
     /// - A page whose name has a `.` is under the page named by what comes before its last `.`, its parent, as `running` for `running.arguments`.
     ///   It comes just after its parent or another page under its parent, so a family's pages read as a tree, each page before those under it.
-    ///
-    /// A host component named `host` can share paths with the host's pages, as host components are named by one identifier:
-    /// where a path `p` it holds, an item or a namespace, equals a page's `host.p`, a link to that path is ambiguous.
-    /// A component named `host` that shares no path with a page is harmless.
-    ///
-    /// Fails as [`from_importer`](Self::from_importer) does, and also if any of `pages` breaks the rules for a page's name.
-    pub fn from_importer_with_host_pages(
-        importer: &Importer,
-        pages: &[MarkdownSource],
-    ) -> Result<Self, DocError> {
-        let modules = importer
-            .modules()
-            .iter()
-            .filter(|module| !module.docs().is_empty())
-            .map(|module| ModuleToAssemble {
-                path: module.path().to_string(),
-                docs: module.docs(),
-                items: Some(Items::of_content(module.content())),
-            });
-        Self::checked(Assembly::new(modules, pages, Completeness::Partial)?)
-    }
-
-    /// The documentation of every standard library module, and of `extensions`, each mounted at `ext.<name>`, its own document's name:
-    /// with the first-party extensions, all of Frost's own documentation.
-    ///
-    /// Fails as [`from_importer`](Self::from_importer) does, and also if any link is unavailable:
-    /// every link of the whole documentation must resolve.
-    pub fn complete(extensions: &[Vec<MarkdownSource>]) -> Result<Self, DocError> {
-        let stdlib = Stdlib::complete(StdlibConfig::default());
-        let std = stdlib.modules().iter().map(|module| ModuleToAssemble {
-            path: format!("std.{}", module.name()),
-            docs: module.docs(),
-            items: Some(Items::of_content(module.content())),
-        });
-        let ext = extensions.iter().map(|docs| ModuleToAssemble {
-            path: format!("ext.{}", docs.first().map_or("", |own| own.name())),
-            docs,
-            items: None,
-        });
-        let modules = std.chain(ext).filter(|module| !module.docs.is_empty());
-        Self::checked(Assembly::new(modules, &[], Completeness::Complete)?)
-    }
-
-    /// The set of `assembly`'s documentation, if every Frost link in it resolves or is unavailable.
-    fn checked(assembly: Assembly) -> Result<Self, DocError> {
-        let (references, link_tables) = check_links(&assembly)?;
+    pub fn build(input: &DocSetInput) -> Result<Self, DocError> {
+        let (assembly, links) = assemble(input)?;
         let index = build_index(&assembly);
         let positions = positions_by_target(&index);
         Ok(Self {
-            documents: resolve_documents(assembly.documents, &link_tables),
+            documents: resolve_documents(assembly.documents, &links.by_document),
             resolver: assembly.resolver,
             index,
             positions,
-            references,
+            references: links.references,
         })
     }
 
@@ -250,8 +205,7 @@ impl DocSet {
         &self.documents.language
     }
 
-    /// The host's own pages, in reading order, linked to as `host.<name>`
-    /// (see [`from_importer_with_host_pages`](Self::from_importer_with_host_pages)).
+    /// The host's own pages, in reading order, linked to as `host.<name>`.
     pub fn host_pages(&self) -> &[Document<ResolvedLink>] {
         &self.documents.host
     }
@@ -353,9 +307,7 @@ impl DocSet {
     ///
     /// `path` resolves as [`resolve`](Self::resolve) gives, keeping at each step only documents, as only a document has sections;
     /// so a namespace with a document of its own is found even where a type shares its name.
-    /// A `path` naming no document, or a document with no section named `section`, is [`Resolution::Broken`];
-    /// one naming several documents is [`Resolution::Ambiguous`], with each document.
-    /// A section within an entry the set leaves out is [`Resolution::Unavailable`].
+    /// A `path` naming no document, or a document with no section named `section`, is [`Resolution::Broken`].
     pub fn resolve_section_link(&self, from: &DocumentId, path: &str, section: &str) -> Resolution {
         self.resolver
             .resolve_section_link(from, path, section)
@@ -418,24 +370,38 @@ impl Serialize for DocSet {
     }
 }
 
-/// The references among `assembly`'s documents, and each document's link table,
-/// if every Frost link in them resolves or is unavailable.
-fn check_links(
-    assembly: &Assembly,
-) -> Result<(References, HashMap<DocumentId, LinkTable>), DocError> {
+/// What the Frost links of a set's documents point to, as [`DocumentLinks`](crate::assembly::DocumentLinks) says of one document's.
+pub(crate) struct SetLinks {
+    /// What links to each target.
+    pub(crate) references: References,
+    /// Each document's link table.
+    pub(crate) by_document: HashMap<DocumentId, LinkTable>,
+}
+
+/// `input`'s documents, read and arranged, with what their Frost links point to:
+/// what [`DocSet::build`] makes a set of, failing as it fails.
+/// Every check runs this first, so a check fails wherever building the set would.
+pub(crate) fn assemble(input: &DocSetInput) -> Result<(Assembly, SetLinks), DocError> {
+    let assembly = Assembly::new(input)?;
     let mut failures = Vec::new();
     let mut references = References::default();
-    let mut link_tables = HashMap::new();
+    let mut by_document = HashMap::new();
     for (document, _) in assembly.documents.iter() {
         let links = assembly.links(&document);
         failures.extend(links.failures);
         for (target, referrer) in links.references {
             references.add(target, referrer);
         }
-        link_tables.insert(document, links.targets);
+        by_document.insert(document, links.targets);
     }
     DocError::unless_any(failures)?;
-    Ok((references, link_tables))
+    Ok((
+        assembly,
+        SetLinks {
+            references,
+            by_document,
+        },
+    ))
 }
 
 /// The index of `assembly`'s documents (see [`DocSet::index`]).

@@ -1,10 +1,12 @@
 # Survey
 
-Measuring land, with `maps` where the host provides them, and in [`land`](survey/land.md).
+Measuring land, with [`maps`](survey/maps.md), and in [`land`](survey/land.md).
 
-2024\. The year maps came, written as a link the host cannot follow.
+2024\. The year maps came, written as a link into a module the book does not document.
 
-Find one with `maps.find`, where provided, in a projection the host chooses.
+Find one with `maps`[`.find`](survey/maps.md#item.maps.find), in a [projection](survey/maps.md#section.projections) the host chooses.
+
+Date it with `std.time`, making a duration where needed: links into a module the book does not document, read as their text.
 
 ## `measure` {#item.measure}
 

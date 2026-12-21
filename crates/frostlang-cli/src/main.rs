@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use frostlang::{
-    Importer, ImporterBuilder, MarkdownSource, Stdlib, VmRuntimeConfiguration, markdown_source,
-    stdlib::StdlibConfig,
+    DocSetInput, Extension, Importer, ImporterBuilder, MarkdownSource, ModuleMarkdown, Stdlib,
+    VmRuntimeConfiguration, markdown_source, stdlib::StdlibConfig,
 };
 use frostlang_driver::{Driver, Exit};
 use frostlang_formats::Formats;
@@ -40,24 +40,75 @@ fn main() -> Exit {
                 .with_max_call_depth(Some(MAX_CALL_DEPTH)),
         )
         .with_importer_for(importer)
-        .with_host_pages(host_pages())
+        .with_docs(doc_set_input)
         .run_from_env()
 }
 
+/// One extension `frost` installs: its documentation, and how to make it.
+struct InstalledExtension {
+    docs: fn() -> ModuleMarkdown,
+    extension: fn() -> Extension,
+}
+
+/// Every extension `frost` installs. The importer and the documentation are both made from this list,
+/// so an extension cannot be installed without being documented, or documented without being installed.
+const EXTENSIONS: [InstalledExtension; 6] = [
+    InstalledExtension {
+        docs: frostlang_uuid::docs,
+        extension: frostlang_uuid::extension,
+    },
+    InstalledExtension {
+        docs: frostlang_sqlite::docs,
+        extension: frostlang_sqlite::extension,
+    },
+    InstalledExtension {
+        docs: frostlang_formats::docs,
+        extension: || frostlang_formats::extension(Formats::all()),
+    },
+    InstalledExtension {
+        docs: frostlang_datetime::docs,
+        extension: frostlang_datetime::extension,
+    },
+    InstalledExtension {
+        docs: frostlang_http::docs,
+        extension: || {
+            let config = HttpConfig::new(Runtime::new()).with_max_body_size(MAX_HTTP_BODY_SIZE);
+            frostlang_http::extension(config)
+        },
+    },
+    InstalledExtension {
+        docs: frostlang_argparse::docs,
+        extension: frostlang_argparse::extension,
+    },
+];
+
+/// The standard library `frost` installs and documents.
+fn stdlib() -> Stdlib {
+    Stdlib::complete(StdlibConfig::default())
+}
+
 /// The script-author documentation of `frost` itself, the book's part about the program.
-fn host_pages() -> Vec<MarkdownSource> {
-    vec![
+fn host_pages() -> [MarkdownSource; 2] {
+    [
         markdown_source!("frost", file = "../docs/frost.md"),
         markdown_source!("frost.data", file = "../docs/frost.data.md"),
     ]
+}
+
+/// What `frost docs` documents: the language, the standard library, every extension `frost` installs, and `frost` itself.
+fn doc_set_input() -> DocSetInput {
+    let input = DocSetInput::new()
+        .with_stdlib(&stdlib())
+        .with_host_pages(host_pages());
+    EXTENSIONS.iter().fold(input, |input, installed| {
+        input.with_extension((installed.docs)())
+    })
 }
 
 /// Everything a script may import: the complete standard library, every
 /// first-party extension, and Frost files under the directory of `script`, if
 /// there is one, the working directory, and each directory in
 /// `FROST_MODULE_PATH`, searched in that order.
-// The closures chaining `ImporterBuilder::with_extension` return its rejection, large by design (see there).
-#[allow(clippy::result_large_err)]
 fn importer(script: Option<&Path>) -> Arc<Importer> {
     let script_dir = script.map(|script| match script.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
@@ -73,16 +124,14 @@ fn importer(script: Option<&Path>) -> Arc<Importer> {
         .chain(module_path)
         .filter(|root| root.is_dir())
         .collect();
-    let http = HttpConfig::new(Runtime::new()).with_max_body_size(MAX_HTTP_BODY_SIZE);
-    let importer = ImporterBuilder::new()
-        .with_stdlib(Stdlib::complete(StdlibConfig::default()))
-        .with_extension(frostlang_uuid::extension())
-        .and_then(|importer| importer.with_extension(frostlang_sqlite::extension()))
-        .and_then(|importer| importer.with_extension(frostlang_formats::extension(Formats::all())))
-        .and_then(|importer| importer.with_extension(frostlang_datetime::extension()))
-        .and_then(|importer| importer.with_extension(frostlang_http::extension(http)))
-        .and_then(|importer| importer.with_extension(frostlang_argparse::extension()))
-        .expect("each extension has its own name");
+    let importer = EXTENSIONS.iter().fold(
+        ImporterBuilder::new().with_stdlib(stdlib()),
+        |importer, installed| {
+            importer
+                .with_extension((installed.extension)())
+                .expect("each extension has its own name")
+        },
+    );
     match FsResolver::new(roots) {
         Ok(resolver) => importer.append_resolver(Arc::new(
             resolver

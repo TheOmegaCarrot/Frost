@@ -35,16 +35,14 @@ pub fn extension() -> Extension {
     Extension::builder("argparse")
         .function(parse_frost())
         .build()
-        .with_docs(docs())
 }
 
-/// The script-author documentation of `ext.argparse`, which [`extension`] attaches;
-/// see [`frostlang::docs`].
-pub fn docs() -> Vec<frostlang::MarkdownSource> {
-    vec![frostlang::markdown_source!(
+/// The script-author documentation of `ext.argparse`; see [`frostlang::docs`].
+pub fn docs() -> frostlang::ModuleMarkdown {
+    frostlang::ModuleMarkdown::new(frostlang::markdown_source!(
         "argparse",
         file = "../docs/argparse.md"
-    )]
+    ))
 }
 
 /// `parse(args, spec)`: how the command line `args` parses as `spec` says.

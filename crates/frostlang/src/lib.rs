@@ -47,7 +47,7 @@ pub use core::{
     write_escaped_string, write_quoted_string,
 };
 
-pub use docs::MarkdownSource;
+pub use docs::{DocSetInput, MarkdownSource, ModuleMarkdown};
 
 pub use vm::{
     AbortReason, Arity, CancelCallback, CancelToken, ChildVmFactory, Closure, CompiledProgram,

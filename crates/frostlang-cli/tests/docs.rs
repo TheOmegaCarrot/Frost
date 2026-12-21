@@ -3,43 +3,10 @@
 use std::collections::BTreeSet;
 use std::process::Command;
 
-use frostlang_doc::DocSet;
-
 use crate::support::Scratch;
 
-/// Each first-party extension's name and documentation.
-fn extensions() -> [(&'static str, Vec<frostlang::MarkdownSource>); 6] {
-    [
-        ("argparse", frostlang_argparse::docs()),
-        ("datetime", frostlang_datetime::docs()),
-        ("formats", frostlang_formats::docs()),
-        ("http", frostlang_http::docs()),
-        ("sqlite", frostlang_sqlite::docs()),
-        ("uuid", frostlang_uuid::docs()),
-    ]
-}
-
-#[test]
-fn every_link_across_the_first_party_documentation_resolves() {
-    // Each extension's own check leaves links into modules its configurations lack to this one.
-    // A complete set is made only when every link in it resolves.
-    let docs: Vec<Vec<frostlang::MarkdownSource>> =
-        extensions().into_iter().map(|(_, docs)| docs).collect();
-    let set = match DocSet::complete(&docs) {
-        Ok(set) => set,
-        Err(error) => {
-            panic!("the first-party documentation assembles, every link resolving: {error}")
-        }
-    };
-    let documented: Vec<&str> = set.modules().map(|(path, _)| path).collect();
-    for (name, _) in extensions() {
-        let path = format!("ext.{name}");
-        assert!(
-            documented.contains(&path.as_str()),
-            "{path} is in the set: {documented:?}"
-        );
-    }
-}
+/// The name of each first-party extension.
+const EXTENSIONS: [&str; 6] = ["argparse", "datetime", "formats", "http", "sqlite", "uuid"];
 
 #[test]
 fn the_docs_subcommand_writes_the_first_party_book() {
@@ -57,16 +24,15 @@ fn the_docs_subcommand_writes_the_first_party_book() {
     );
     let summary = std::fs::read_to_string(output.path().join("src/SUMMARY.md"))
         .expect("the book has a summary");
-    // Exactly the extensions whose links the whole-tree check covers: one `frost` installs beyond them escapes that check.
     let in_book: BTreeSet<&str> = summary
         .lines()
         .filter_map(|line| line.split_once("](ext/")?.1.strip_suffix(".md)"))
         .filter(|name| !name.contains('/'))
         .collect();
-    let checked: BTreeSet<&str> = extensions().into_iter().map(|(name, _)| name).collect();
     assert_eq!(
-        in_book, checked,
-        "the book documents exactly the extensions the whole-tree check covers: {summary}"
+        in_book,
+        BTreeSet::from(EXTENSIONS),
+        "the book documents every first-party extension: {summary}"
     );
 }
 

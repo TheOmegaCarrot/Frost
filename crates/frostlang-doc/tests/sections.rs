@@ -1,6 +1,6 @@
 //! Sections: the names their headings make, and links to them, written `frost:<document>#<section>`.
 
-use frostlang::{HostComponent, ImporterBuilder, MarkdownSource, frost_fn};
+use frostlang::{DocSetInput, MarkdownSource, ModuleMarkdown};
 use frostlang_doc::{
     Block, Disambiguator, DocSet, Document, DocumentId, Inline, LinkTarget, PageFamily, Problem,
     Resolution, ResolvedLink, Target,
@@ -171,13 +171,7 @@ To [the rule](frost:lang.functions#rest-parameters), [`lang.functions`](frost:la
 
 // -- Resolution --
 
-#[frost_fn]
-fn sketch() -> i64 {
-    0
-}
-
-/// The extension's own document, with sections at the top, within an entry, within an entry
-/// the configuration of [`set_with`] lacks (`extra`), and within a member of the type `pen` it lacks (`pen.cap`).
+/// The extension's own document, with sections at the top, within an entry, and within a member of the type `pen` (`pen.cap`).
 const OWN: &str = r"# Geometry
 
 Shapes and their measures, as [rounding](frost:units#rounding) affects them.
@@ -194,14 +188,6 @@ Twice a number.
 
 Twice a negative number is negative.
 
-### `extra`
-
-One more, where the host provides it.
-
-#### Extra notes
-
-Notes on one more.
-
 ## `pen` {.type}
 
 A pen.
@@ -216,7 +202,7 @@ pen.ink()
 
 ### `pen.cap`
 
-The pen's cap, where the host provides it.
+The pen's cap.
 
 ```frost signature
 pen.cap()
@@ -227,7 +213,7 @@ pen.cap()
 Notes on the cap.
 ";
 
-/// The document of the extension's namespace `units`, with a section within an entry no configuration provides (`units.third`).
+/// The document of the extension's namespace `units`, with a section within an entry (`units.third`).
 const UNITS: &str = r"# Units
 
 Conversions, used in [measuring](frost:ext.geometry#measuring).
@@ -242,7 +228,7 @@ Half a number.
 
 ## `units.third`
 
-A third of a number, where the host provides it.
+A third of a number.
 
 ### Third notes
 
@@ -250,29 +236,33 @@ Notes on thirds.
 ";
 
 /// The extension's documentation: its own document followed by `more`, which begins with a `##` heading, and that of `units`.
-fn docs(more: &str) -> Vec<MarkdownSource> {
-    vec![
-        MarkdownSource::new("geometry", geometry::ORIGIN, format!("{OWN}\n{more}")),
-        MarkdownSource::new("geometry.units", geometry::ORIGIN, UNITS),
-    ]
+fn docs(more: &str) -> ModuleMarkdown {
+    ModuleMarkdown::new(MarkdownSource::new(
+        "geometry",
+        geometry::ORIGIN,
+        format!("{OWN}\n{more}"),
+    ))
+    .with_namespace(MarkdownSource::new(
+        "geometry.units",
+        geometry::ORIGIN,
+        UNITS,
+    ))
 }
 
-/// A set of the extension, without `extra`, documented with `more`.
+/// The input of a set of the core's documentation and the extension's, documented with `more`:
+/// it lacks every standard library module's.
+fn input(more: &str) -> DocSetInput {
+    DocSetInput::new().with_extension(docs(more))
+}
+
+/// A set of the core's documentation and the extension's, documented with `more`.
 fn set_with(more: &str) -> DocSet {
-    DocSet::from_importer(&importer(more)).expect("the set assembles, every link resolving")
+    DocSet::build(&input(more)).expect("the set builds")
 }
 
-/// A configuration of the extension, without `extra`, documented with `more`.
-fn importer(more: &str) -> std::sync::Arc<frostlang::Importer> {
-    ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(docs(more)))
-        .expect("an empty importer accepts any extension")
-        .build()
-}
-
-/// The problems of assembling a set of the extension, without `extra`, documented with `more`.
+/// The problems of building a set of the core's documentation and the extension's, documented with `more`.
 fn problems_with(more: &str) -> Vec<Problem> {
-    failures(DocSet::from_importer(&importer(more)))
+    failures(DocSet::build(&input(more)))
         .into_iter()
         .map(|failure| failure.problem)
         .collect()
@@ -654,146 +644,51 @@ fn targets_of_section_links(set: &DocSet) -> Vec<Option<Target>> {
 }
 
 #[test]
-fn a_link_to_a_section_of_what_a_set_leaves_out_is_unavailable() {
+fn a_link_to_a_section_of_a_module_whose_documentation_a_set_lacks_is_unavailable() {
     let more = r"## Links
 
-To [the north](frost:ext.compass#north) and [extra notes](frost:ext.geometry#extra-notes).
+To [the north](frost:ext.compass#north) and [rounding](frost:std.math#rounding).
 ";
     let set = set_with(more);
     assert_eq!(
         targets_of_section_links(&set),
         [None, None],
-        "an extension the set lacks, and a section within an entry it drops, are unavailable"
+        "an extension, and a standard library module, whose documentation the set lacks are unavailable"
     );
-    assert_eq!(
-        set.resolve(&own_document(), "ext.geometry#extra-notes"),
-        Resolution::Unavailable
-    );
-    assert_eq!(
-        set.resolve_section_link(&own_document(), "ext.geometry", "extra-notes"),
-        Resolution::Unavailable,
-        "by its parts"
-    );
-    assert_eq!(set.lookup("ext.compass#north"), Resolution::Unavailable);
-
-    // A complete set keeps every entry, and lacks no extension.
-    let complete = DocSet::complete(&[docs("")]).expect("every link resolves");
-    assert_eq!(
-        complete.lookup("ext.geometry#extra-notes"),
-        Resolution::Found(section(own_document(), "extra-notes"))
-    );
-    let problems: Vec<Problem> = failures(DocSet::complete(&[docs(more)]))
-        .into_iter()
-        .map(|failure| failure.problem)
-        .collect();
-    assert_eq!(
-        problems,
-        [Problem::BrokenSectionLink {
-            path: "ext.compass".to_string(),
-            section: "north".to_string(),
-        }]
-    );
+    for (path, name) in [("ext.compass", "north"), ("std.math", "rounding")] {
+        assert_eq!(
+            set.lookup(&format!("{path}#{name}")),
+            Resolution::Unavailable,
+            "`{path}#{name}` looked up"
+        );
+        assert_eq!(
+            set.resolve_section_link(&own_document(), path, name),
+            Resolution::Unavailable,
+            "`{path}#{name}` by its parts"
+        );
+    }
 }
 
 #[test]
-fn a_link_to_a_section_within_a_namespace_s_entry_or_a_member_a_set_drops_is_unavailable() {
+fn a_link_names_a_section_within_a_namespace_s_entry_or_a_type_s_member() {
     let more = r"## Links
 
 To [thirds](frost:units#third-notes) and [the cap](frost:ext.geometry#cap-notes).
 ";
     let set = set_with(more);
+    let third_notes = section(units_document(), "third-notes");
+    let cap_notes = section(own_document(), "cap-notes");
     assert_eq!(
         targets_of_section_links(&set),
-        [None, None],
-        "a section within an entry of a namespace's document, and one within a member of a type, each dropped, are unavailable"
+        [Some(third_notes.clone()), Some(cap_notes.clone())],
+        "a section within an entry of a namespace's document, and one within a member of a type, are each named by their document"
     );
     assert_eq!(
         set.lookup("ext.geometry.units#third-notes"),
-        Resolution::Unavailable
-    );
-    assert_eq!(
-        set.lookup("ext.geometry#cap-notes"),
-        Resolution::Unavailable
-    );
-
-    // A complete set keeps every entry and member.
-    let third_notes = section(units_document(), "third-notes");
-    let cap_notes = section(own_document(), "cap-notes");
-    let complete = DocSet::complete(&[docs(more)]).expect("every link resolves");
-    assert_eq!(
-        targets_of_section_links(&complete),
-        [Some(third_notes.clone()), Some(cap_notes.clone())]
-    );
-    assert_eq!(
-        complete.lookup("ext.geometry.units#third-notes"),
         Resolution::Found(third_notes)
     );
     assert_eq!(
-        complete.lookup("ext.geometry#cap-notes"),
+        set.lookup("ext.geometry#cap-notes"),
         Resolution::Found(cap_notes)
-    );
-}
-
-#[test]
-fn a_link_to_a_section_whose_path_names_several_documents_fails() {
-    // The host component `lang` documents its namespace `overview`, whose document shares its path with a page.
-    let component = HostComponent::builder("lang")
-        .module("overview", |overview| overview.function(sketch_frost()))
-        .build()
-        .with_docs([
-            MarkdownSource::new(
-                "lang",
-                "the component docs",
-                r"# Lang
-
-A host component.
-",
-            ),
-            MarkdownSource::new(
-                "lang.overview",
-                "the component docs",
-                r"# Overview
-
-A namespace.
-
-## Notes
-
-Notes.
-",
-            ),
-        ]);
-    let more = r"## Links
-
-To [notes](frost:lang.overview#notes).
-";
-    let configuration = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(docs(more)))
-        .expect("an empty importer accepts any extension")
-        .with_component(component)
-        .expect("the component's name is free")
-        .build();
-    // The core's own links to the page are ambiguous too; only the extension's link is of interest.
-    let problems: Vec<Problem> = failures(DocSet::from_importer(&configuration))
-        .into_iter()
-        .filter(|failure| failure.location.document == own_document())
-        .map(|failure| failure.problem)
-        .collect();
-    assert_eq!(
-        problems,
-        [Problem::AmbiguousSectionLink {
-            path: "lang.overview".to_string(),
-            section: "notes".to_string(),
-            documents: vec![
-                DocumentId::Namespace {
-                    module: "lang".to_string(),
-                    namespace: "overview".to_string(),
-                },
-                a_page(),
-            ],
-        }]
-    );
-    assert_eq!(
-        problems[0].to_string(),
-        "the link to `lang.overview#notes` may name a section of any of `lang.overview`; `lang.overview`"
     );
 }

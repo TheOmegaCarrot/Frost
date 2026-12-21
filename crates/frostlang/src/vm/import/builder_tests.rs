@@ -45,9 +45,11 @@ fn std_submap(builder: &ImporterBuilder) -> &FrostMap {
     }
 }
 
-/// A stdlib module with arbitrary content, as no real module's would be.
+/// A stdlib module with arbitrary content, as no real module's would be, and empty documentation.
 fn stdlib_module(name: &str, content: Value) -> StdlibModule {
-    StdlibModule(Module::new(name.to_string(), content))
+    let docs = crate::MarkdownSource::new(name.to_string(), "a test module", "");
+    UndocumentedStdlibModule(Module::new(name.to_string(), content))
+        .with_docs(ModuleMarkdown::new(docs))
 }
 
 // -- Builder defaults / resolver registration --

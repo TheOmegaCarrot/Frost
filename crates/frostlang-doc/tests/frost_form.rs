@@ -1,8 +1,8 @@
 //! The Frost form of the documentation: the IR serialized through the serde bridge, as a script sees it.
 
 use frostlang::compile::{CompilerOptions, compile_in_scope};
-use frostlang::{ImporterBuilder, MarkdownSource, Value, Vm, to_value};
-use frostlang_doc::{DocSet, Document, Expectation, Outcome};
+use frostlang::{MarkdownSource, Value, Vm, to_value};
+use frostlang_doc::{Document, Expectation, Outcome};
 
 use crate::geometry;
 use crate::helpers::strings;
@@ -372,12 +372,7 @@ fn a_doc_set_takes_its_frost_form() {
 
 To [`ext.missing`] and [`double`].
 ";
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs(more)))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
-    let value = to_value(&set).expect("the set serializes");
+    let value = to_value(&geometry::set(more)).expect("the set serializes");
     // The extension's document, the index's records and the references about it, and the globals' document first of all.
     // `double` is linked to under no entry, so from the document itself; `units.half` from the entry `double`.
     let source = r"
@@ -454,12 +449,7 @@ To [`ext.missing`] and [`double`].
 
 #[test]
 fn every_index_record_is_a_target_and_an_item_kind() {
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs("")))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
-    let value = to_value(&set).expect("the set serializes");
+    let value = to_value(&geometry::set("")).expect("the set serializes");
     // Records of every kind of target, whatever the enum behind them, share one shape.
     let source = r"
         def shapes = doc.index @ map(fn record -> [record.target.kind, keys(record)])
@@ -483,12 +473,7 @@ fn a_link_to_a_section_takes_its_frost_form_in_a_doc_set() {
 
 To [these links](frost:ext.geometry#links).
 ";
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs(more)))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
-    let value = to_value(&set).expect("the set serializes");
+    let value = to_value(&geometry::set(more)).expect("the set serializes");
     // The section of links follows the extension's two entries, its type, and the entry `origin`.
     let source = r"
         def geometry = {kind: 'module', path: 'ext.geometry'}

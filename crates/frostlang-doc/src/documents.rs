@@ -202,11 +202,9 @@ impl ModuleKind {
     }
 }
 
-/// Whether a set holds every module its links may point to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Completeness {
-    /// Every module of a build: every link resolves.
-    Complete,
-    /// Some modules: links to what it leaves out are [unavailable](crate::Resolution::Unavailable), left for a complete set.
-    Partial,
+/// The roots of paths the documentation claims, which no host component may be named:
+/// `std` and `ext`, under which modules mount, and each page family's prefix.
+pub(crate) fn claimed_roots() -> impl Iterator<Item = &'static str> {
+    let families = PageFamily::ALL.into_iter().map(PageFamily::prefix);
+    ["std", "ext"].into_iter().chain(families)
 }

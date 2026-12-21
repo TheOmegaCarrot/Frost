@@ -3,38 +3,28 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use frostlang::docs::MarkdownOrigin;
-use frostlang::{MarkdownSource, is_identifier_like, is_identifier_like_and_not_keyword};
+use frostlang::{
+    DocSetInput, MarkdownSource, ModuleMarkdown, is_identifier_like,
+    is_identifier_like_and_not_keyword,
+};
 
 use crate::documents::{
-    Completeness, DocumentedModule, Documents, module_id, namespace_id, page_id,
+    DocumentedModule, Documents, ModuleKind, claimed_roots, module_id, namespace_id, page_id,
 };
 use crate::failure::{DocError, Failure, Problem};
-use crate::items::Items;
 use crate::place::{DocumentId, PageFamily, Target};
-use crate::resolve::{Dropped, Resolution, Resolver, SectionResolution, path_within, scope_of};
+use crate::resolve::{Resolution, Resolver, SectionResolution, path_within};
 use crate::walk::{Contents, FoundItem, FrostLink};
-use crate::{Block, Disambiguator, Document, LinkTarget};
+use crate::{Disambiguator, Document, LinkTarget};
 
 #[cfg(test)]
 mod page_names_tests;
-
-/// A module's documentation to assemble: its import path and its `MarkdownSource`s, its own first.
-pub(crate) struct ModuleToAssemble<'a> {
-    pub(crate) path: String,
-    pub(crate) docs: &'a [MarkdownSource],
-    /// The module's items, where the set is built from the live module.
-    /// A partial set drops what names none of them (see [`Resolution::Unavailable`]).
-    pub(crate) items: Option<Items>,
-}
 
 /// The documentation of a set, read and arranged, its links not yet checked.
 pub(crate) struct Assembly {
     pub(crate) documents: Documents<LinkTarget>,
     origins: BTreeMap<DocumentId, MarkdownOrigin>,
     pub(crate) resolver: Resolver,
-    // What is known of the items the globals' entries, and a live module's, document,
-    // keyed by the globals' document or the module's own.
-    items: BTreeMap<DocumentId, Items>,
 }
 
 /// What the links of one document of an assembly point to.
@@ -51,44 +41,30 @@ pub(crate) struct DocumentLinks {
 pub(crate) type LinkTable = HashMap<LinkTarget, Option<Target>>;
 
 impl Assembly {
-    /// The assembly of the core's documentation, the host's pages `host_pages`, and `modules`,
-    /// each of which has at least its own document.
-    pub(crate) fn new<'a>(
-        modules: impl IntoIterator<Item = ModuleToAssemble<'a>>,
-        host_pages: &[MarkdownSource],
-        completeness: Completeness,
-    ) -> Result<Self, DocError> {
+    /// The assembly of `input`'s documents, failing where any cannot be read,
+    /// or any module, document, page, or entry is misnamed or misplaced (see [`DocSet::build`](crate::DocSet::build)).
+    pub(crate) fn new(input: &DocSetInput) -> Result<Self, DocError> {
         let mut reader = Reader::default();
-        let globals = reader.read(
-            DocumentId::Globals,
-            &frostlang::docs::globals(),
-            Document::read_module,
-        );
-        let introduction =
-            reader.read_pages(PageFamily::Introduction, frostlang::docs::introduction());
-        let language = reader.read_pages(PageFamily::Language, frostlang::docs::language());
-        let host = reader.read_pages(PageFamily::Host, host_pages);
-        let mut dropped = Dropped::default();
-        let mut read_modules = BTreeMap::new();
-        let mut items = BTreeMap::from([(DocumentId::Globals, Items::globals())]);
-        for ModuleToAssemble {
-            path,
-            docs,
-            items: module_items,
-        } in modules
-        {
-            let Some(mut module) = reader.read_module(&path, docs) else {
+        let globals = reader.read(DocumentId::Globals, input.globals(), Document::read_module);
+        let introduction = reader.read_pages(PageFamily::Introduction, input.introduction());
+        let language = reader.read_pages(PageFamily::Language, input.language());
+        let host = reader.read_pages(PageFamily::Host, input.host_pages());
+        let mut modules = BTreeMap::new();
+        let mut paths_seen = BTreeSet::new();
+        for (path, docs) in input.modules() {
+            let origin = docs.own().origin();
+            if !is_module_name(path, docs.name()) {
+                reader.fail(origin, module_id(path), None, Problem::MisnamedModule);
                 continue;
-            };
-            if let Some(module_items) = module_items {
-                // A partial set documents one configuration, so it leaves out what that lacks;
-                // a complete set documents every configuration, so it keeps everything.
-                if completeness == Completeness::Partial {
-                    module.drop_absent(&path, &module_items, &mut dropped);
-                }
-                items.insert(module_id(&path), module_items);
             }
-            read_modules.insert(path, module);
+            // Only the first documentation of a module is read, so its origin is the one recorded.
+            if !paths_seen.insert(path) {
+                reader.fail(origin, module_id(path), None, Problem::DuplicateDocument);
+                continue;
+            }
+            if let Some(module) = reader.read_module(path, docs) {
+                modules.insert(path.to_string(), module);
+            }
         }
         let Reader { origins, failures } = reader;
         DocError::unless_any(failures)?;
@@ -97,14 +73,13 @@ impl Assembly {
             introduction,
             language,
             host,
-            modules: read_modules,
+            modules,
         };
-        let resolver = Resolver::new(&documents, completeness, dropped);
+        let resolver = Resolver::new(&documents);
         Ok(Self {
             documents,
             origins,
             resolver,
-            items,
         })
     }
 
@@ -131,11 +106,6 @@ impl Assembly {
     /// Where the Markdown of `document`, one of the assembly's, came from.
     pub(crate) fn origin(&self, document: &DocumentId) -> &MarkdownOrigin {
         &self.origins[document]
-    }
-
-    /// What is known of the items whose entries `document` holds: the globals', or the live module's, where the assembly has it.
-    pub(crate) fn items_of(&self, document: &DocumentId) -> Option<&Items> {
-        self.items.get(&scope_of(document)?)
     }
 
     /// Resolves each link of `document`, one of the assembly's.
@@ -217,11 +187,6 @@ impl Assembly {
                 section: section.to_string(),
                 document,
             }),
-            SectionResolution::Ambiguous(documents) => Err(Problem::AmbiguousSectionLink {
-                path: path.to_string(),
-                section: section.to_string(),
-                documents,
-            }),
         }
     }
 }
@@ -235,37 +200,15 @@ impl DocumentedModule<LinkTarget> {
             .max_by_key(|namespace| namespace.len())
             .map(String::as_str)
     }
+}
 
-    /// Drops from this, the module at `path`, what `items` lacks: the documents of absent namespaces, and the entries naming nothing.
-    /// Notes in `dropped` the paths of the entries and types dropped, the namespaces whose documents were,
-    /// and the sections within the entries dropped.
-    fn drop_absent(&mut self, path: &str, items: &Items, dropped: &mut Dropped) {
-        let dropped_items = dropped.items.entry(path.to_string()).or_default();
-        self.namespaces.retain(|namespace, content| {
-            if items.has_namespace(namespace) {
-                return true;
-            }
-            let contents = Contents::of(&content.summary, &content.body);
-            dropped_items.extend(contents.documented().map(str::to_string));
-            dropped_items.insert(namespace.clone());
-            false
-        });
-        let own = std::iter::once((module_id(path), &mut self.own));
-        let namespaces = self
-            .namespaces
-            .iter_mut()
-            .map(|(namespace, content)| (namespace_id(path, namespace), content));
-        for (document, content) in own.chain(namespaces) {
-            let mut entries = DroppedEntries {
-                paths: &mut *dropped_items,
-                sections: BTreeSet::new(),
-            };
-            drop_entries(&mut content.body, items, None, &mut entries);
-            if !entries.sections.is_empty() {
-                dropped.sections.insert(document, entries.sections);
-            }
-        }
-    }
+/// Whether `name`, the name of the module mounted at `path`, is a module's name:
+/// identifier-like and not a keyword, as an [`Importer`](frostlang::Importer) requires of a module's name;
+/// and, for a host component, mounted at the root, not a root the documentation claims.
+fn is_module_name(path: &str, name: &str) -> bool {
+    let is_component = ModuleKind::of(path) == ModuleKind::Host;
+    is_identifier_like_and_not_keyword(name)
+        && !(is_component && claimed_roots().any(|root| root == name))
 }
 
 /// The problems with the page named `name`, which follows the page named `previous` (if any) in its family:
@@ -315,7 +258,7 @@ impl Reader {
     }
 
     /// Reads `pages`, the pages of `family` in reading order, noting each that breaks the rules for a page's name
-    /// (see [`DocSet::from_importer_with_host_pages`](crate::DocSet::from_importer_with_host_pages) and [`Problem`]).
+    /// (see [`DocSet::build`](crate::DocSet::build) and [`Problem`]).
     /// Of pages sharing a name, only the first is read.
     fn read_pages(&mut self, family: PageFamily, pages: &[MarkdownSource]) -> Vec<Document> {
         let mut names_seen = BTreeSet::new();
@@ -337,40 +280,33 @@ impl Reader {
         read
     }
 
-    /// Reads `docs`, the documentation of the module at `path`, its own document first,
-    /// noting what breaks the rules for a module's documents.
+    /// Reads `docs`, the documentation of the module at `path`, noting what breaks the rules for a module's documents.
     fn read_module(
         &mut self,
         path: &str,
-        docs: &[MarkdownSource],
+        docs: &ModuleMarkdown,
     ) -> Option<DocumentedModule<LinkTarget>> {
-        let (own_docs, namespace_docs) = docs.split_first()?;
         let own_document = module_id(path);
-        // A module's name holds no `.`; a namespace document's does, so a first document with one is out of order.
-        if own_docs.name().contains('.') {
-            let problem = Problem::OwnDocumentNotFirst;
-            self.fail(own_docs.origin(), own_document, None, problem);
-            return None;
-        }
-        let own = self.read(own_document.clone(), own_docs, Document::read_module);
+        let own = self.read(own_document.clone(), docs.own(), Document::read_module);
         let mut namespaces = BTreeMap::new();
         let mut namespaces_seen = BTreeSet::new();
-        for docs in namespace_docs {
-            let namespace = path_within(own_docs.name(), docs.name())
+        for namespace_docs in docs.namespaces() {
+            let namespace = path_within(docs.name(), namespace_docs.name())
                 .filter(|namespace| namespace.split('.').all(is_identifier_like_and_not_keyword));
+            let origin = namespace_docs.origin();
             let Some(namespace) = namespace else {
-                let module = own_docs.name().to_string();
+                let module = docs.name().to_string();
                 let problem = Problem::MisnamedDocument { module };
-                self.fail(docs.origin(), own_document.clone(), None, problem);
+                self.fail(origin, own_document.clone(), None, problem);
                 continue;
             };
             let document = namespace_id(path, namespace);
             // Only the first document of a namespace is read, so its origin is the one recorded.
             if !namespaces_seen.insert(namespace) {
-                self.fail(docs.origin(), document, None, Problem::DuplicateDocument);
+                self.fail(origin, document, None, Problem::DuplicateDocument);
                 continue;
             }
-            if let Some(read) = self.read(document, docs, Document::read_module) {
+            if let Some(read) = self.read(document, namespace_docs, Document::read_module) {
                 namespaces.insert(namespace.to_string(), read);
             }
         }
@@ -431,52 +367,4 @@ impl Reader {
             }
         }
     }
-}
-
-/// What [`drop_entries`] notes of the entries it drops from a document.
-struct DroppedEntries<'a> {
-    /// The entries' paths.
-    paths: &'a mut BTreeSet<String>,
-    /// The names of the sections within the entries.
-    sections: BTreeSet<String>,
-}
-
-/// Drops from `blocks` the entries naming none of `module_items`, noting them in `dropped`.
-/// `member_of` is the type enclosing `blocks`, if any.
-fn drop_entries(
-    blocks: &mut Vec<Block>,
-    module_items: &Items,
-    member_of: Option<&str>,
-    dropped: &mut DroppedEntries,
-) {
-    blocks.retain_mut(|block| match block {
-        Block::Entry {
-            path,
-            summary,
-            body,
-            ..
-        } if module_items.names_nothing(path, member_of) => {
-            dropped.paths.insert(path.clone());
-            let sections = Contents::of(summary, body).sections;
-            dropped
-                .sections
-                .extend(sections.into_iter().map(str::to_string));
-            false
-        }
-        Block::Type { name, body, .. } => {
-            drop_entries(body, module_items, Some(name), dropped);
-            true
-        }
-        Block::Section { content, .. } => {
-            drop_entries(content, module_items, member_of, dropped);
-            true
-        }
-        Block::List { items, .. } => {
-            for item in items {
-                drop_entries(item, module_items, member_of, dropped);
-            }
-            true
-        }
-        _ => true,
-    });
 }

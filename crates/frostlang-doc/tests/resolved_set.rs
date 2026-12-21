@@ -2,7 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use frostlang::{Extension, ImporterBuilder, MarkdownSource, Value, frost_fn};
+use frostlang::stdlib::StdlibConfig;
+use frostlang::{DocSetInput, MarkdownSource, ModuleMarkdown, Stdlib};
 use frostlang_doc::{
     Block, Disambiguator, DocSet, Document, DocumentId, IndexRecord, Inline, ItemKind, LinkTarget,
     PageFamily, Problem, Resolution, ResolvedLink, Target,
@@ -32,14 +33,12 @@ fn global_entry(path: &str) -> Target {
     }
 }
 
-/// A set of the core's documentation and the extension, without `extra` and without the standard library,
-/// documented with `more`.
-fn configured(more: &str) -> DocSet {
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs(more)))
-        .expect("an empty importer accepts any extension")
-        .build();
-    DocSet::from_importer(&importer).expect("the set assembles, every link resolving")
+/// A set of the core's documentation, the complete standard library's, and the extension's, documented with `more`.
+fn geometry_set_with_stdlib(more: &str) -> DocSet {
+    let input = DocSetInput::new()
+        .with_stdlib(&Stdlib::complete(StdlibConfig::default()))
+        .with_extension(geometry::docs(more));
+    DocSet::build(&input).expect("the set builds, every link resolving")
 }
 
 /// One Frost link of a resolved document: its path and disambiguator as written, and its target.
@@ -89,7 +88,7 @@ fn geometry_content(set: &DocSet) -> &Document<ResolvedLink> {
 
 // -- Resolved links --
 
-/// Links to what the configuration provides, to the core, and to what it leaves out.
+/// Links to the extension, to the core, and into modules the set lacks.
 const LINKS: &str = r"## Links
 
 To [`double`], [`type@pen`], [`ext.geometry`], [`lang.overview`], [`global@map`],
@@ -98,7 +97,7 @@ To [`double`], [`type@pen`], [`ext.geometry`], [`lang.overview`], [`global@map`]
 
 #[test]
 fn each_frost_link_carries_its_target_or_is_unavailable() {
-    let set = configured(LINKS);
+    let set = geometry::set(LINKS);
     let found = |target: Target| Some(target);
     let expected: Vec<FrostLink> = vec![
         // From the summary of `double`.
@@ -135,7 +134,7 @@ fn each_frost_link_carries_its_target_or_is_unavailable() {
             Some(Disambiguator::Global),
             found(global_entry("map")),
         ),
-        // A standard library module and an extension the configuration lacks.
+        // A standard library module and an extension whose documentation the set lacks.
         ("std.math.floor".to_string(), None, None),
         ("ext.missing.thing".to_string(), None, None),
     ];
@@ -148,7 +147,7 @@ fn each_frost_link_carries_its_target_or_is_unavailable() {
 
 #[test]
 fn a_url_link_stays_a_url() {
-    let set = configured(LINKS);
+    let set = geometry::set(LINKS);
     let mut urls = Vec::new();
     geometry_content(&set).clone().map_links(|link| {
         if let ResolvedLink::Url { url } = link {
@@ -160,10 +159,7 @@ fn a_url_link_stays_a_url() {
 
 #[test]
 fn every_link_of_every_document_carries_what_resolving_it_gives() {
-    for set in [
-        configured(LINKS),
-        DocSet::complete(&[geometry::docs("")]).expect("every link resolves"),
-    ] {
+    for set in [geometry::set(LINKS), geometry_set_with_stdlib("")] {
         // What the set's own link resolves to, `None` where unavailable.
         let expected =
             |resolution: Resolution, written: &str, document: &DocumentId| match resolution {
@@ -211,30 +207,17 @@ What doubling gives.
 
 To [`double`].
 ";
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs(more)))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let assembled = [
-        (
-            "from an importer",
-            failures(DocSet::from_importer(&importer)),
+    let failures = failures(DocSet::build(
+        &DocSetInput::new().with_extension(geometry::docs(more)),
+    ));
+    let problems: Vec<&Problem> = failures.iter().map(|failure| &failure.problem).collect();
+    assert!(
+        matches!(
+            problems.as_slice(),
+            [Problem::AmbiguousLink { path, .. }] if path == "double"
         ),
-        (
-            "complete",
-            failures(DocSet::complete(&[geometry::docs(more)])),
-        ),
-    ];
-    for (how, failures) in assembled {
-        let problems: Vec<&Problem> = failures.iter().map(|failure| &failure.problem).collect();
-        assert!(
-            matches!(
-                problems.as_slice(),
-                [Problem::AmbiguousLink { path, .. }] if path == "double"
-            ),
-            "a set assembled {how} fails on the ambiguous link alone: {problems:?}"
-        );
-    }
+        "the set fails on the ambiguous link alone: {problems:?}"
+    );
 }
 
 // -- Kinds --
@@ -269,7 +252,8 @@ fn recorded_kind(record: &IndexRecord) -> Option<ItemKind> {
     }
 }
 
-/// Asserts that `set` records each target of `cases` with its kind, `None` for a document or a type.
+/// Asserts that `set` records each target of `cases` with its kind, `None` for a document or a type,
+/// and that an entry's block holds the kind its record holds.
 fn assert_recorded_kinds(
     set: &DocSet,
     cases: impl IntoIterator<Item = (Target, Option<ItemKind>)>,
@@ -284,12 +268,19 @@ fn assert_recorded_kinds(
             kind,
             "the item kind recorded for {target}"
         );
+        if let Some(kind) = kind {
+            let block = set.block(&target);
+            assert!(
+                matches!(block, Some(Block::Entry { item_kind, .. }) if *item_kind == kind),
+                "the entry block of {target} holds the kind its record holds, {kind:?}: {block:?}"
+            );
+        }
     }
 }
 
 #[test]
 fn the_index_records_the_kind_each_entry_s_markdown_says() {
-    let set = configured(MORE_ITEMS);
+    let set = geometry::set(MORE_ITEMS);
     let pen = Target::Type {
         document: geometry_document(),
         name: "pen".to_string(),
@@ -320,33 +311,8 @@ fn the_index_records_the_kind_each_entry_s_markdown_says() {
 }
 
 #[test]
-fn the_index_records_the_markdown_s_kind_even_where_the_live_item_disagrees() {
-    // `units` is a Map, but its entry lacks `{.namespace}`: checking fails it, but a set is built unchecked for kinds,
-    // and its index and its entry block agree on the kind the Markdown says.
-    let set = configured(
-        r"## `units`
-
-Units of measure.
-",
-    );
-    let units = geometry_entry("units");
-    assert_recorded_kinds(&set, [(units.clone(), Some(ItemKind::Constant))]);
-    assert!(
-        matches!(
-            set.block(&units),
-            Some(Block::Entry {
-                item_kind: ItemKind::Constant,
-                ..
-            })
-        ),
-        "the entry block holds the kind its index record holds: {:?}",
-        set.block(&units)
-    );
-}
-
-#[test]
-fn a_complete_set_records_the_kinds_of_every_module_s_entries_extensions_included() {
-    let set = DocSet::complete(&[geometry::docs(MORE_ITEMS)]).expect("every link resolves");
+fn a_set_records_the_kinds_of_standard_library_and_extension_entries() {
+    let set = geometry_set_with_stdlib(MORE_ITEMS);
     let floor = Target::Entry {
         document: DocumentId::Module {
             path: "std.math".to_string(),
@@ -358,7 +324,6 @@ fn a_complete_set_records_the_kinds_of_every_module_s_entries_extensions_include
         [
             (floor, Some(ItemKind::Function)),
             (global_entry("map"), Some(ItemKind::Function)),
-            // Known only by its documentation, which says its kinds all the same.
             (geometry_entry("double"), Some(ItemKind::Function)),
             (geometry_entry("full_turn"), Some(ItemKind::Constant)),
             (geometry_entry("units"), Some(ItemKind::Namespace)),
@@ -366,24 +331,9 @@ fn a_complete_set_records_the_kinds_of_every_module_s_entries_extensions_include
     );
 }
 
-#[frost_fn]
-fn convert(n: i64) -> i64 {
-    n
-}
-
-/// `ext.survey`, whose namespace `units` holds a Function, `units.convert`, and a namespace Map, `units.metric`.
-fn survey() -> Extension {
-    Extension::builder("survey")
-        .module("units", |units| {
-            units
-                .function(convert_frost())
-                .module("metric", |metric| metric.value("meter", Value::Int(1)))
-        })
-        .build()
-}
-
-/// The documentation of `ext.survey`: its own document, and one for `units` documenting both its items.
-fn survey_docs() -> Vec<MarkdownSource> {
+/// The documentation of `ext.survey`: its own document, and one for its namespace `units`,
+/// documenting a Function, `units.convert`, and a namespace, `units.metric`.
+fn survey_docs() -> ModuleMarkdown {
     let own = MarkdownSource::new(
         "survey",
         "the survey docs",
@@ -412,16 +362,13 @@ units.convert(n)
 The metric units.
 ",
     );
-    vec![own, units]
+    ModuleMarkdown::new(own).with_namespace(units)
 }
 
 #[test]
 fn the_index_records_the_kinds_of_entries_in_a_namespace_document() {
-    let importer = ImporterBuilder::new()
-        .with_extension(survey().with_docs(survey_docs()))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
+    let set =
+        DocSet::build(&DocSetInput::new().with_extension(survey_docs())).expect("the set builds");
     let units = DocumentId::Namespace {
         module: "ext.survey".to_string(),
         namespace: "units".to_string(),
@@ -449,7 +396,7 @@ fn the_index_records_the_kinds_of_entries_in_a_namespace_document() {
 
 #[test]
 fn the_index_records_each_document_in_reading_order_then_what_it_documents() {
-    let set = configured(MORE_ITEMS);
+    let set = geometry::set(MORE_ITEMS);
     let documents: Vec<DocumentId> = set.documents().map(|(document, _)| document).collect();
     let indexed_documents: Vec<DocumentId> = set
         .index()
@@ -508,7 +455,7 @@ fn the_index_records_each_document_in_reading_order_then_what_it_documents() {
 
 #[test]
 fn lookup_resolves_an_absolute_path_from_no_document() {
-    let set = configured("");
+    let set = geometry::set("");
     let cases = [
         (
             "ext.geometry",
@@ -546,7 +493,7 @@ fn lookup_resolves_an_absolute_path_from_no_document() {
 
 #[test]
 fn a_target_s_block_and_document_are_found() {
-    let set = configured("");
+    let set = geometry::set("");
     let Some(Block::Entry { path, summary, .. }) = set.block(&geometry_entry("double")) else {
         panic!("`double` is an entry");
     };
@@ -599,7 +546,7 @@ fn a_target_s_block_and_document_are_found() {
 
 #[test]
 fn the_references_are_those_the_links_make() {
-    let set = configured(LINKS);
+    let set = geometry::set(LINKS);
     let from_links: BTreeSet<(Target, DocumentId)> = set
         .documents()
         .flat_map(|(document, content)| {
@@ -656,7 +603,7 @@ fn links_in_an_entry_and_a_type_of_one_name_are_two_referrers() {
 
 What doubling gives, halved by [`units.half`].
 ";
-    let set = configured(more);
+    let set = geometry::set(more);
     let referencing: Vec<&Target> = set
         .references()
         .referenced_by(&geometry_entry("units.half"))
@@ -701,17 +648,9 @@ The pen's ink, halved by [`units.half`].
 pen.ink()
 ```
 ";
-    let importer = ImporterBuilder::new()
-        .with_extension(
-            geometry::extension(false).with_docs(vec![MarkdownSource::new(
-                "geometry",
-                geometry::ORIGIN,
-                markdown,
-            )]),
-        )
-        .expect("an empty importer accepts any extension")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles, every link resolving");
+    let docs = ModuleMarkdown::new(MarkdownSource::new("geometry", geometry::ORIGIN, markdown));
+    let set = DocSet::build(&DocSetInput::new().with_extension(docs))
+        .expect("the set builds, every link resolving");
     let pen = Target::Type {
         document: geometry_document(),
         name: "pen".to_string(),

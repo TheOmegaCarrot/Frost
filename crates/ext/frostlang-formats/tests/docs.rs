@@ -13,7 +13,7 @@ fn the_documentation_passes_its_check() {
         Format::Yaml,
     ];
     let configurations = formats.map(|format| extension(Formats::none().with(format)));
-    if let Err(error) = frostlang_doc::check_extension(&docs(), configurations) {
+    if let Err(error) = frostlang_doc::check_extension(docs(), configurations) {
         panic!("{error}");
     }
 }

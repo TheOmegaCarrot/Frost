@@ -43,7 +43,10 @@ pub fn encoding() -> StdlibModule {
                 .function(url_decode_frost())
         })
         .build()
-        .with_docs([crate::markdown_source!("encoding", file = "encoding.md")])
+        .with_docs(crate::ModuleMarkdown::new(crate::markdown_source!(
+            "encoding",
+            file = "encoding.md"
+        )))
 }
 
 // --- Integers ---

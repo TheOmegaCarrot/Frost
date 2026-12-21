@@ -19,6 +19,7 @@
 - [Survey](ext/survey.md)
     - [Land](ext/survey/land.md)
         - [Plots](ext/survey/land/plots.md)
+    - [Maps](ext/survey/maps.md)
 
 # Host
 

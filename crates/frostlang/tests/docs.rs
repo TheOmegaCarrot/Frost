@@ -1,21 +1,16 @@
-//! Script-author documentation carried by modules: `MarkdownSource`, `markdown_source!`, its
-//! attachment to extensions and host components, `Importer::modules`, and the
-//! core's own documentation.
+//! Script-author documentation: `MarkdownSource`, `markdown_source!`, `ModuleMarkdown`, and `DocSetInput`
+//! with the core's own documents it holds.
 //!
 //! The suite runs with the `docs` feature off (`cargo test -p frostlang`) and on
 //! (`--features docs`); expectations that differ branch on the feature.
 
-use std::sync::Arc;
-
+use frostlang::stdlib::StdlibConfig;
 use frostlang::{
-    Extension, FrostError, HostComponent, ImportCtx, ImportResolver, ImporterBuilder,
-    MarkdownSource, RegisteredModule, Stdlib, Value, docs, is_identifier_like_and_not_keyword,
+    DocSetInput, MarkdownSource, ModuleMarkdown, Stdlib, is_identifier_like_and_not_keyword,
     markdown_source, stdlib,
 };
 
 use frostlang::docs::MarkdownOrigin;
-
-use crate::script::Script;
 
 /// The Markdown of `tests/docs/geometry.md`, read directly.
 const GEOMETRY_MARKDOWN: &str = include_str!("docs/geometry.md");
@@ -143,303 +138,158 @@ fn runtime_docs_keep_their_markdown_whatever_the_feature() {
     );
 }
 
-// -- Attachment --
+// -- ModuleMarkdown --
 
-/// Documentation of a namespace of `geometry`, on a page of its own.
+/// Documentation of a namespace of `geometry`, in a document of its own.
 fn units_docs() -> MarkdownSource {
     MarkdownSource::new("geometry.units", "made at runtime", "# Units\n")
 }
 
-#[test]
-fn an_extension_has_no_docs_until_given_them() {
-    let extension = Extension::new("geometry", Value::Int(1)).expect("a valid name");
-    assert!(extension.docs().is_empty());
-    let built = Extension::builder("geometry").build();
-    assert!(built.docs().is_empty());
+/// Documentation of another namespace of `geometry`, in a document of its own.
+fn angles_docs() -> MarkdownSource {
+    MarkdownSource::new("geometry.angles", "made at runtime", "# Angles\n")
 }
 
 #[test]
-fn an_extension_keeps_the_docs_it_is_given_in_order() {
-    let extension = Extension::builder("geometry")
-        .value("full_turn", Value::Int(360))
-        .build()
-        .with_docs([geometry_docs(), units_docs()]);
-    assert_eq!(extension.docs(), [geometry_docs(), units_docs()]);
-}
-
-#[test]
-fn an_extension_given_docs_again_keeps_only_the_last() {
-    let extension = Extension::builder("geometry")
-        .build()
-        .with_docs([geometry_docs(), units_docs()])
-        .with_docs([other_docs()]);
-    assert_eq!(extension.docs(), [other_docs()]);
-}
-
-#[test]
-fn a_renamed_extension_keeps_its_docs_and_their_name() {
-    let extension = Extension::builder("geometry")
-        .build()
-        .with_docs([geometry_docs()])
-        .rename("shapes")
-        .expect("a valid name");
-    assert_eq!(extension.name(), "shapes");
-    let names: Vec<&str> = extension.docs().iter().map(MarkdownSource::name).collect();
+fn a_module_s_documentation_is_its_own_document_alone_until_namespaces_are_added() {
+    let docs = ModuleMarkdown::new(geometry_docs());
     assert_eq!(
-        names,
-        ["geometry"],
-        "documentation keeps the name the module is documented under"
+        docs.name(),
+        "geometry",
+        "the module is named by its own document"
     );
+    assert_eq!(docs.own(), &geometry_docs());
+    assert!(docs.namespaces().is_empty(), "{docs:?}");
 }
 
 #[test]
-fn a_host_component_has_no_docs_until_given_them() {
-    let component = HostComponent::new("app", Value::Int(1)).expect("a valid name");
-    assert!(component.docs().is_empty());
-    let built = HostComponent::builder("app").build();
-    assert!(built.docs().is_empty());
+fn a_module_s_namespace_documents_are_kept_in_the_order_added() {
+    let docs = ModuleMarkdown::new(geometry_docs())
+        .with_namespace(units_docs())
+        .with_namespace(angles_docs());
+    assert_eq!(docs.name(), "geometry");
+    assert_eq!(docs.own(), &geometry_docs(), "the own document stays first");
+    assert_eq!(docs.namespaces(), [units_docs(), angles_docs()]);
 }
 
-#[test]
-fn a_host_component_keeps_the_docs_it_is_given_in_order() {
-    let component = HostComponent::builder("app")
-        .build()
-        .with_docs([geometry_docs(), units_docs()]);
-    assert_eq!(component.docs(), [geometry_docs(), units_docs()]);
-}
+// -- DocSetInput --
 
-#[test]
-fn a_host_component_given_docs_again_keeps_only_the_last() {
-    let component = HostComponent::builder("app")
-        .build()
-        .with_docs([geometry_docs()])
-        .with_docs([other_docs()]);
-    assert_eq!(component.docs(), [other_docs()]);
-}
-
-#[test]
-fn a_renamed_host_component_keeps_its_docs() {
-    let component = HostComponent::builder("app")
-        .build()
-        .with_docs([other_docs()])
-        .rename("game")
-        .expect("a valid name");
-    assert_eq!(component.docs(), [other_docs()]);
-}
-
-// -- Importer::modules --
-
-#[test]
-fn an_empty_importer_lists_no_modules() {
-    let importer = ImporterBuilder::new().build();
-    assert!(importer.modules().is_empty());
-}
-
-#[test]
-fn every_kind_of_module_is_listed_by_path_in_path_order() {
-    let importer = ImporterBuilder::new()
-        .with_component(HostComponent::new("app", Value::Int(3)).expect("a valid name"))
-        .expect("an unclaimed name")
-        .with_extension(Extension::new("uuid", Value::Int(2)).expect("a valid name"))
-        .expect("an unclaimed name")
-        .with_stdlib(
-            Stdlib::new()
-                .with_module(stdlib::time())
-                .and_then(|stdlib| stdlib.with_module(stdlib::math()))
-                .expect("distinct modules"),
-        )
-        .with_extension(Extension::new("datetime", Value::Int(1)).expect("a valid name"))
-        .expect("an unclaimed name")
-        .build();
-    let paths: Vec<&str> = importer
+/// Each module `input` holds, by path, with its documentation's name.
+fn mounted(input: &DocSetInput) -> Vec<(&str, &str)> {
+    input
         .modules()
-        .iter()
-        .map(RegisteredModule::path)
-        .collect();
-    assert_eq!(
-        paths,
-        ["app", "ext.datetime", "ext.uuid", "std.math", "std.time"]
-    );
+        .map(|(path, docs)| (path, docs.name()))
+        .collect()
 }
 
 #[test]
-fn a_listed_module_holds_what_a_script_imports() {
-    let content = Value::from(vec![Value::Int(1), Value::Int(2)]);
-    let importer = ImporterBuilder::new()
-        .with_extension(Extension::new("pair", content.clone()).expect("a valid name"))
-        .expect("an unclaimed name")
-        .with_stdlib(
-            Stdlib::new()
-                .with_module(stdlib::math())
-                .expect("one module"),
-        )
-        .build();
-    let imported = Script::new("import('ext.pair')")
-        .importer(Arc::clone(&importer))
-        .run();
-    let [pair, math] = importer.modules() else {
-        panic!("two modules are registered, listed in path order");
-    };
-    assert_eq!(pair.content(), &content);
-    assert_eq!(pair.content(), &imported);
-    assert_eq!(
-        math.content(),
-        &Script::new("import('std.math')")
-            .importer(Arc::clone(&importer))
-            .run(),
-        "a standard library module is listed with the content scripts import"
-    );
-}
-
-#[test]
-fn a_listed_module_carries_its_docs() {
-    let importer = ImporterBuilder::new()
-        .with_extension(
-            Extension::builder("geometry")
-                .build()
-                .with_docs([geometry_docs(), units_docs()]),
-        )
-        .expect("an unclaimed name")
-        .with_component(
-            HostComponent::builder("app")
-                .build()
-                .with_docs([other_docs()]),
-        )
-        .expect("an unclaimed name")
-        .with_extension(Extension::builder("bare").build())
-        .expect("an unclaimed name")
-        .build();
-    let docs: Vec<(&str, &[MarkdownSource])> = importer
-        .modules()
-        .iter()
-        .map(|m| (m.path(), m.docs()))
-        .collect();
-    assert_eq!(
-        docs,
-        [
-            ("app", &[other_docs()][..]),
-            ("ext.bare", &[]),
-            ("ext.geometry", &[geometry_docs(), units_docs()]),
-        ]
-    );
-}
-
-#[test]
-fn a_renamed_extension_is_listed_under_its_new_path() {
-    let importer = ImporterBuilder::new()
-        .with_extension(
-            Extension::builder("geometry")
-                .build()
-                .with_docs([geometry_docs()])
-                .rename("shapes")
-                .expect("a valid name"),
-        )
-        .expect("an unclaimed name")
-        .build();
-    let [shapes] = importer.modules() else {
-        panic!("one module is registered");
-    };
-    assert_eq!(shapes.path(), "ext.shapes");
-    assert_eq!(shapes.docs(), [geometry_docs()]);
-}
-
-#[test]
-fn a_replaced_standard_library_is_no_longer_listed() {
-    let importer = ImporterBuilder::new()
-        .with_stdlib(
-            Stdlib::new()
-                .with_module(stdlib::math())
-                .expect("one module"),
-        )
-        .with_stdlib(
-            Stdlib::new()
-                .with_module(stdlib::time())
-                .expect("one module"),
-        )
-        .build();
-    let paths: Vec<&str> = importer
-        .modules()
-        .iter()
-        .map(RegisteredModule::path)
-        .collect();
-    assert_eq!(
-        paths,
-        ["std.time"],
-        "installing a standard library replaces the one before, in the listing too"
-    );
-}
-
-#[test]
-fn a_rejected_extension_is_not_listed() {
-    let builder = ImporterBuilder::new()
-        .with_extension(
-            Extension::builder("geometry")
-                .build()
-                .with_docs([geometry_docs()]),
-        )
-        .expect("an unclaimed name");
-    let rejected = Extension::builder("geometry")
-        .build()
-        .with_docs([other_docs()]);
-    let (builder, _) = builder
-        .with_extension(rejected)
-        .expect_err("the name is claimed")
-        .into_parts();
-    let importer = builder.build();
-    let [geometry] = importer.modules() else {
-        panic!("only the first extension is registered");
-    };
-    assert_eq!(geometry.docs(), [geometry_docs()]);
-}
-
-#[test]
-fn a_rejected_host_component_is_not_listed() {
-    let (builder, _) = ImporterBuilder::new()
-        .with_component(HostComponent::builder("std").build())
-        .expect_err("`std` is reserved")
-        .into_parts();
-    let builder = builder
-        .with_component(HostComponent::new("app", Value::Int(1)).expect("a valid name"))
-        .expect("an unclaimed name");
-    let (builder, _) = builder
-        .with_component(HostComponent::new("app", Value::Int(2)).expect("a valid name"))
-        .expect_err("the name is claimed")
-        .into_parts();
-    let importer = builder.build();
-    let [app] = importer.modules() else {
-        panic!("only the first component is registered");
-    };
-    assert_eq!(app.content(), &Value::Int(1));
-}
-
-/// Serves every specification it is asked for, as a resolver of dynamic
-/// modules might.
-#[derive(Debug)]
-struct ServesAnything;
-
-impl ImportResolver for ServesAnything {
-    fn resolve(&self, _: &ImportCtx, _: &str) -> Result<Option<Value>, FrostError> {
-        Ok(Some(Value::Int(0)))
+fn a_new_input_holds_the_core_s_documents_alone() {
+    for (what, input) in [
+        ("new", DocSetInput::new()),
+        ("default", DocSetInput::default()),
+    ] {
+        assert_eq!(mounted(&input), [], "a {what} input holds no module");
+        assert!(
+            input.host_pages().is_empty(),
+            "a {what} input holds no host page"
+        );
+        assert_eq!(input.globals().name(), "globals");
+        assert!(
+            !input.introduction().is_empty() && !input.language().is_empty(),
+            "a {what} input holds the introduction and the language reference"
+        );
     }
 }
 
 #[test]
-fn modules_a_resolver_serves_are_not_listed() {
-    let importer = ImporterBuilder::new()
-        .append_resolver(Arc::new(ServesAnything))
-        .build();
-    let served = Script::new("import('anything.at.all')")
-        .importer(Arc::clone(&importer))
-        .run();
-    assert_eq!(served, Value::Int(0), "the resolver serves the import");
-    assert!(importer.modules().is_empty());
+fn each_module_mounts_where_the_method_adding_it_says_in_the_order_added() {
+    let stdlib = Stdlib::new()
+        .with_module(stdlib::time())
+        .and_then(|stdlib| stdlib.with_module(stdlib::math()))
+        .expect("distinct modules");
+    let app = ModuleMarkdown::new(other_docs());
+    let input = DocSetInput::new()
+        .with_extension(ModuleMarkdown::new(geometry_docs()).with_namespace(units_docs()))
+        .with_component(app.clone())
+        .with_stdlib(&stdlib);
+    assert_eq!(
+        mounted(&input),
+        [
+            ("ext.geometry", "geometry"),
+            ("other", "other"),
+            ("std.time", "time"),
+            ("std.math", "math"),
+        ],
+        "an extension under `ext`, a component at the root, a standard library module under `std`"
+    );
+    let (_, component) = input
+        .modules()
+        .find(|(path, _)| *path == "other")
+        .expect("the component is held");
+    assert_eq!(component, &app, "a module's documentation is held as given");
+}
+
+#[test]
+fn the_standard_library_adds_the_documentation_of_every_module_it_holds() {
+    let stdlib = Stdlib::complete(StdlibConfig::default());
+    let input = DocSetInput::new().with_stdlib(&stdlib);
+    let expected: Vec<(String, String)> = stdlib
+        .modules()
+        .iter()
+        .map(|module| (format!("std.{}", module.name()), module.name().to_string()))
+        .collect();
+    let held: Vec<(String, String)> = input
+        .modules()
+        .map(|(path, docs)| (path.to_string(), docs.name().to_string()))
+        .collect();
+    assert_eq!(
+        held, expected,
+        "every module ships documentation named for it"
+    );
+    for (path, docs) in input.modules() {
+        assert_eq!(
+            docs.own().markdown().is_some(),
+            DOCS_ENABLED,
+            "the documentation of `{path}` is compiled in exactly when the `docs` feature is on"
+        );
+    }
+}
+
+#[test]
+fn every_method_adds_and_none_replaces() {
+    let stdlib = Stdlib::new()
+        .with_module(stdlib::math())
+        .expect("one module");
+    let input = DocSetInput::new()
+        .with_stdlib(&stdlib)
+        .with_stdlib(&stdlib)
+        .with_extension(ModuleMarkdown::new(geometry_docs()))
+        .with_extension(ModuleMarkdown::new(geometry_docs()))
+        .with_host_pages([other_docs()])
+        .with_host_pages([geometry_docs()]);
+    assert_eq!(
+        mounted(&input),
+        [
+            ("std.math", "math"),
+            ("std.math", "math"),
+            ("ext.geometry", "geometry"),
+            ("ext.geometry", "geometry"),
+        ],
+        "a module given twice is held twice, for building the set to report"
+    );
+    assert_eq!(
+        input.host_pages(),
+        [other_docs(), geometry_docs()],
+        "host pages added later follow those added before"
+    );
 }
 
 // -- The core's own documentation --
 
 #[test]
 fn the_globals_are_documented() {
-    let globals = docs::globals();
+    let input = DocSetInput::new();
+    let globals = input.globals();
     assert_eq!(globals.name(), "globals");
     assert_eq!(
         globals.markdown().is_some(),
@@ -495,10 +345,10 @@ fn assert_uniquely_named_pages(what: &str, pages: &[MarkdownSource]) {
 
 #[test]
 fn the_language_is_introduced_in_uniquely_named_pages() {
-    assert_uniquely_named_pages("introduction", docs::introduction());
+    assert_uniquely_named_pages("introduction", DocSetInput::new().introduction());
 }
 
 #[test]
 fn the_language_reference_is_in_uniquely_named_pages() {
-    assert_uniquely_named_pages("reference", docs::language());
+    assert_uniquely_named_pages("reference", DocSetInput::new().language());
 }

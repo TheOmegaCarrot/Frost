@@ -25,10 +25,10 @@
 //! # Features
 //!
 //! - `docs` (on by default): the `docs` subcommand, which writes the
-//!   documentation of the language, of each module the [`Importer`]
-//!   provides, and of the program itself (see [`Driver::with_host_pages`]) as
-//!   a book, or with `--format frost` as a Frost module holding it as data
-//!   (see [`frost_module::render`](frostlang_doc::frost_module::render)). It
+//!   documentation of the language, and whatever else
+//!   [`Driver::with_docs`] gives, as a book, or with `--format frost` as a
+//!   Frost module holding it as data (see
+//!   [`frost_module::render`](frostlang_doc::frost_module::render)). It
 //!   compiles that documentation into the build; see [`frostlang::docs`].
 //! - `graphical-diagnostics` (off by default): draw compile errors as source
 //!   snippets with their labels, in color at a terminal, rather than narrating
@@ -55,7 +55,7 @@ use frostlang::compile::{
 };
 use frostlang::image::{self, ImageError};
 use frostlang::{
-    AbortReason, FrostError, Importer, MarkdownSource, MissingCaptures, RunErrorKind, Value, Vm,
+    AbortReason, DocSetInput, FrostError, Importer, MissingCaptures, RunErrorKind, Value, Vm,
     VmRuntimeConfiguration, WellFormedProgram,
 };
 use frostlang_parse::parse_program_with_limits;
@@ -85,7 +85,7 @@ pub struct Driver {
     parse_limits: ParseLimits,
     repl: ReplSettings,
     // Read only by the `docs` subcommand.
-    host_pages: Vec<MarkdownSource>,
+    docs: DocsFor,
 }
 
 impl Default for Driver {
@@ -107,7 +107,7 @@ impl Driver {
             optimization: OptimizationOptions::ALL,
             parse_limits: ParseLimits::new(),
             repl: ReplSettings::new(),
-            host_pages: Vec::new(),
+            docs: DocsFor(Arc::new(DocSetInput::new)),
         }
     }
 
@@ -119,23 +119,27 @@ impl Driver {
 
     /// Set the name shown in help and usage messages, and the title of the
     /// book the `docs` subcommand writes, where it also heads the part
-    /// holding the [host pages](Self::with_host_pages).
+    /// holding the host's pages (see [`with_docs`](Self::with_docs)).
     pub fn with_name(mut self, name: impl Into<String>) -> Self {
         self.name = name.into();
         self
     }
 
-    /// Set the pages about this program for script authors, in reading order,
-    /// that the documentation the `docs` subcommand writes, in either format,
-    /// holds beside the language's and the modules': how to run a script, say,
-    /// and what the program installs. Each is linked to as `host.<name>`. See
-    /// [`DocSet::from_importer_with_host_pages`](frostlang_doc::DocSet::from_importer_with_host_pages)
-    /// for the rules they follow.
+    /// Set the function giving what the `docs` subcommand documents, in
+    /// either format: the modules a script may import, say, and pages about
+    /// this program. It is called only when documentation is asked for. The
+    /// default gives [`DocSetInput::new`]: the language alone.
+    ///
+    /// The documentation is what this function gives, and nothing ties it to
+    /// the importer: a module installed but left out here is not documented,
+    /// and the subcommand reports nothing about it. Without
+    /// [`DocSetInput::with_stdlib`], links into the standard library render as
+    /// text. Keeping the two in step is the host's concern.
     ///
     /// Without the `docs` feature, there is no `docs` subcommand, and the
-    /// pages are unused.
-    pub fn with_host_pages(mut self, pages: Vec<MarkdownSource>) -> Self {
-        self.host_pages = pages;
+    /// function is never called.
+    pub fn with_docs(mut self, input: impl Fn() -> DocSetInput + Send + Sync + 'static) -> Self {
+        self.docs = DocsFor(Arc::new(input));
         self
     }
 
@@ -286,10 +290,6 @@ impl Driver {
             }
         };
 
-        let usage_error = |stderr: &mut dyn Write, message: &str| {
-            write_out(stderr, &format!("error: {message}\n"));
-            Exit::UsageError
-        };
         let optimization = match cli.options.optimization(self.optimization) {
             Ok(optimization) => optimization,
             Err(invalid) => return usage_error(stderr, &invalid.to_string()),
@@ -300,6 +300,11 @@ impl Driver {
             Ok(action) => action,
             Err(message) => return usage_error(stderr, &message),
         };
+        // Documentation is built from what `with_docs` gives alone: no importer is made, and no script runs.
+        #[cfg(feature = "docs")]
+        if let Action::Docs { format, output } = &action {
+            return self.write_docs(*format, output, stderr);
+        }
         let printed = Arc::clone(stdout);
         let print_sink = move |text: &str| {
             let _ = writeln!(lock(&printed), "{text}");
@@ -338,11 +343,37 @@ impl Driver {
             Action::List { script, scope } => session.list_file(&script, &scope, &mut stdout),
             Action::Ast(script) => session.show_ast(&script, &mut stdout),
             #[cfg(feature = "docs")]
-            Action::Docs { format, output } => {
-                session.write_docs(&self.name, &self.host_pages, format, &output)
+            Action::Docs { .. } => {
+                unreachable!("documentation is written before an importer is made")
             }
             Action::Nothing if terminals.stdin => session.run_repl(&self.repl, false, true),
             Action::Nothing => session.run_file(&Script::Stdin, Vec::new()),
+        }
+    }
+
+    /// Writes the documentation [`with_docs`](Self::with_docs) gives to `output` in `format`:
+    /// as a book titled by the program's name, into the directory `output`, or as a Frost module, to the file `output`.
+    #[cfg(feature = "docs")]
+    fn write_docs(&self, format: DocsFormat, output: &Path, stderr: &mut dyn Write) -> Exit {
+        let set = match frostlang_doc::DocSet::build(&(self.docs.0)()) {
+            Ok(set) => set,
+            Err(error) => {
+                write_out(stderr, &format!("error: {error}\n"));
+                return Exit::Failed;
+            }
+        };
+        let written = match format {
+            DocsFormat::Book => {
+                frostlang_doc::mdbook::render(&set, &self.name, &self.name).write_to(output)
+            }
+            DocsFormat::Frost => fs::write(output, frostlang_doc::frost_module::render(&set)),
+        };
+        match written {
+            Ok(()) => Exit::Success,
+            Err(error) => usage_error(
+                stderr,
+                &format!("cannot write {}: {error}", output.display()),
+            ),
         }
     }
 }
@@ -374,8 +405,8 @@ pub enum Exit {
     /// Everything asked for was done. Exit status 0.
     Success,
     /// What was asked for failed: the script did not compile, or raised an
-    /// error; or the documentation the `docs` subcommand writes failed its
-    /// check. Exit status 1.
+    /// error; or the documentation the `docs` subcommand writes does not
+    /// build. Exit status 1.
     Failed,
     /// The command line was invalid; a file or standard input could not be
     /// read, a file could not be written or loaded as an image; or an
@@ -422,7 +453,6 @@ impl Termination for Exit {
     }
 }
 
-/// Which of a run's standard streams are terminals.
 /// Chooses the importer for a command line from the path of its script file.
 #[derive(Clone)]
 struct ImporterFor(Arc<ChooseImporter>);
@@ -442,6 +472,23 @@ impl std::fmt::Debug for ImporterFor {
     }
 }
 
+/// What the `docs` subcommand documents, gathered only when it runs (see [`Driver::with_docs`]).
+#[derive(Clone)]
+#[cfg_attr(
+    not(feature = "docs"),
+    expect(dead_code, reason = "read only by the `docs` subcommand")
+)]
+struct DocsFor(Arc<GatherDocs>);
+
+type GatherDocs = dyn Fn() -> DocSetInput + Send + Sync;
+
+impl std::fmt::Debug for DocsFor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DocsFor(..)")
+    }
+}
+
+/// Which of a run's standard streams are terminals.
 #[derive(Debug, Clone, Copy)]
 struct Terminals {
     stdin: bool,
@@ -513,37 +560,6 @@ impl Session<'_> {
             Err(exit) => return exit,
         };
         match fs::write(output, image::encode(&program)) {
-            Ok(()) => Exit::Success,
-            Err(error) => self.usage_error(&format!("cannot write {}: {error}", output.display())),
-        }
-    }
-
-    /// Writes the documentation of the importer, with `host_pages`, the pages about the program named `program`,
-    /// to `output` in `format`: as a book titled `program`, into the directory `output`,
-    /// or as a Frost module, to the file `output`.
-    #[cfg(feature = "docs")]
-    fn write_docs(
-        mut self,
-        program: &str,
-        host_pages: &[MarkdownSource],
-        format: DocsFormat,
-        output: &Path,
-    ) -> Exit {
-        let set =
-            match frostlang_doc::DocSet::from_importer_with_host_pages(self.importer, host_pages) {
-                Ok(set) => set,
-                Err(error) => {
-                    write_out(self.stderr, &format!("error: {error}\n"));
-                    return Exit::Failed;
-                }
-            };
-        let written = match format {
-            DocsFormat::Book => {
-                frostlang_doc::mdbook::render(&set, program, program).write_to(output)
-            }
-            DocsFormat::Frost => fs::write(output, frostlang_doc::frost_module::render(&set)),
-        };
-        match written {
             Ok(()) => Exit::Success,
             Err(error) => self.usage_error(&format!("cannot write {}: {error}", output.display())),
         }
@@ -774,8 +790,7 @@ impl Session<'_> {
     }
 
     fn usage_error(&mut self, message: &str) -> Exit {
-        write_out(self.stderr, &format!("error: {message}\n"));
-        Exit::UsageError
+        usage_error(self.stderr, message)
     }
 
     fn report_diagnostics(&mut self, errors: &Diagnostics) -> Exit {
@@ -860,4 +875,10 @@ fn close(
 /// left to report it.
 fn write_out(out: &mut dyn Write, text: &str) {
     let _ = out.write_all(text.as_bytes());
+}
+
+/// Report `message` to `stderr` as a usage error, and end with [`Exit::UsageError`].
+fn usage_error(stderr: &mut dyn Write, message: &str) -> Exit {
+    write_out(stderr, &format!("error: {message}\n"));
+    Exit::UsageError
 }

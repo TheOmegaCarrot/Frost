@@ -5,11 +5,12 @@ use std::sync::Arc;
 use frostlang::docs::MarkdownOrigin;
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{
-    HostComponent, Importer, ImporterBuilder, MarkdownSource, Stdlib, Value, frost_fn,
+    DocSetInput, HostComponent, Importer, ImporterBuilder, MarkdownSource, ModuleMarkdown, Stdlib,
+    Value, frost_fn,
 };
 use frostlang_doc::{
     Candidate, Disambiguator, DocSet, DocumentId, Failure, IngestError, Location, PageFamily,
-    Problem, Resolution, Target, check, check_extension,
+    Problem, Resolution, Target, check_extension, check_extension_with_importers, check_host,
 };
 
 use crate::geometry::{self, ORIGIN, at, failures, problems};
@@ -20,7 +21,7 @@ use crate::helpers::page;
 #[test]
 fn complete_documentation_passes() {
     // Every Function and Opaque has an entry; the constant `full_turn` and the namespace `units` need none.
-    let checked = check_extension(&geometry::docs(""), [geometry::extension(false)]);
+    let checked = check_extension(geometry::docs(""), [geometry::extension(false)]);
     assert_eq!(checked, Ok(()), "complete documentation passes");
 }
 
@@ -34,7 +35,7 @@ Conversions.
 
 The degrees in a turn.
 ";
-    let checked = check_extension(&geometry::docs(more), [geometry::extension(false)]);
+    let checked = check_extension(geometry::docs(more), [geometry::extension(false)]);
     assert_eq!(checked, Ok(()));
 }
 
@@ -53,7 +54,7 @@ Its area.
 shape.area()
 ```
 ";
-    let checked = check_extension(&geometry::docs(more), [geometry::extension(false)]);
+    let checked = check_extension(geometry::docs(more), [geometry::extension(false)]);
     assert_eq!(checked, Ok(()));
 }
 
@@ -81,7 +82,10 @@ pen.ink()
 ```
 ",
     );
-    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
+    let failures = failures(check_extension(
+        ModuleMarkdown::new(docs),
+        [geometry::extension(false)],
+    ));
     let undocumented = |item: &str| {
         (
             at(None),
@@ -140,7 +144,10 @@ pen.ink()
 ```
 ",
     );
-    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
+    let failures = failures(check_extension(
+        ModuleMarkdown::new(docs),
+        [geometry::extension(false)],
+    ));
     let undocumented = |item: &str| {
         (
             at(None),
@@ -167,7 +174,7 @@ What doubling gives.
 
 A point.
 ";
-    let checked = check_extension(&geometry::docs(more), [geometry::extension(false)]);
+    let checked = check_extension(geometry::docs(more), [geometry::extension(false)]);
     assert_eq!(
         checked,
         Ok(()),
@@ -209,7 +216,10 @@ The origin.
 A pen, whose member `ink` is undocumented.
 ",
     );
-    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
+    let failures = failures(check_extension(
+        ModuleMarkdown::new(docs),
+        [geometry::extension(false)],
+    ));
     assert_eq!(
         problems(&failures),
         [(
@@ -292,7 +302,10 @@ pen.erase()
 ```
 ",
     );
-    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
+    let failures = failures(check_extension(
+        ModuleMarkdown::new(docs),
+        [geometry::extension(false)],
+    ));
     assert_eq!(
         problems(&failures),
         [(at(Some("pen.erase")), Problem::NamesNothing)]
@@ -310,7 +323,7 @@ geometry.extra()
 ```
 ";
     let configurations = [geometry::extension(false), geometry::extension(true)];
-    let checked = check_extension(&geometry::docs(more), configurations);
+    let checked = check_extension(geometry::docs(more), configurations);
     assert_eq!(
         checked,
         Ok(()),
@@ -318,7 +331,7 @@ geometry.extra()
     );
 
     let configurations = [geometry::extension(false), geometry::extension(true)];
-    let failures = failures(check_extension(&geometry::docs(""), configurations));
+    let failures = failures(check_extension(geometry::docs(""), configurations));
     assert_eq!(
         problems(&failures),
         [(
@@ -332,23 +345,28 @@ geometry.extra()
 }
 
 #[test]
-fn a_configuration_without_the_module_fails() {
+fn an_importer_without_the_module_fails() {
     let without = ImporterBuilder::new().build();
     let with = ImporterBuilder::new()
         .with_extension(geometry::extension(false))
         .expect("an empty importer accepts any extension")
         .build();
-    let failures = failures(check(&geometry::docs(""), "ext.geometry", &[with, without]));
+    let failures = failures(check_extension_with_importers(
+        geometry::docs(""),
+        &DocSetInput::new(),
+        [with, without],
+    ));
     assert_eq!(
         problems(&failures),
-        [(at(None), Problem::Unregistered { configuration: 2 })]
+        [(at(None), Problem::Unregistered { importer: 2 })],
+        "the second importer, lacking the extension, fails; the first passes"
     );
 }
 
 #[test]
 fn unreadable_documentation_fails() {
-    let docs = MarkdownSource::new("geometry", ORIGIN, "No title.\n");
-    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
+    let docs = ModuleMarkdown::new(MarkdownSource::new("geometry", ORIGIN, "No title.\n"));
+    let failures = failures(check_extension(docs, [geometry::extension(false)]));
     let [failure] = failures.as_slice() else {
         panic!("one failure, not {failures:?}");
     };
@@ -403,7 +421,7 @@ geometry.extra()
 /// The reason the single example of `code` and `expectation`, in the entry `extra`, fails.
 fn failing_reason(code: &str, expectation: &str) -> String {
     let more = extra_example(code, expectation);
-    let checked = check_extension(&geometry::docs(&more), [geometry::extension(true)]);
+    let checked = check_extension(geometry::docs(&more), [geometry::extension(true)]);
     let reasons = example_reasons(&failures(checked), Some("extra"), 1);
     let [reason] = reasons.as_slice() else {
         panic!("one reason, for one configuration, not {reasons:?}");
@@ -433,7 +451,7 @@ is_map(import('std.math'))
 #= {result: true}
 ```
 ";
-    let checked = check_extension(&geometry::docs(more), [geometry::extension(true)]);
+    let checked = check_extension(geometry::docs(more), [geometry::extension(true)]);
     assert_eq!(
         checked,
         Ok(()),
@@ -510,7 +528,7 @@ forever(0)",
 fn an_example_passes_if_any_configuration_passes() {
     let more = extra_example("geometry.extra()", "{result: 1}");
     let configurations = [geometry::extension(false), geometry::extension(true)];
-    let checked = check_extension(&geometry::docs(&more), configurations);
+    let checked = check_extension(geometry::docs(&more), configurations);
     assert_eq!(checked, Ok(()));
 }
 
@@ -518,13 +536,14 @@ fn an_example_passes_if_any_configuration_passes() {
 fn an_example_failing_in_every_configuration_gives_each_reason() {
     let more = extra_example("geometry.extra()", "{result: 2}");
     let configurations = [geometry::extension(true), geometry::extension(true)];
-    let checked = check_extension(&geometry::docs(&more), configurations);
+    let checked = check_extension(geometry::docs(&more), configurations);
     let reasons = example_reasons(&failures(checked), Some("extra"), 1);
+    // Each configuration is installed in an importer of the same position.
     assert_eq!(
         reasons,
         [
-            "in configuration 1, expected the result 2, but got 1",
-            "in configuration 2, expected the result 2, but got 1",
+            "with importer 1, expected the result 2, but got 1",
+            "with importer 2, expected the result 2, but got 1",
         ]
     );
 }
@@ -593,7 +612,10 @@ pen.ink()
 ```
 ",
     );
-    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
+    let failures = failures(check_extension(
+        ModuleMarkdown::new(docs),
+        [geometry::extension(false)],
+    ));
     let ordinals: Vec<_> = problems(&failures)
         .into_iter()
         .map(|(location, problem)| match problem {
@@ -626,7 +648,7 @@ unbound_shape.area()
 def = 1
 ```
 ";
-    let checked = check_extension(&geometry::docs(more), [geometry::extension(true)]);
+    let checked = check_extension(geometry::docs(more), [geometry::extension(true)]);
     let problems = problems(&failures(checked));
     let [(location, Problem::Unparsable { ordinal, message })] = problems.as_slice() else {
         panic!("only the unparsable example fails, not {problems:?}");
@@ -647,7 +669,7 @@ fn links_resolve_relatively_then_absolutely() {
 
 To [`double`], [`pen.ink`], [`pen`], [`ext.geometry`], [`ext.geometry.units.half`], [`intro.welcome`], and [`lang.overview`].
 ";
-    let checked = check_extension(&geometry::docs(more), [geometry::extension(false)]);
+    let checked = check_extension(geometry::docs(more), [geometry::extension(false)]);
     assert_eq!(checked, Ok(()));
 }
 
@@ -667,15 +689,15 @@ See [`ext.geometry.missing`], [`nowhere`], and [`lang.missing`].
             },
         )
     };
-    // `extra` itself names nothing in this configuration.
     assert_eq!(
         problems(&failures),
         [
-            (at(Some("extra")), Problem::NamesNothing),
             broken("ext.geometry.missing"),
             broken("nowhere"),
             broken("lang.missing"),
-        ]
+        ],
+        "a broken link fails building the set, which stops the check: \
+         `extra`, naming nothing in this configuration, is never checked for coverage"
     );
 }
 
@@ -694,16 +716,11 @@ Directions.
 Up.
 ";
 
-/// A configuration with the extension and another, `ext.compass`, documented by `compass_docs`.
-fn with_compass(compass_docs: &'static str) -> Arc<Importer> {
+/// An importer with the complete standard library, the extension, and another, `ext.compass`.
+fn compass_importer() -> Arc<Importer> {
     let compass = frostlang::Extension::builder("compass")
         .function(north_frost())
-        .build()
-        .with_docs([MarkdownSource::new(
-            "compass",
-            "the compass docs",
-            compass_docs,
-        )]);
+        .build();
     ImporterBuilder::new()
         .with_stdlib(Stdlib::complete(StdlibConfig::default()))
         .with_extension(geometry::extension(false))
@@ -713,21 +730,52 @@ fn with_compass(compass_docs: &'static str) -> Arc<Importer> {
         .build()
 }
 
+/// An input holding the complete standard library's documentation and that of `ext.compass`, `compass_docs`.
+fn compass_input(compass_docs: &'static str) -> DocSetInput {
+    let compass = MarkdownSource::new("compass", "the compass docs", compass_docs);
+    DocSetInput::new()
+        .with_stdlib(&Stdlib::complete(StdlibConfig::default()))
+        .with_extension(ModuleMarkdown::new(compass))
+}
+
 #[test]
-fn links_into_modules_the_check_lacks_are_left_for_the_whole() {
-    // An extension and a standard library module, neither in the configuration:
-    // a check of the whole documentation resolves these.
+fn links_into_modules_the_input_lacks_are_unavailable() {
+    // An extension and a standard library module, neither documented in the input:
+    // a set holding their documentation resolves these.
     let more = r"## Links
 
 To [`ext.absent.thing`] and [`std.fs.thing`].
 ";
-    let without_fs = ImporterBuilder::new()
-        .with_stdlib(Stdlib::contained(StdlibConfig::default()))
+    // The importer provides the standard library, but only the input decides what links resolve among.
+    let importer = ImporterBuilder::new()
+        .with_stdlib(Stdlib::complete(StdlibConfig::default()))
         .with_extension(geometry::extension(false))
         .expect("an empty importer accepts any extension")
         .build();
-    let checked = check(&geometry::docs(more), "ext.geometry", &[without_fs]);
+    let checked =
+        check_extension_with_importers(geometry::docs(more), &DocSetInput::new(), [importer]);
     assert_eq!(checked, Ok(()));
+}
+
+#[test]
+fn check_extension_resolves_links_among_the_standard_library_s_documentation() {
+    // Its input holds the complete standard library's documentation, and no other extension's.
+    let more = r"## Links
+
+To [`std.fs.thing`] and [`ext.absent.thing`].
+";
+    let failures = geometry::check(more);
+    assert_eq!(
+        problems(&failures),
+        [(
+            at(None),
+            Problem::BrokenLink {
+                path: "std.fs.thing".to_string(),
+                disambiguator: None,
+            }
+        )],
+        "the link into the standard library resolves to nothing; the one into another extension is unavailable"
+    );
 }
 
 #[test]
@@ -751,15 +799,15 @@ To [`std.maht.floor`].
 }
 
 #[test]
-fn links_into_another_module_in_the_configuration_must_resolve() {
+fn links_into_another_module_in_the_input_must_resolve() {
     let more = r"## Links
 
 To [`ext.compass.north`] and [`ext.compass.south`].
 ";
-    let failures = failures(check(
-        &geometry::docs(more),
-        "ext.geometry",
-        &[with_compass(COMPASS)],
+    let failures = failures(check_extension_with_importers(
+        geometry::docs(more),
+        &compass_input(COMPASS),
+        [compass_importer()],
     ));
     assert_eq!(
         problems(&failures),
@@ -778,8 +826,22 @@ fn overview() -> i64 {
     0
 }
 
-/// A configuration with the extension, documented, and a host component named `name`, holding the function `overview`, documented.
-fn with_component(name: &'static str) -> Arc<Importer> {
+/// An importer with the complete standard library, the extension, and a host component named `name`, holding the function `overview`.
+fn component_importer(name: &'static str) -> Arc<Importer> {
+    let component = HostComponent::builder(name)
+        .function(overview_frost())
+        .build();
+    ImporterBuilder::new()
+        .with_stdlib(Stdlib::complete(StdlibConfig::default()))
+        .with_extension(geometry::extension(false))
+        .expect("an empty importer accepts any extension")
+        .with_component(component)
+        .expect("the component's name is free")
+        .build()
+}
+
+/// An input holding the complete standard library's documentation and that of a host component named `name`, documenting `overview`.
+fn component_input(name: &'static str) -> DocSetInput {
     let docs = MarkdownSource::new(
         name,
         "the component docs",
@@ -792,54 +854,47 @@ A host component.
 A function.
 ",
     );
-    let component = HostComponent::builder(name)
-        .function(overview_frost())
-        .build()
-        .with_docs([docs]);
-    ImporterBuilder::new()
-        .with_stdlib(Stdlib::complete(StdlibConfig::default()))
-        .with_extension(geometry::extension(false).with_docs(geometry::docs("")))
-        .expect("an empty importer accepts any extension")
-        .with_component(component)
-        .expect("the component's name is free")
-        .build()
+    DocSetInput::new()
+        .with_stdlib(&Stdlib::complete(StdlibConfig::default()))
+        .with_component(ModuleMarkdown::new(docs))
 }
 
 #[test]
 fn a_link_with_several_absolute_targets_fails() {
+    // The host component `map` and the global `map` are both linked to absolutely as `map`.
     let more = r"## Links
 
-To [`lang.overview`].
+To [`map`].
 ";
-    let failures = failures(check(
-        &geometry::docs(more),
-        "ext.geometry",
-        &[with_component("lang")],
+    let failures = failures(check_extension_with_importers(
+        geometry::docs(more),
+        &component_input("map"),
+        [component_importer("map")],
     ));
-    let page = Target::Document {
-        document: page(PageFamily::Language, "overview"),
+    let global = Target::Entry {
+        document: DocumentId::Globals,
+        path: "map".to_string(),
     };
-    let component_function = Target::Entry {
+    let component = Target::Document {
         document: DocumentId::Module {
-            path: "lang".to_string(),
+            path: "map".to_string(),
         },
-        path: "overview".to_string(),
     };
     assert_eq!(
         problems(&failures),
         [(
             at(None),
             Problem::AmbiguousLink {
-                path: "lang.overview".to_string(),
+                path: "map".to_string(),
                 disambiguator: None,
-                // Both are items, and neither a global: no disambiguator tells them apart.
+                // Both are items: only `global@` tells the global apart, and nothing the component.
                 candidates: vec![
                     Candidate {
-                        target: component_function,
-                        disambiguators: Vec::new(),
+                        target: global,
+                        disambiguators: vec![Disambiguator::Global],
                     },
                     Candidate {
-                        target: page,
+                        target: component,
                         disambiguators: Vec::new(),
                     },
                 ],
@@ -851,8 +906,9 @@ To [`lang.overview`].
 #[test]
 fn a_relative_link_shadows_an_absolute_one() {
     // The component `double` is linked to absolutely as `double`, which the module's own entry shadows.
-    let configuration = with_component("double");
-    let set = DocSet::from_importer(&configuration).expect("the set assembles");
+    let input = component_input("double");
+    let set =
+        DocSet::build(&input.clone().with_extension(geometry::docs(""))).expect("the set builds");
     let from = DocumentId::Module {
         path: "ext.geometry".to_string(),
     };
@@ -869,7 +925,11 @@ fn a_relative_link_shadows_an_absolute_one() {
 
 To [`double`].
 ";
-    let checked = check(&geometry::docs(more), "ext.geometry", &[configuration]);
+    let checked = check_extension_with_importers(
+        geometry::docs(more),
+        &input,
+        [component_importer("double")],
+    );
     assert_eq!(checked, Ok(()), "the shadowed link is no ambiguity");
 }
 
@@ -961,7 +1021,10 @@ pen.ink()
 ```
 ",
     );
-    let failures = failures(check_extension(&[docs], [geometry::extension(false)]));
+    let failures = failures(check_extension(
+        ModuleMarkdown::new(docs),
+        [geometry::extension(false)],
+    ));
     let problems = problems(&failures);
     let [(location, Problem::FailedExample { ordinal: 1, .. })] = problems.as_slice() else {
         panic!("only the example in the list fails, so every entry is found: {problems:?}");
@@ -970,23 +1033,11 @@ pen.ink()
 }
 
 #[test]
-fn the_documentation_checked_replaces_that_the_configuration_carries() {
-    // The configuration's copy names nothing in `triple`; the copy given to the check is complete.
-    let registered = geometry::docs(TRIPLE);
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(registered))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let checked = check(&geometry::docs(""), "ext.geometry", &[importer]);
-    assert_eq!(checked, Ok(()));
-}
-
-#[test]
-fn unreadable_documentation_of_another_module_in_the_configuration_fails() {
-    let failures = failures(check(
-        &geometry::docs(""),
-        "ext.geometry",
-        &[with_compass("No title.\n")],
+fn unreadable_documentation_of_another_module_in_the_input_fails() {
+    let failures = failures(check_extension_with_importers(
+        geometry::docs(""),
+        &compass_input("No title.\n"),
+        [compass_importer()],
     ));
     let [failure] = failures.as_slice() else {
         panic!("one failure, not {failures:?}");
@@ -1016,8 +1067,8 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
     };
     let cases = [
         (
-            failure(None, Problem::Unregistered { configuration: 2 }),
-            "the docs: `ext.geometry`: configuration 2 registers no module at this path",
+            failure(None, Problem::Unregistered { importer: 2 }),
+            "the docs: `ext.geometry`: importer 2 registers no module at this path",
         ),
         (
             failure(
@@ -1047,11 +1098,7 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
         ),
         (
             failure(None, Problem::DuplicateDocument),
-            "the docs: `ext.geometry`: another of the module's documents documents this namespace",
-        ),
-        (
-            failure(None, Problem::OwnDocumentNotFirst),
-            "the docs: `ext.geometry`: a module's own document, named for the module, comes first among its documents",
+            "the docs: `ext.geometry`: another document documents this module or namespace too",
         ),
         (
             failure(
@@ -1209,7 +1256,7 @@ Thrice.
 
 Four times.
 ";
-    let error = check_extension(&geometry::docs(more), [geometry::extension(false)])
+    let error = check_extension(geometry::docs(more), [geometry::extension(false)])
         .expect_err("the entries name nothing");
     assert_eq!(
         error.to_string(),
@@ -1217,7 +1264,7 @@ Four times.
 the geometry docs: `ext.geometry`, at `triple`: the entry names nothing in the module
 the geometry docs: `ext.geometry`, at `quadruple`: the entry names nothing in the module"
     );
-    let error = check_extension(&geometry::docs(TRIPLE), [geometry::extension(false)])
+    let error = check_extension(geometry::docs(TRIPLE), [geometry::extension(false)])
         .expect_err("the entry names nothing");
     assert!(
         error
@@ -1245,5 +1292,6 @@ fn a_constant_value_is_never_required() {
 Only data.
 ",
     );
-    assert_eq!(check(&[docs], "data", &[importer]), Ok(()));
+    let input = DocSetInput::new().with_component(ModuleMarkdown::new(docs));
+    assert_eq!(check_host(&input, &importer), Ok(()));
 }

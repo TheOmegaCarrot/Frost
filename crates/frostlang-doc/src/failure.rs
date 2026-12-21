@@ -5,9 +5,10 @@ use std::fmt;
 use frostlang::Arity;
 use frostlang::docs::MarkdownOrigin;
 
+use crate::documents::claimed_roots;
 use crate::ingest::{NAMESPACE_CLASS, SIGNATURE};
 use crate::ir::written_section_link;
-use crate::place::{DocumentId, Location, PageFamily, Target};
+use crate::place::{DocumentId, Location, Target};
 use crate::{Disambiguator, IngestError, ItemKind};
 
 /// Why documentation failed a check: all of its [`Failure`]s.
@@ -89,10 +90,11 @@ impl fmt::Display for Failure {
 pub enum Problem {
     /// The document's Markdown cannot be read.
     Unreadable(IngestError),
-    /// A configuration given to the check registers no module at the documented module's path.
+    /// An importer the check ran against registers no module at the documented module's path.
     Unregistered {
-        /// The configuration's position among those given, from 1.
-        configuration: u32,
+        /// The importer's position among those the check ran against, from 1.
+        /// For [`check_extension`](crate::check_extension), that is the position of the configuration the importer was made from.
+        importer: u32,
     },
     /// An item of the module, a Function or an Opaque, has no entry.
     Undocumented {
@@ -101,17 +103,18 @@ pub enum Problem {
     },
     /// The entry at the failure's location names nothing in the module.
     NamesNothing,
-    /// A namespace document documents a namespace the module has in no configuration.
+    /// A namespace document documents a namespace the module has with no importer the check ran against.
     UnknownNamespace,
+    /// A module's name, its own document's, is not identifier-like or is a keyword;
+    /// or a host component is named for a root the documentation claims: `std`, `ext`, or a page family's [prefix](crate::PageFamily::prefix).
+    MisnamedModule,
     /// A document beside a module's own is not named for the module and a namespace, as `formats.json` beside `formats`.
     MisnamedDocument {
         /// The name of the module's own document, which the name begins with.
         module: String,
     },
-    /// Two of a module's documents document the same namespace.
+    /// Another document documents the same module, or the same namespace of a module.
     DuplicateDocument,
-    /// A module's documents do not begin with its own: the first is named for a namespace.
-    OwnDocumentNotFirst,
     /// A page's name is not `.`-separated segments, each identifier-like, as `types.numbers`.
     MisnamedPage,
     /// Another page of the same family has the same name.
@@ -134,11 +137,11 @@ pub enum Problem {
     /// The entry, or type's member, at the failure's location has the path of a namespace documented in a document of its own,
     /// which alone documents that path.
     EntryForDocumentedNamespace,
-    /// A tested example fails its expectation in every configuration.
+    /// A tested example fails its expectation with every importer the check ran against.
     FailedExample {
         /// The example's position among the examples under its location, from 1.
         ordinal: u32,
-        /// Why it fails, in each configuration, in order.
+        /// Why it fails, with each importer, in order.
         reasons: Vec<String>,
     },
     /// An illustrative example is not valid Frost syntax.
@@ -166,7 +169,7 @@ pub enum Problem {
         expected: String,
     },
     /// A line of the signature of the entry at the failure's location does not fit the Function's arity
-    /// (see [`check`](crate::check) for the rules).
+    /// (see [Checking](crate#checking) for the rules).
     SignatureLineMisfit {
         /// The line, as written.
         line: String,
@@ -174,7 +177,7 @@ pub enum Problem {
         arity: Arity,
     },
     /// The signature of the entry at the failure's location lacks a line the Function's arity calls for
-    /// (see [`check`](crate::check) for the rules).
+    /// (see [Checking](crate#checking) for the rules).
     SignatureLacksLine {
         /// How many names the missing line has before any rest.
         count: usize,
@@ -214,15 +217,6 @@ pub enum Problem {
         section: String,
         /// The document the path names.
         document: DocumentId,
-    },
-    /// A link to a section names several documents by its path.
-    AmbiguousSectionLink {
-        /// The documents' path, as the link writes it.
-        path: String,
-        /// The section's name.
-        section: String,
-        /// Each document the path names.
-        documents: Vec<DocumentId>,
     },
 }
 
@@ -317,23 +311,29 @@ impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unreadable(error) => write!(f, "{error}"),
-            Self::Unregistered { configuration } => write!(
-                f,
-                "configuration {configuration} registers no module at this path"
-            ),
+            Self::Unregistered { importer } => {
+                write!(f, "importer {importer} registers no module at this path")
+            }
             Self::Undocumented { item } => write!(f, "`{item}` has no entry"),
             Self::NamesNothing => f.write_str("the entry names nothing in the module"),
             Self::UnknownNamespace => f.write_str("the module has no such namespace"),
+            Self::MisnamedModule => {
+                let roots: Vec<String> = claimed_roots().map(|root| format!("`{root}`")).collect();
+                let (last, others) = roots.split_last().expect("the documentation claims roots");
+                write!(
+                    f,
+                    "a module's name is identifier-like and not a keyword, \
+                     and a host component is not named {}, or {last}",
+                    others.join(", ")
+                )
+            }
             Self::MisnamedDocument { module } => write!(
                 f,
                 "the document is not named for a namespace of `{module}`, as `{module}.<namespace>`"
             ),
             Self::DuplicateDocument => {
-                f.write_str("another of the module's documents documents this namespace")
+                f.write_str("another document documents this module or namespace too")
             }
-            Self::OwnDocumentNotFirst => f.write_str(
-                "a module's own document, named for the module, comes first among its documents",
-            ),
             Self::MisnamedPage => f.write_str(
                 "a page's name is `.`-separated segments, each identifier-like, as `types.numbers`",
             ),
@@ -398,18 +398,13 @@ impl fmt::Display for Problem {
                 candidates,
             } => {
                 let written = Disambiguator::written(*disambiguator, path);
-                let hint = host_collision_hint(
-                    candidates
-                        .iter()
-                        .map(|candidate| candidate.target.document()),
-                );
                 let candidates: Vec<String> = candidates
                     .iter()
                     .map(|candidate| candidate.describe(path))
                     .collect();
                 write!(
                     f,
-                    "the link to `{written}` may point to any of {}{hint}",
+                    "the link to `{written}` may point to any of {}",
                     candidates.join("; ")
                 )
             }
@@ -427,43 +422,6 @@ impl fmt::Display for Problem {
                 "the link to `{}` names no section of {document}",
                 written_section_link(path, section)
             ),
-            Self::AmbiguousSectionLink {
-                path,
-                section,
-                documents,
-            } => {
-                let hint = host_collision_hint(documents.iter());
-                let documents: Vec<String> = documents.iter().map(ToString::to_string).collect();
-                write!(
-                    f,
-                    "the link to `{}` may name a section of any of {}{hint}",
-                    written_section_link(path, section),
-                    documents.join("; ")
-                )
-            }
         }
-    }
-}
-
-/// The advice ending a failure for a link that may point into any of `documents`:
-/// where they include a host's page and a host component named for the host pages' prefix, whose paths the pages share,
-/// to rename the component.
-fn host_collision_hint<'a>(mut documents: impl Iterator<Item = &'a DocumentId> + Clone) -> String {
-    let prefix = PageFamily::Host.prefix();
-    let is_host_page = |document: &DocumentId| {
-        matches!(
-            document,
-            DocumentId::Page {
-                family: PageFamily::Host,
-                ..
-            }
-        )
-    };
-    let has_host_page = documents.clone().any(is_host_page);
-    let has_namesake_component = documents.any(|document| document.module() == Some(prefix));
-    if has_host_page && has_namesake_component {
-        format!("; rename the host component `{prefix}`, whose paths the host's pages share")
-    } else {
-        String::new()
     }
 }

@@ -1,7 +1,9 @@
 //! A small extension, `ext.geometry`, to check documentation against, and its documentation.
 
-use frostlang::{Extension, FrostOpaque, MarkdownSource, Value, frost_fn};
-use frostlang_doc::{DocError, DocumentId, Failure, Location, Problem};
+use frostlang::{
+    DocSetInput, Extension, FrostOpaque, MarkdownSource, ModuleMarkdown, Value, frost_fn,
+};
+use frostlang_doc::{DocError, DocSet, DocumentId, Failure, Location, Problem};
 
 #[frost_fn]
 fn double(n: i64) -> i64 {
@@ -99,18 +101,24 @@ pen.ink()
 ";
 
 /// The documentation of the extension: everything but `extra`, followed by `more`.
-pub(crate) fn docs(more: &str) -> Vec<MarkdownSource> {
-    vec![MarkdownSource::new(
+pub(crate) fn docs(more: &str) -> ModuleMarkdown {
+    ModuleMarkdown::new(MarkdownSource::new(
         "geometry",
         ORIGIN,
         format!("{COMPLETE}\n{more}"),
-    )]
+    ))
+}
+
+/// The set of the core's documentation and the extension's, everything but `extra` followed by `more`, without the standard library.
+pub(crate) fn set(more: &str) -> DocSet {
+    DocSet::build(&DocSetInput::new().with_extension(docs(more)))
+        .unwrap_or_else(|error| panic!("the set builds: {error}"))
 }
 
 /// The failures of checking `docs(more)` against the extension without `extra`.
 pub(crate) fn check(more: &str) -> Vec<Failure> {
     failures(frostlang_doc::check_extension(
-        &docs(more),
+        docs(more),
         [extension(false)],
     ))
 }

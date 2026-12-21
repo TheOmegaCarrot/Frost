@@ -14,16 +14,16 @@ use crate::ItemKind;
 #[derive(Default)]
 pub(crate) struct Items {
     // Every leaf and namespace Map, with its kind and, for a Function, its arity.
-    // In the union of several configurations, an item that differs among them is the first's, kind and arity together.
+    // In the union over several importers, an item that differs among them is the first's, kind and arity together.
     items: BTreeMap<String, Item>,
-    // The Function and Opaque leaves: the items that must have an entry, in any configuration.
+    // The Function and Opaque leaves: the items that must have an entry, with any importer.
     required: BTreeSet<String>,
-    // The namespace Maps, in any configuration:
+    // The namespace Maps, with any importer:
     // a type named like one, such as a closure bundle the module holds, has its members checked against its keys.
     namespaces: BTreeSet<String>,
 }
 
-/// What one configuration holds at a path: a Function with its arity, an Opaque, another constant, or a namespace Map.
+/// What one importer's module holds at a path: a Function with its arity, an Opaque, another constant, or a namespace Map.
 /// An Opaque is apart from other constants because it must have an entry.
 #[derive(Clone, Copy)]
 enum Item {
@@ -85,7 +85,7 @@ impl Items {
         items
     }
 
-    /// Adds the items of `other`, for checking against the union of several configurations.
+    /// Adds the items of `other`, for checking against the union over several importers.
     pub(crate) fn add(&mut self, other: Self) {
         for (path, item) in other.items {
             self.items.entry(path).or_insert(item);

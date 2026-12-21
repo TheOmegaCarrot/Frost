@@ -1,31 +1,30 @@
-//! Documentation for script authors, carried by the modules it documents.
+//! Documentation for script authors, as Markdown, and what a documentation set is built from.
 //!
-//! A module's documentation is one or more [`MarkdownSource`]: the module's own, named for the module,
-//! and perhaps one for each namespace of the module documented in a document of its own, named for the module and the namespace, as `geometry.units`.
-//! An extension crate defines its documentation with [`markdown_source!`](crate::markdown_source), in a function beside the one making its [`Extension`](crate::Extension),
-//! and attaches it with [`Extension::with_docs`](crate::Extension::with_docs):
+//! One Markdown document is a [`MarkdownSource`].
+//! A module's documentation is a [`ModuleMarkdown`].
+//! An extension crate defines its documentation with [`markdown_source!`](crate::markdown_source),
+//! in a function beside the one making its [`Extension`](crate::Extension):
 //!
 //! ```
-//! use frostlang::{Extension, MarkdownSource, Value, markdown_source};
+//! use frostlang::docs::ModuleMarkdown;
+//! use frostlang::{Extension, Value, markdown_source};
 //!
 //! /// The script-author documentation of `ext.geometry`.
-//! pub fn docs() -> Vec<MarkdownSource> {
-//!     vec![
-//!         markdown_source!(
-//!             "geometry",
-//!             r"# Geometry
+//! pub fn docs() -> ModuleMarkdown {
+//!     ModuleMarkdown::new(markdown_source!(
+//!         "geometry",
+//!         r"# Geometry
 //!
 //! Shapes and their measures.
 //! "
-//!         ),
-//!         markdown_source!(
-//!             "geometry.units",
-//!             r"# Units
+//!     ))
+//!     .with_namespace(markdown_source!(
+//!         "geometry.units",
+//!         r"# Units
 //!
 //! Measures of angles.
 //! "
-//!         ),
-//!     ]
+//!     ))
 //! }
 //!
 //! /// The `ext.geometry` extension.
@@ -33,26 +32,27 @@
 //!     Extension::builder("geometry")
 //!         .module("units", |units| units.value("full_turn", Value::Int(360)))
 //!         .build()
-//!         .with_docs(docs())
 //! }
 //! ```
 //!
 //! Keeping `docs` apart from `extension` lets tooling read the documentation without building the extension, which may need configuration.
-//! Having `extension` attach it keeps a configured [`Importer`](crate::Importer) self-describing (see [`Importer::modules`](crate::Importer::modules)).
+//! The two meet where a host or a test puts them together.
+//!
+//! A [`DocSetInput`] holds everything a program documents: the core's own documents, the standard library a host provides,
+//! its extensions and host components, and its own pages. The `frostlang-doc` crate builds a documentation set from one.
 //!
 //! # Documentation in a build
 //!
 //! The `docs` feature decides whether [`markdown_source!`](crate::markdown_source) compiles Markdown into a build at all.
 //! It is off by default, and is best left for the final binary to decide:
 //! a library enabling it would force documentation on every build using it.
-//!
-//! This crate documents the globals ([`globals`]) and the language itself: an [`introduction`] and a reference ([`language`]).
-//! Each standard library module carries its own documentation (see [`StdlibModule::docs`](crate::StdlibModule::docs)).
 
 use std::borrow::Cow;
 
-/// One document for script authors: the documentation of a module, of one of its namespaces (see the [module](self) docs),
-/// or of one page about the language; Markdown, named for what it documents.
+use crate::Stdlib;
+
+/// One document for script authors: the documentation of a module, of one of its namespaces (see [`ModuleMarkdown`]),
+/// or one page, about the language or about a host; Markdown, named for what it documents.
 ///
 /// Make one with [`markdown_source!`](crate::markdown_source), or, for documentation made at runtime, with [`new`](Self::new).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,9 +139,6 @@ impl MarkdownSource {
 
     /// The name of what is documented: a module's own name, as `uuid` for the extension imported as `ext.uuid`;
     /// the module's and a namespace's, as `formats.json`; or a page's.
-    ///
-    /// A module's name here is the one it is known by in documentation,
-    /// even where a host has registered the module under another.
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -237,49 +234,166 @@ macro_rules! __markdown_source_text {
     }};
 }
 
-/// The documentation of the globals: the functions every script may call without importing anything.
-pub fn globals() -> MarkdownSource {
-    crate::markdown_source!("globals", file = "vm/globals.md")
-}
-
-/// The pages introducing the language to a newcomer, in reading order.
+/// The documentation of one module: its own document, and one for each namespace of the module documented in a document of its own.
 ///
-/// A page's name is its path among these pages: `basics`, or `functions.closures` for a page under `functions`.
-/// A page under another comes after it, and before any page outside it.
-pub fn introduction() -> &'static [MarkdownSource] {
-    static PAGES: [MarkdownSource; 9] = [
-        crate::markdown_source!("welcome", file = "docs/introduction/welcome.md"),
-        crate::markdown_source!("basics", file = "docs/introduction/basics.md"),
-        crate::markdown_source!("decisions", file = "docs/introduction/decisions.md"),
-        crate::markdown_source!("collections", file = "docs/introduction/collections.md"),
-        crate::markdown_source!("functions", file = "docs/introduction/functions.md"),
-        crate::markdown_source!("iteration", file = "docs/introduction/iteration.md"),
-        crate::markdown_source!("matching", file = "docs/introduction/matching.md"),
-        crate::markdown_source!("errors", file = "docs/introduction/errors.md"),
-        crate::markdown_source!("modules", file = "docs/introduction/modules.md"),
-    ];
-    &PAGES
+/// The module's own document is named for the module, as `formats` for the extension imported as `ext.formats`;
+/// a namespace's document is named for the module and the namespace, as `formats.json`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModuleMarkdown {
+    own: MarkdownSource,
+    namespaces: Vec<MarkdownSource>,
 }
 
-/// The pages of the language's reference, in reading order, named as the [`introduction`]'s pages are.
-pub fn language() -> &'static [MarkdownSource] {
-    static PAGES: [MarkdownSource; 13] = [
-        crate::markdown_source!("overview", file = "docs/language/overview.md"),
-        crate::markdown_source!("lexical", file = "docs/language/lexical.md"),
-        crate::markdown_source!("types", file = "docs/language/types.md"),
-        crate::markdown_source!("types.numbers", file = "docs/language/types/numbers.md"),
-        crate::markdown_source!("types.text", file = "docs/language/types/text.md"),
-        crate::markdown_source!(
-            "types.collections",
-            file = "docs/language/types/collections.md"
-        ),
-        crate::markdown_source!("expressions", file = "docs/language/expressions.md"),
-        crate::markdown_source!("operators", file = "docs/language/operators.md"),
-        crate::markdown_source!("errors", file = "docs/language/errors.md"),
-        crate::markdown_source!("bindings", file = "docs/language/bindings.md"),
-        crate::markdown_source!("functions", file = "docs/language/functions.md"),
-        crate::markdown_source!("patterns", file = "docs/language/patterns.md"),
-        crate::markdown_source!("modules", file = "docs/language/modules.md"),
-    ];
-    &PAGES
+impl ModuleMarkdown {
+    /// The documentation of the module that `own`, its own document, is named for.
+    pub fn new(own: MarkdownSource) -> Self {
+        Self {
+            own,
+            namespaces: Vec::new(),
+        }
+    }
+
+    /// Adds the document of one of the module's namespaces.
+    #[must_use]
+    pub fn with_namespace(mut self, namespace: MarkdownSource) -> Self {
+        self.namespaces.push(namespace);
+        self
+    }
+
+    /// The module's name: its own document's.
+    pub fn name(&self) -> &str {
+        self.own.name()
+    }
+
+    /// The module's own document.
+    pub fn own(&self) -> &MarkdownSource {
+        &self.own
+    }
+
+    /// The documents of the module's namespaces, in the order added.
+    pub fn namespaces(&self) -> &[MarkdownSource] {
+        &self.namespaces
+    }
 }
+
+/// What a documentation set is built from (by the `frostlang-doc` crate):
+/// the Markdown of everything a program documents, each module at the path a script imports it by.
+/// It always holds the core's own documents: the globals, the introduction, and the language reference.
+///
+/// Every builder method adds, and none replaces. Adding validates nothing:
+/// building the set reports whatever is wrong with what was added, such as a module or a page given twice.
+#[derive(Clone, Debug, Default)]
+pub struct DocSetInput {
+    modules: Vec<(String, ModuleMarkdown)>,
+    host_pages: Vec<MarkdownSource>,
+}
+
+impl DocSetInput {
+    /// The core's own documents alone: no modules, and no host pages.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds the documentation of each module `stdlib` holds, each at `std.<name>`, as a script imports it.
+    #[must_use]
+    pub fn with_stdlib(mut self, stdlib: &Stdlib) -> Self {
+        self.modules.extend(
+            stdlib
+                .modules()
+                .iter()
+                .map(|module| (format!("std.{}", module.name()), module.docs().clone())),
+        );
+        self
+    }
+
+    /// Adds an extension's documentation, at `ext.<name>`, `<name>` being its [`name`](ModuleMarkdown::name).
+    ///
+    /// The documentation names that path, so an extension a host installs under another name
+    /// ([`Extension::rename`](crate::Extension::rename)) is not documented by adding it.
+    #[must_use]
+    pub fn with_extension(mut self, docs: ModuleMarkdown) -> Self {
+        self.modules.push((format!("ext.{}", docs.name()), docs));
+        self
+    }
+
+    /// Adds a host component's documentation, at its [`name`](ModuleMarkdown::name).
+    /// The name must not be `std`, `ext`, `intro`, `lang`, or `host`, roots the documentation claims:
+    /// building a set from an input holding such a component fails.
+    #[must_use]
+    pub fn with_component(mut self, docs: ModuleMarkdown) -> Self {
+        self.modules.push((docs.name().to_string(), docs));
+        self
+    }
+
+    /// Adds `pages`, the host's own pages, about the program that runs scripts, in reading order, after any already added.
+    /// Each is linked to as `host.<name>`, its [`name`](MarkdownSource::name).
+    #[must_use]
+    pub fn with_host_pages(mut self, pages: impl IntoIterator<Item = MarkdownSource>) -> Self {
+        self.host_pages.extend(pages);
+        self
+    }
+
+    /// The globals' document: the functions every script may call without importing anything.
+    pub fn globals(&self) -> &MarkdownSource {
+        &GLOBALS
+    }
+
+    /// The pages introducing the language to a newcomer, in reading order.
+    pub fn introduction(&self) -> &[MarkdownSource] {
+        &INTRODUCTION
+    }
+
+    /// The pages of the language's reference, in reading order.
+    pub fn language(&self) -> &[MarkdownSource] {
+        &LANGUAGE
+    }
+
+    /// The host's own pages, in reading order.
+    pub fn host_pages(&self) -> &[MarkdownSource] {
+        &self.host_pages
+    }
+
+    /// Each module added, with the path a script imports it by, in the order added.
+    pub fn modules(&self) -> impl Iterator<Item = (&str, &ModuleMarkdown)> {
+        self.modules
+            .iter()
+            .map(|(path, docs)| (path.as_str(), docs))
+    }
+}
+
+// The core's own documents.
+// A page's name is its path among its family's pages: `basics`, or `types.numbers` for a page under `types`.
+// A page under another comes after it, and before any page outside it.
+
+static GLOBALS: MarkdownSource = crate::markdown_source!("globals", file = "vm/globals.md");
+
+static INTRODUCTION: [MarkdownSource; 9] = [
+    crate::markdown_source!("welcome", file = "docs/introduction/welcome.md"),
+    crate::markdown_source!("basics", file = "docs/introduction/basics.md"),
+    crate::markdown_source!("decisions", file = "docs/introduction/decisions.md"),
+    crate::markdown_source!("collections", file = "docs/introduction/collections.md"),
+    crate::markdown_source!("functions", file = "docs/introduction/functions.md"),
+    crate::markdown_source!("iteration", file = "docs/introduction/iteration.md"),
+    crate::markdown_source!("matching", file = "docs/introduction/matching.md"),
+    crate::markdown_source!("errors", file = "docs/introduction/errors.md"),
+    crate::markdown_source!("modules", file = "docs/introduction/modules.md"),
+];
+
+static LANGUAGE: [MarkdownSource; 13] = [
+    crate::markdown_source!("overview", file = "docs/language/overview.md"),
+    crate::markdown_source!("lexical", file = "docs/language/lexical.md"),
+    crate::markdown_source!("types", file = "docs/language/types.md"),
+    crate::markdown_source!("types.numbers", file = "docs/language/types/numbers.md"),
+    crate::markdown_source!("types.text", file = "docs/language/types/text.md"),
+    crate::markdown_source!(
+        "types.collections",
+        file = "docs/language/types/collections.md"
+    ),
+    crate::markdown_source!("expressions", file = "docs/language/expressions.md"),
+    crate::markdown_source!("operators", file = "docs/language/operators.md"),
+    crate::markdown_source!("errors", file = "docs/language/errors.md"),
+    crate::markdown_source!("bindings", file = "docs/language/bindings.md"),
+    crate::markdown_source!("functions", file = "docs/language/functions.md"),
+    crate::markdown_source!("patterns", file = "docs/language/patterns.md"),
+    crate::markdown_source!("modules", file = "docs/language/modules.md"),
+];

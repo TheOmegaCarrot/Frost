@@ -1,21 +1,13 @@
 //! The Frost-data backend: a doc set as the source of a Frost module whose export `docs` is the set's Frost form.
 
 use frostlang::compile::{CompilerOptions, compile_program};
-use frostlang::{ImporterBuilder, Value, Vm, to_value};
-use frostlang_doc::{DocSet, frost_module};
+use frostlang::{Value, Vm, to_value};
+use frostlang_doc::frost_module;
 
 use crate::geometry;
 
 /// A set holding the core's documentation and the geometry extension's: many documents,
 /// and Strings with newlines and quotes in them, such as examples' code.
-fn set() -> DocSet {
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs("")))
-        .expect("an empty importer accepts any extension")
-        .build();
-    DocSet::from_importer(&importer).expect("the set assembles")
-}
-
 /// The value `source`, a module, exports as `docs`, failing unless it exports that alone.
 fn exported_docs(source: &str) -> Value {
     let program = compile_program("docs.frst", source, CompilerOptions::new())
@@ -38,7 +30,7 @@ fn exported_docs(source: &str) -> Value {
 
 #[test]
 fn the_module_is_one_line_exporting_docs() {
-    let source = frost_module::render(&set());
+    let source = frost_module::render(&geometry::set(""));
     assert!(
         source.starts_with("export def docs = {"),
         "the module exports the set's Frost form, a Map, as `docs`: {}",
@@ -54,7 +46,7 @@ fn the_module_is_one_line_exporting_docs() {
 
 #[test]
 fn the_exported_docs_are_the_set_s_frost_form() {
-    let set = set();
+    let set = geometry::set("");
     let docs = exported_docs(&frost_module::render(&set));
     let expected = to_value(&set).expect("the set serializes");
     // The values are large, so a mismatch shows only where they start to differ.

@@ -1,9 +1,13 @@
 //! Disambiguators: `type@`, `item@`, and `global@` choosing among what a link's path may name.
 
-use frostlang::{Extension, HostComponent, ImporterBuilder, MarkdownSource, Value};
+use frostlang::stdlib::StdlibConfig;
+use frostlang::{
+    DocSetInput, Extension, HostComponent, ImporterBuilder, MarkdownSource, ModuleMarkdown, Stdlib,
+    Value,
+};
 use frostlang_doc::{
     Candidate, Disambiguator, DocSet, DocumentId, Location, PageFamily, Problem, Resolution,
-    Target, check, check_extension,
+    Target, check_extension, check_extension_with_importers,
 };
 
 use crate::geometry::{self, ORIGIN, at, failures, problems};
@@ -48,21 +52,12 @@ fn a_page() -> DocumentId {
 }
 
 /// A set of the extension documented by `docs`.
-fn set_of(docs: Vec<MarkdownSource>) -> DocSet {
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(docs))
-        .expect("an empty importer accepts any extension")
-        .build();
-    DocSet::from_importer(&importer).expect("the set assembles")
-}
-
-/// A set of the extension documented with `more`.
-fn set_with(more: &str) -> DocSet {
-    set_of(geometry::docs(more))
+fn set_of(docs: ModuleMarkdown) -> DocSet {
+    DocSet::build(&DocSetInput::new().with_extension(docs)).expect("the set builds")
 }
 
 /// The extension documented with `units` in a document of its own and, in its own document, a type `units` too, then `more`.
-fn units_namespace_and_type(more: &str) -> Vec<MarkdownSource> {
+fn units_namespace_and_type(more: &str) -> ModuleMarkdown {
     let own = format!(
         r"# Geometry
 
@@ -110,10 +105,8 @@ Half a number.
 units.half(n)
 ```
 ";
-    vec![
-        MarkdownSource::new("geometry", ORIGIN, own),
-        MarkdownSource::new("geometry.units", ORIGIN, units),
-    ]
+    ModuleMarkdown::new(MarkdownSource::new("geometry", ORIGIN, own))
+        .with_namespace(MarkdownSource::new("geometry.units", ORIGIN, units))
 }
 
 /// Checks that `resolution` is ambiguous among exactly `expected`, in any order.
@@ -163,7 +156,7 @@ fn assert_ambiguous_link(
 
 #[test]
 fn a_bare_path_naming_an_entry_and_a_type_is_ambiguous() {
-    let set = set_with(DOUBLE_TYPE);
+    let set = geometry::set(DOUBLE_TYPE);
     let both = [entry("double"), of_type("double")];
     assert_ambiguous(
         set.resolve(&own_document(), "double"),
@@ -179,7 +172,7 @@ fn a_bare_path_naming_an_entry_and_a_type_is_ambiguous() {
 
 #[test]
 fn a_disambiguator_chooses_a_type_or_an_item() {
-    let set = set_with(DOUBLE_TYPE);
+    let set = geometry::set(DOUBLE_TYPE);
     let cases = [
         (own_document(), "type@double", of_type("double")),
         (own_document(), "item@double", entry("double")),
@@ -230,7 +223,7 @@ fn a_disambiguator_chooses_a_namespace_s_document_or_a_type_of_its_name() {
 #[test]
 fn a_disambiguator_may_prefix_any_path_it_admits() {
     // Needed only where a path is ambiguous, a disambiguator is welcome anywhere, but must fit what the path names.
-    let set = set_with("");
+    let set = geometry::set("");
     let cases = [
         ("item@units.half", Resolution::Found(entry("units.half"))),
         ("type@pen", Resolution::Found(of_type("pen"))),
@@ -250,7 +243,7 @@ fn a_disambiguator_may_prefix_any_path_it_admits() {
 
 #[test]
 fn a_path_whose_at_sign_follows_no_disambiguator_is_broken() {
-    let set = set_with("");
+    let set = geometry::set("");
     assert_eq!(
         set.resolve(&own_document(), "kind@double"),
         Resolution::Broken
@@ -260,13 +253,10 @@ fn a_path_whose_at_sign_follows_no_disambiguator_is_broken() {
 #[test]
 fn global_reaches_a_global_that_a_module_entry_shadows() {
     // `tools` documents a constant named as the global `print`.
-    let tools = HostComponent::builder("tools")
-        .value("print", Value::Int(1))
-        .build()
-        .with_docs([MarkdownSource::new(
-            "tools",
-            "the tools docs",
-            r"# Tools
+    let docs = ModuleMarkdown::new(MarkdownSource::new(
+        "tools",
+        "the tools docs",
+        r"# Tools
 
 Tools.
 
@@ -274,12 +264,8 @@ Tools.
 
 A constant.
 ",
-        )]);
-    let importer = ImporterBuilder::new()
-        .with_component(tools)
-        .expect("an empty importer accepts any component")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
+    ));
+    let set = DocSet::build(&DocSetInput::new().with_component(docs)).expect("the set builds");
     let tools = DocumentId::Module {
         path: "tools".to_string(),
     };
@@ -308,6 +294,30 @@ A constant.
         Resolution::Broken,
         "only a global"
     );
+}
+
+#[test]
+fn a_disambiguated_link_into_a_module_the_set_lacks_is_unavailable() {
+    // The set documents no standard library module and no extension but the geometry one.
+    let links = [
+        "item@std.math.floor",
+        "type@std.random.rng",
+        "item@ext.missing.thing",
+        "type@ext.missing.thing",
+    ];
+    let more = links
+        .iter()
+        .fold(String::from("## Links\n\n"), |more, link| {
+            more + &format!("To [`{link}`].\n\n")
+        });
+    let set = geometry::set(&more);
+    for link in links {
+        assert_eq!(
+            set.resolve(&own_document(), link),
+            Resolution::Unavailable,
+            "`{link}`, written in a set that builds, is unavailable as a bare path into the module would be"
+        );
+    }
 }
 
 // -- Checking --
@@ -346,7 +356,7 @@ To [`double`].
 #[test]
 fn a_link_to_a_namespace_and_a_type_of_one_name_fails_naming_the_disambiguator_reaching_each() {
     let failures = failures(check_extension(
-        &units_namespace_and_type(
+        units_namespace_and_type(
             r"## Links
 
 To [`units`].
@@ -403,54 +413,59 @@ To [`type@units.half`].
 
 #[test]
 fn a_disambiguated_link_may_stay_ambiguous() {
-    // A host component `lang` documenting `overview`, beside the page `lang.overview`: both items, neither a global.
-    let lang = HostComponent::builder("lang")
-        .value("overview", Value::Int(1))
-        .build()
-        .with_docs([MarkdownSource::new(
-            "lang",
-            "the lang docs",
-            r"# Lang
+    // A host component `map`, beside the global `map`: both items, so `item@` keeps both.
+    let map = HostComponent::builder("map")
+        .value("answer", Value::Int(42))
+        .build();
+    let map_docs = ModuleMarkdown::new(MarkdownSource::new(
+        "map",
+        "the map docs",
+        r"# Map
 
-A component.
+A component named like a global.
 
-## `overview`
+## `answer`
 
 A constant.
 ",
-        )]);
+    ));
     let importer = ImporterBuilder::new()
         .with_extension(geometry::extension(false))
         .expect("an empty importer accepts any extension")
-        .with_component(lang)
+        .with_component(map)
         .expect("the component's name is free")
         .build();
     let docs = geometry::docs(
         r"## Links
 
-To [`item@lang.overview`].
+To [`item@map`].
 ",
     );
-    let failures = failures(check(&docs, "ext.geometry", &[importer]));
+    let input = DocSetInput::new()
+        .with_stdlib(&Stdlib::complete(StdlibConfig::default()))
+        .with_component(map_docs);
+    let failures = failures(check_extension_with_importers(docs, &input, [importer]));
     let [(_, problem)] = problems(&failures).try_into().unwrap_or_else(|problems| {
         panic!("one failure, not {problems:?}");
     });
     assert_ambiguous_link(
         &problem,
-        "lang.overview",
+        "map",
         Some(Disambiguator::Item),
         &[
             Candidate {
                 target: Target::Entry {
-                    document: DocumentId::Module {
-                        path: "lang".to_string(),
-                    },
-                    path: "overview".to_string(),
+                    document: DocumentId::Globals,
+                    path: "map".to_string(),
                 },
-                disambiguators: Vec::new(),
+                disambiguators: vec![Disambiguator::Global],
             },
             Candidate {
-                target: Target::Document { document: a_page() },
+                target: Target::Document {
+                    document: DocumentId::Module {
+                        path: "map".to_string(),
+                    },
+                },
                 disambiguators: Vec::new(),
             },
         ],
@@ -466,7 +481,7 @@ fn disambiguated_links_pass() {
 To [`type@double`], [`item@double`], and [`global@print`].
 "
     );
-    let checked = check_extension(&geometry::docs(&more), [geometry::extension(false)]);
+    let checked = check_extension(geometry::docs(&more), [geometry::extension(false)]);
     assert_eq!(checked, Ok(()));
 }
 
@@ -517,7 +532,8 @@ Conversions.
 Half a number.
 ",
     );
-    let failures = failures(check_extension(&[own, units], [geometry::extension(false)]));
+    let docs = ModuleMarkdown::new(own).with_namespace(units);
+    let failures = failures(check_extension(docs, [geometry::extension(false)]));
     assert_eq!(
         problems(&failures),
         [(at(Some("units")), Problem::EntryForDocumentedNamespace)]
@@ -561,7 +577,8 @@ pen.ink()
 Ink.
 ",
     );
-    let failures = failures(check_extension(&[own, ink], [extension]));
+    let docs = ModuleMarkdown::new(own).with_namespace(ink);
+    let failures = failures(check_extension(docs, [extension]));
     let member = Location {
         document: DocumentId::Module {
             path: "ext.probe".to_string(),
@@ -576,8 +593,7 @@ Ink.
 
 #[test]
 fn a_type_documented_twice_fails_once_not_again_for_each_member() {
-    let mut docs = units_namespace_and_type("");
-    docs[1] = MarkdownSource::new(
+    let units = MarkdownSource::new(
         "geometry.units",
         ORIGIN,
         r"# Units
@@ -601,7 +617,9 @@ pen.ink()
 ```
 ",
     );
-    let failures = failures(check_extension(&docs, [geometry::extension(false)]));
+    let docs =
+        ModuleMarkdown::new(units_namespace_and_type("").own().clone()).with_namespace(units);
+    let failures = failures(check_extension(docs, [geometry::extension(false)]));
     let again = Location {
         document: units_document(),
         item: Some("pen".to_string()),
@@ -625,9 +643,8 @@ The pen's namespace.
 The pen's ink, again.
 ",
     );
-    let mut docs = geometry::docs("");
-    docs.push(pen);
-    let failures = failures(check_extension(&docs, [geometry::extension(false)]));
+    let docs = geometry::docs("").with_namespace(pen);
+    let failures = failures(check_extension(docs, [geometry::extension(false)]));
     let pen_document = Location {
         document: DocumentId::Namespace {
             module: "ext.geometry".to_string(),
@@ -641,42 +658,6 @@ The pen's ink, again.
     );
 }
 
-// -- Dropped entries --
-
-#[test]
-fn a_disambiguated_link_to_an_entry_the_configuration_dropped_is_unavailable() {
-    // A component `extra` is linked to absolutely as `item@extra`, but the module means its own dropped entry.
-    let extra = HostComponent::builder("extra")
-        .value("answer", Value::Int(42))
-        .build()
-        .with_docs([MarkdownSource::new(
-            "extra",
-            "the extra docs",
-            r"# Extra
-
-Data.
-",
-        )]);
-    let more = r"## `extra`
-
-Not in this configuration.
-";
-    let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry::docs(more)))
-        .expect("an empty importer accepts any extension")
-        .with_component(extra)
-        .expect("the component's name is free")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
-    for path in ["item@extra", "item@ext.geometry.extra"] {
-        assert_eq!(
-            set.resolve(&own_document(), path),
-            Resolution::Unavailable,
-            "`{path}`"
-        );
-    }
-}
-
 // -- Rendering --
 
 #[test]
@@ -688,7 +669,7 @@ fn the_book_links_a_disambiguated_link_to_its_target_showing_the_bare_path() {
 To [`type@double`] and [`item@double`].
 "
     );
-    let book = frostlang_doc::mdbook::render(&set_with(&more), "Geometry", "geometry");
+    let book = frostlang_doc::mdbook::render(&geometry::set(&more), "Geometry", "geometry");
     let page = page(&book, "src/ext/geometry.md");
     assert!(
         page.contains("To [`double`](#type.double) and [`double`](#item.double)."),

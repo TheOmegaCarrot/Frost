@@ -1,8 +1,12 @@
 //! A module documented across several documents: its own, and one for each namespace documented on a page of its own.
 
-use frostlang::{Extension, ImporterBuilder, MarkdownSource, frost_fn};
+use frostlang::stdlib::StdlibConfig;
+use frostlang::{
+    DocSetInput, Extension, ImporterBuilder, MarkdownSource, ModuleMarkdown, Stdlib, frost_fn,
+};
 use frostlang_doc::{
-    DocSet, DocumentId, Location, Problem, Resolution, Target, check, check_extension,
+    DocError, DocSet, DocumentId, Location, Problem, Resolution, Target, check_extension,
+    check_extension_with_importers,
 };
 
 use crate::geometry::{self, ORIGIN, failures};
@@ -66,11 +70,19 @@ units.half(4)
 }
 
 /// The extension's documentation: its own document followed by `own_more`, and that of `units` followed by `units_more`.
-fn split(own_more: &str, units_more: &str) -> Vec<MarkdownSource> {
-    vec![
-        MarkdownSource::new("geometry", ORIGIN, format!("{OWN}\n{own_more}")),
-        units(units_more),
-    ]
+fn split(own_more: &str, units_more: &str) -> ModuleMarkdown {
+    ModuleMarkdown::new(MarkdownSource::new(
+        "geometry",
+        ORIGIN,
+        format!("{OWN}\n{own_more}"),
+    ))
+    .with_namespace(units(units_more))
+}
+
+/// A set of the core's documentation, the complete standard library's, and `docs`, the extension's.
+fn set_with_stdlib(docs: ModuleMarkdown) -> Result<DocSet, DocError> {
+    let stdlib = Stdlib::complete(StdlibConfig::default());
+    DocSet::build(&DocSetInput::new().with_stdlib(&stdlib).with_extension(docs))
 }
 
 /// The document of `units`.
@@ -108,7 +120,7 @@ fn problems(failures: &[frostlang_doc::Failure]) -> Vec<(Location, Problem)> {
 
 #[test]
 fn split_documentation_passes() {
-    let checked = check_extension(&split("", ""), [geometry::extension(false)]);
+    let checked = check_extension(split("", ""), [geometry::extension(false)]);
     assert_eq!(
         checked,
         Ok(()),
@@ -118,7 +130,7 @@ fn split_documentation_passes() {
 
 #[test]
 fn links_name_what_any_of_a_module_s_documents_documents() {
-    let set = DocSet::complete(&[split("", "")]).expect("the set assembles");
+    let set = set_with_stdlib(split("", "")).expect("the set builds");
     let half = Target::Entry {
         document: units_document(),
         path: "units.half".to_string(),
@@ -149,7 +161,7 @@ fn links_name_what_any_of_a_module_s_documents_documents() {
 
 #[test]
 fn a_set_holds_each_namespace_document_with_its_module() {
-    let set = DocSet::complete(&[split("", "")]).expect("the set assembles");
+    let set = set_with_stdlib(split("", "")).expect("the set builds");
     let extensions: Vec<_> = set
         .modules()
         .filter(|(path, _)| path.starts_with("ext."))
@@ -174,7 +186,7 @@ fn an_entry_in_a_namespace_document_naming_nothing_fails_there() {
 A third of a number.
 ";
     let failures = failures(check_extension(
-        &split("", more),
+        split("", more),
         [geometry::extension(false)],
     ));
     assert_eq!(
@@ -194,7 +206,7 @@ units.half(4)
 ```
 ";
     let failures = failures(check_extension(
-        &split("", more),
+        split("", more),
         [geometry::extension(false)],
     ));
     let [failure] = failures.as_slice() else {
@@ -210,8 +222,7 @@ units.half(4)
 
 #[test]
 fn a_namespace_document_of_a_namespace_the_module_lacks_fails() {
-    let mut docs = geometry::docs("");
-    docs.push(MarkdownSource::new(
+    let docs = geometry::docs("").with_namespace(MarkdownSource::new(
         "geometry.nowhere",
         "the nowhere docs",
         r"# Nowhere
@@ -219,7 +230,7 @@ fn a_namespace_document_of_a_namespace_the_module_lacks_fails() {
 Nothing.
 ",
     ));
-    let failures = failures(check_extension(&docs, [geometry::extension(false)]));
+    let failures = failures(check_extension(docs, [geometry::extension(false)]));
     let nowhere = DocumentId::Namespace {
         module: "ext.geometry".to_string(),
         namespace: "nowhere".to_string(),
@@ -239,7 +250,7 @@ fn an_entry_of_a_namespace_with_a_document_belongs_in_it() {
 Half, in the wrong document.
 ";
     let half_failures = failures(check_extension(
-        &split(misplaced_half, ""),
+        split(misplaced_half, ""),
         [geometry::extension(false)],
     ));
     assert_eq!(
@@ -258,7 +269,7 @@ Half, in the wrong document.
 The origin, in the document of a namespace it is not in.
 ";
     let origin_failures = failures(check_extension(
-        &split("", misplaced_origin),
+        split("", misplaced_origin),
         [geometry::extension(false)],
     ));
     assert_eq!(
@@ -279,9 +290,8 @@ A meter.
 
 /// The extension's documentation with documents for `units` and `units.metric`,
 /// each followed by `units_more` and `metric_more`, and its own by `own_more`.
-fn nested(own_more: &str, units_more: &str, metric_more: &str) -> Vec<MarkdownSource> {
-    let mut docs = split(own_more, units_more);
-    docs.push(MarkdownSource::new(
+fn nested(own_more: &str, units_more: &str, metric_more: &str) -> ModuleMarkdown {
+    split(own_more, units_more).with_namespace(MarkdownSource::new(
         "geometry.units.metric",
         "the metric docs",
         format!(
@@ -291,13 +301,12 @@ Metric units.
 
 {metric_more}"
         ),
-    ));
-    docs
+    ))
 }
 
 #[test]
 fn an_entry_belongs_in_the_innermost_namespace_document_holding_it() {
-    let failures = failures(DocSet::complete(&[nested("", METER, "")]));
+    let failures = failures(set_with_stdlib(nested("", METER, "")));
     assert_eq!(
         problems(&failures),
         [(
@@ -308,7 +317,7 @@ fn an_entry_belongs_in_the_innermost_namespace_document_holding_it() {
         )],
         "`units` holds the entry, but `units.metric` holds it more closely"
     );
-    DocSet::complete(&[nested("", "", METER)])
+    set_with_stdlib(nested("", "", METER))
         .expect("the entry is in the document of the innermost namespace holding it");
 }
 
@@ -321,7 +330,7 @@ geometry.double(2)
 ```
 ";
     let failures = failures(check_extension(
-        &split("", by_module),
+        split("", by_module),
         [geometry::extension(false)],
     ));
     let [failure] = failures.as_slice() else {
@@ -345,12 +354,18 @@ fn a_nested_namespace_document_s_examples_have_it_bound_by_its_last_segment() {
             units.module("metric", |metric| metric.function(half_frost()))
         })
         .build();
-    let docs = vec![
-        MarkdownSource::new("geometry", ORIGIN, "# Geometry\n\nShapes.\n"),
-        MarkdownSource::new(
-            "geometry.units.metric",
-            "the metric docs",
-            r"# Metric
+    let own = MarkdownSource::new(
+        "geometry",
+        ORIGIN,
+        r"# Geometry
+
+Shapes.
+",
+    );
+    let docs = ModuleMarkdown::new(own).with_namespace(MarkdownSource::new(
+        "geometry.units.metric",
+        "the metric docs",
+        r"# Metric
 
 Metric units.
 
@@ -367,10 +382,9 @@ metric.half(4)
 #= {result: 2}
 ```
 ",
-        ),
-    ];
+    ));
     assert_eq!(
-        check_extension(&docs, [fixture]),
+        check_extension(docs, [fixture]),
         Ok(()),
         "`ext.geometry.units.metric` is bound as `metric`"
     );
@@ -383,7 +397,7 @@ fn a_namespace_holds_only_paths_beneath_it() {
 
 Not in `units`.
 ";
-    DocSet::complete(&[split(unitsx, "")]).expect("`unitsx` belongs in the module's own document");
+    set_with_stdlib(split(unitsx, "")).expect("`unitsx` belongs in the module's own document");
 }
 
 #[test]
@@ -401,7 +415,7 @@ Its length.
 meter.length()
 ```
 ";
-    DocSet::complete(&[split("", meter)])
+    set_with_stdlib(split("", meter))
         .expect("the type and its members are in the document of `units`");
 }
 
@@ -412,7 +426,7 @@ fn a_type_documented_in_two_documents_fails() {
 A shape.
 ";
     let failures = failures(check_extension(
-        &split(shape, shape),
+        split(shape, shape),
         [geometry::extension(false)],
     ));
     assert_eq!(
@@ -429,18 +443,16 @@ A shape.
 #[test]
 fn a_document_not_named_for_a_namespace_of_the_module_fails() {
     for name in ["units", "geo.units", "geometry.", "geometry.not-a-name"] {
-        let docs = [
-            MarkdownSource::new("geometry", ORIGIN, OWN),
-            MarkdownSource::new(
+        let docs = ModuleMarkdown::new(MarkdownSource::new("geometry", ORIGIN, OWN))
+            .with_namespace(MarkdownSource::new(
                 name,
                 "the misnamed docs",
                 r"# Misnamed
 
 Misnamed.
 ",
-            ),
-        ];
-        let failures = failures(DocSet::complete(&[docs.to_vec()]));
+            ));
+        let failures = failures(set_with_stdlib(docs));
         let [failure] = failures.as_slice() else {
             panic!("one failure for `{name}`, not {failures:?}");
         };
@@ -460,12 +472,10 @@ Misnamed.
 
 #[test]
 fn two_documents_of_one_namespace_fail() {
-    let docs = vec![
-        MarkdownSource::new("geometry", ORIGIN, OWN),
-        units(""),
-        units(""),
-    ];
-    let failures = failures(DocSet::complete(&[docs]));
+    let docs = ModuleMarkdown::new(MarkdownSource::new("geometry", ORIGIN, OWN))
+        .with_namespace(units(""))
+        .with_namespace(units(""));
+    let failures = failures(set_with_stdlib(docs));
     assert_eq!(
         problems(&failures),
         [(at(units_document(), None), Problem::DuplicateDocument)]
@@ -486,12 +496,10 @@ The origin, in the wrong document.
 Again.
 ",
     );
-    let docs = vec![
-        MarkdownSource::new("geometry", ORIGIN, OWN),
-        units(misplaced_origin),
-        duplicate,
-    ];
-    let failures = failures(DocSet::complete(&[docs]));
+    let docs = ModuleMarkdown::new(MarkdownSource::new("geometry", ORIGIN, OWN))
+        .with_namespace(units(misplaced_origin))
+        .with_namespace(duplicate);
+    let failures = failures(set_with_stdlib(docs));
     let origins: Vec<(String, Problem)> = failures
         .iter()
         .map(|failure| (failure.origin.to_string(), failure.problem.clone()))
@@ -506,21 +514,6 @@ Again.
             ),
         ],
         "the misplaced entry is in the first document, the one read"
-    );
-}
-
-#[test]
-fn documents_beginning_with_a_namespace_s_fail() {
-    let docs = vec![units(""), MarkdownSource::new("geometry", ORIGIN, OWN)];
-    let failures = failures(DocSet::complete(&[docs]));
-    let [failure] = failures.as_slice() else {
-        panic!("one failure, not {failures:?}");
-    };
-    assert_eq!(failure.problem, Problem::OwnDocumentNotFirst);
-    assert_eq!(
-        failure.origin.to_string(),
-        UNITS_ORIGIN,
-        "the failure names the document out of place"
     );
 }
 
@@ -574,12 +567,11 @@ pins.rare()
 ";
 
 /// The documentation of `ext.atlas`, with documents for `maps` and `pins`.
-fn atlas_docs() -> Vec<MarkdownSource> {
-    vec![
-        MarkdownSource::new(
-            "atlas",
-            "the atlas docs",
-            r"# Atlas
+fn atlas_docs() -> ModuleMarkdown {
+    let own = MarkdownSource::new(
+        "atlas",
+        "the atlas docs",
+        r"# Atlas
 
 See [`maps`] and [`maps.find`].
 
@@ -591,11 +583,11 @@ Finds.
 atlas.find()
 ```
 ",
-        ),
-        MarkdownSource::new(
-            "atlas.maps",
-            "the maps docs",
-            r"# Maps
+    );
+    let maps = MarkdownSource::new(
+        "atlas.maps",
+        "the maps docs",
+        r"# Maps
 
 Maps.
 
@@ -607,115 +599,25 @@ Finds a map.
 maps.find()
 ```
 ",
-        ),
-        MarkdownSource::new("atlas.pins", "the pins docs", PINS),
-    ]
-}
-
-/// The document of the namespace `namespace` of `ext.atlas`.
-fn atlas_namespace(namespace: &str) -> DocumentId {
-    DocumentId::Namespace {
-        module: "ext.atlas".to_string(),
-        namespace: namespace.to_string(),
-    }
+    );
+    ModuleMarkdown::new(own)
+        .with_namespace(maps)
+        .with_namespace(MarkdownSource::new("atlas.pins", "the pins docs", PINS))
 }
 
 #[test]
 fn coverage_of_split_documentation_is_of_the_union_of_configurations() {
-    let checked = check_extension(&atlas_docs(), [atlas(false), atlas(true)]);
+    let checked = check_extension(atlas_docs(), [atlas(false), atlas(true)]);
     assert_eq!(checked, Ok(()));
 }
 
 #[test]
-fn a_set_from_a_configuration_drops_the_document_of_a_namespace_it_lacks() {
-    let importer = ImporterBuilder::new()
-        .with_extension(atlas(false).with_docs(atlas_docs()))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let set = DocSet::from_importer(&importer)
-        .expect("the set assembles: links to what the configuration lacks are not failures");
-    let modules: Vec<_> = set.modules().collect();
-    let [("ext.atlas", module)] = modules.as_slice() else {
-        panic!("one module, not {modules:?}");
-    };
-    let namespaces: Vec<&str> = module
-        .namespaces()
-        .map(|(namespace, _)| namespace)
-        .collect();
-    assert_eq!(
-        namespaces,
-        ["pins"],
-        "the document of `maps` is dropped, and that of `pins` kept"
-    );
-    let from = DocumentId::Module {
-        path: "ext.atlas".to_string(),
-    };
-    let lacked = [
-        "maps",
-        "maps.find",
-        "pins.rare",
-        "ext.atlas.maps",
-        "ext.atlas.maps.find",
-        "ext.atlas.pins.rare",
-    ];
-    for path in lacked {
-        assert_eq!(
-            set.resolve(&from, path),
-            Resolution::Unavailable,
-            "`{path}` names what the configuration lacks"
-        );
-    }
-    assert_eq!(
-        set.resolve(&atlas_namespace("pins"), "maps.find"),
-        Resolution::Unavailable,
-        "a link from a kept namespace document into a dropped one is unavailable"
-    );
-}
-
-#[test]
-fn a_set_from_a_configuration_drops_absent_entries_from_a_kept_namespace_document() {
-    let importer = ImporterBuilder::new()
-        .with_extension(atlas(false).with_docs(atlas_docs()))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
-    let (_, module) = set.modules().next().expect("one module");
-    let (_, pins) = module
-        .namespaces()
-        .find(|(namespace, _)| *namespace == "pins")
-        .expect("the document of `pins` is kept");
-    let entries: Vec<&str> = pins
-        .body
-        .iter()
-        .filter_map(|block| match block {
-            frostlang_doc::Block::Entry { path, .. } => Some(path.as_str()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(entries, ["pins.find"], "`pins.rare` is dropped");
-}
-
-#[test]
-fn a_set_from_a_configuration_keeps_the_document_of_a_namespace_it_has() {
-    let importer = ImporterBuilder::new()
-        .with_extension(atlas(true).with_docs(atlas_docs()))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
-    let (_, module) = set.modules().next().expect("one module");
-    let namespaces: Vec<&str> = module
-        .namespaces()
-        .map(|(namespace, _)| namespace)
-        .collect();
-    assert_eq!(namespaces, ["maps", "pins"]);
-}
-
-#[test]
-fn a_module_checks_against_documentation_given_as_a_list() {
-    // `check` takes the list as `Extension::with_docs` does: the module's own first.
+fn split_documentation_checks_against_importers_the_caller_builds() {
     let importer = ImporterBuilder::new()
         .with_extension(atlas(true))
         .expect("an empty importer accepts any extension")
         .build();
-    assert_eq!(check(&atlas_docs(), "ext.atlas", &[importer]), Ok(()));
+    // The documentation links only among its own documents, so the input needs nothing beyond the core's.
+    let checked = check_extension_with_importers(atlas_docs(), &DocSetInput::new(), [importer]);
+    assert_eq!(checked, Ok(()));
 }

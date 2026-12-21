@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use frostlang::Stdlib;
 use frostlang::stdlib::StdlibConfig;
 
-use crate::documents::{Completeness, Documents, module_id, namespace_id, page_id, page_path};
+use crate::documents::{Documents, module_id, namespace_id, page_id, page_path};
 use crate::failure::Candidate;
 use crate::place::{DocumentId, PageFamily, Target};
 use crate::walk::Contents;
@@ -20,9 +20,7 @@ mod admits_tests;
 pub enum Resolution {
     /// What it points to.
     Found(Target),
-    /// Something a set assembled [`from_importer`](crate::DocSet::from_importer) leaves out:
-    /// an entry naming nothing the configuration provides, or a section within one; a namespace it lacks;
-    /// or a standard library module or extension it does not provide.
+    /// Something in a standard library module or an extension whose documentation the set lacks.
     /// Not a failure: a renderer shows the link's text without the link.
     Unavailable,
     /// Nothing.
@@ -42,8 +40,6 @@ pub(crate) enum SectionResolution {
     NoDocument,
     /// The path names this document, which has no section of the name.
     NoSection(DocumentId),
-    /// The path names each of these documents.
-    Ambiguous(Vec<DocumentId>),
 }
 
 impl From<SectionResolution> for Resolution {
@@ -52,12 +48,6 @@ impl From<SectionResolution> for Resolution {
             SectionResolution::Found(target) => Self::Found(target),
             SectionResolution::Unavailable => Self::Unavailable,
             SectionResolution::NoDocument | SectionResolution::NoSection(_) => Self::Broken,
-            SectionResolution::Ambiguous(documents) => Self::Ambiguous(
-                documents
-                    .into_iter()
-                    .map(|document| Target::Document { document })
-                    .collect(),
-            ),
         }
     }
 }
@@ -73,26 +63,11 @@ pub(crate) struct Resolver {
     pages: BTreeMap<String, DocumentId>,
     // The name of every section of each document.
     sections: BTreeMap<DocumentId, BTreeSet<String>>,
-    completeness: Completeness,
-    dropped: Dropped,
-}
-
-/// What a partial set dropped from its modules: what links to are [unavailable](Resolution::Unavailable).
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Dropped {
-    /// From each module, by import path: the paths of entries and types, and the namespaces whose documents were dropped.
-    pub(crate) items: BTreeMap<String, BTreeSet<String>>,
-    /// From each document kept: the names of the sections within the entries dropped.
-    pub(crate) sections: BTreeMap<DocumentId, BTreeSet<String>>,
 }
 
 impl Resolver {
-    /// What links resolve to among `documents`, from a set of `completeness` that dropped `dropped` from its modules.
-    pub(crate) fn new(
-        documents: &Documents<LinkTarget>,
-        completeness: Completeness,
-        dropped: Dropped,
-    ) -> Self {
+    /// What links resolve to among `documents`.
+    pub(crate) fn new(documents: &Documents<LinkTarget>) -> Self {
         let pages = PageFamily::ALL
             .into_iter()
             .flat_map(|family| {
@@ -113,8 +88,6 @@ impl Resolver {
             names: link_names(documents),
             pages,
             sections,
-            completeness,
-            dropped,
         }
     }
 
@@ -166,27 +139,22 @@ impl Resolver {
             Resolution::Found(target) => target.document().clone(),
             Resolution::Unavailable => return SectionResolution::Unavailable,
             Resolution::Broken => return SectionResolution::NoDocument,
-            Resolution::Ambiguous(targets) => {
-                return SectionResolution::Ambiguous(
-                    targets
-                        .into_iter()
-                        .map(|target| target.document().clone())
-                        .collect(),
-                );
+            // Two documents never share a path: a page's begins with its family's prefix, which no host component may be named;
+            // a module is given once and its name holds no `.`, so no namespace's path is another module's;
+            // and a namespace's document is given once.
+            Resolution::Ambiguous(_) => {
+                unreachable!("building a set rejects two documents sharing a path")
             }
         };
-        let holds = |sections: &BTreeMap<DocumentId, BTreeSet<String>>| {
-            sections
-                .get(&document)
-                .is_some_and(|names| names.contains(section))
-        };
-        if holds(&self.sections) {
+        let holds_section = self
+            .sections
+            .get(&document)
+            .is_some_and(|names| names.contains(section));
+        if holds_section {
             SectionResolution::Found(Target::Section {
                 document,
                 name: section.to_string(),
             })
-        } else if holds(&self.dropped.sections) {
-            SectionResolution::Unavailable
         } else {
             SectionResolution::NoSection(document)
         }
@@ -218,14 +186,8 @@ impl Resolver {
         if let Some(resolution) = scope.and_then(|scope| found(named_in(scope))) {
             return resolution;
         }
-        // Relative first even for what the configuration dropped: the link means that, not a namesake.
-        if let Some(module) = scope.and_then(DocumentId::module)
-            && self.is_dropped(module, path)
-        {
-            return Resolution::Unavailable;
-        }
         found(admitted(&self.absolute_targets(path))).unwrap_or_else(|| {
-            if self.is_unavailable(path) {
+            if self.is_in_lacked_module(path) {
                 Resolution::Unavailable
             } else {
                 Resolution::Broken
@@ -292,32 +254,17 @@ impl Resolver {
         global.chain(modules).chain(page).collect()
     }
 
-    /// Whether `within` was dropped from the module at `module`.
-    fn is_dropped(&self, module: &str, within: &str) -> bool {
-        self.dropped
-            .items
-            .get(module)
-            .is_some_and(|dropped| dropped.contains(within))
-    }
-
-    /// Whether the absolute `path`, resolving to nothing, names something the set leaves out:
-    /// something dropped, a standard library module the set lacks, or any extension it lacks.
-    fn is_unavailable(&self, path: &str) -> bool {
-        if self.completeness == Completeness::Complete {
-            return false;
-        }
-        let dropped = self.dropped.items.iter().any(|(module, dropped)| {
-            path_within(module, path).is_some_and(|within| dropped.contains(within))
-        });
+    /// Whether the absolute `path`, resolving to nothing, is within a module the set lacks:
+    /// a standard library module that exists, or any extension.
+    fn is_in_lacked_module(&self, path: &str) -> bool {
         let mut segments = path.split('.');
-        let lacked_module = match (segments.next(), segments.next()) {
+        match (segments.next(), segments.next()) {
             (Some("std"), Some(name)) => {
                 std_module_names().contains(name) && !self.has_module(&format!("std.{name}"))
             }
             (Some("ext"), Some(name)) => !self.has_module(&format!("ext.{name}")),
             _ => false,
-        };
-        dropped || lacked_module
+        }
     }
 }
 

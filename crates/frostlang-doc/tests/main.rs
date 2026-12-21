@@ -5,6 +5,7 @@ mod geometry;
 mod helpers;
 
 mod canonical_spelling;
+mod check_scope;
 mod checking;
 mod disambiguators;
 mod doc_set;
@@ -13,6 +14,7 @@ mod frost_module;
 mod host_pages;
 mod ingestion;
 mod mdbook;
+mod module_names;
 mod namespaces;
 mod rejections;
 mod resolved_set;

@@ -6,8 +6,8 @@
 use frostlang::compile::{CompilerOptions, compile_in_scope};
 use frostlang::native::{Optional, Rest};
 use frostlang::{
-    Arity, Extension, ExtensionBuilder, FrostOpaque, ImporterBuilder, MarkdownSource, Value, Vm,
-    frost_fn,
+    Arity, DocSetInput, Extension, ExtensionBuilder, FrostOpaque, MarkdownSource, ModuleMarkdown,
+    Value, Vm, frost_fn,
 };
 use frostlang_doc::{
     Block, CallForm, DocSet, Document, DocumentId, ItemKind, Location, Problem, check_extension,
@@ -101,8 +101,8 @@ What it does.
 }
 
 /// The item and problem of each failure of checking `docs` against `extension`, all in the module's own document; none if it passes.
-fn problems_of(docs: Vec<MarkdownSource>, extension: Extension) -> Vec<(Option<String>, Problem)> {
-    let Err(error) = check_extension(&docs, [extension]) else {
+fn problems_of(docs: ModuleMarkdown, extension: Extension) -> Vec<(Option<String>, Problem)> {
+    let Err(error) = check_extension(docs, [extension]) else {
         return Vec::new();
     };
     error
@@ -123,7 +123,7 @@ fn problems_of(docs: Vec<MarkdownSource>, extension: Extension) -> Vec<(Option<S
 
 /// The item and problem of each failure of checking an own document of `body` against `extension`.
 fn problems(body: &str, extension: Extension) -> Vec<(Option<String>, Problem)> {
-    problems_of(vec![own_docs(body)], extension)
+    problems_of(ModuleMarkdown::new(own_docs(body)), extension)
 }
 
 /// The failure at the entry `item` for `problem`.
@@ -753,17 +753,12 @@ Tools.
             ),
         )
     };
-    let checked = check_extension(
-        &[own_docs(""), namespace_docs("tools.spin(n)")],
-        [calls(with_tools)],
-    );
+    let docs = |line: &str| ModuleMarkdown::new(own_docs("")).with_namespace(namespace_docs(line));
+    let checked = check_extension(docs("tools.spin(n)"), [calls(with_tools)]);
     assert_eq!(checked, Ok(()), "the namespace is bound by its own name");
 
-    let failures = check_extension(
-        &[own_docs(""), namespace_docs("calls.tools.spin(n)")],
-        [calls(with_tools)],
-    )
-    .expect_err("the module's name is not bound in a namespace's document");
+    let failures = check_extension(docs("calls.tools.spin(n)"), [calls(with_tools)])
+        .expect_err("the module's name is not bound in a namespace's document");
     let found: Vec<(Location, Problem)> = failures
         .failures()
         .iter()
@@ -1017,7 +1012,7 @@ fn a_signature_failure_reads_with_its_origin_and_entry() {
 
 Adds two numbers.
 ";
-    let error = check_extension(&[own_docs(unsigned)], [calls(with_pair)])
+    let error = check_extension(ModuleMarkdown::new(own_docs(unsigned)), [calls(with_pair)])
         .expect_err("the Function has no signature");
     assert_eq!(
         error.to_string(),
@@ -1030,15 +1025,11 @@ the calls docs: `ext.calls`, at `pair`: the entry documents a constant, having n
 
 #[test]
 fn a_book_shows_a_signature_as_plain_code() {
-    let docs = vec![own_docs(&signed(
+    let docs = ModuleMarkdown::new(own_docs(&signed(
         "gather",
         &["calls.gather(first)", "calls.gather(first, ...more)"],
-    ))];
-    let importer = ImporterBuilder::new()
-        .with_extension(calls(with_gather).with_docs(docs))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let set = DocSet::from_importer(&importer).expect("the set assembles");
+    )));
+    let set = DocSet::build(&DocSetInput::new().with_extension(docs)).expect("the set builds");
     let book = mdbook::render(&set, "Calls", "calls");
     let (_, page) = book
         .files()
@@ -1071,7 +1062,7 @@ fn problems_across<const N: usize>(
     body: &str,
     configurations: [Extension; N],
 ) -> Vec<(Option<String>, Problem)> {
-    let Err(error) = check_extension(&[own_docs(body)], configurations) else {
+    let Err(error) = check_extension(ModuleMarkdown::new(own_docs(body)), configurations) else {
         return Vec::new();
     };
     error

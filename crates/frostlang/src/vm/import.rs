@@ -1,9 +1,9 @@
 use std::{borrow::Borrow, collections::BTreeMap, marker::PhantomData, sync::Arc};
 
+use crate::docs::ModuleMarkdown;
 use crate::native::NativeDef;
 use crate::{
-    FrostError, MapKey, MarkdownSource, Value, ValueMap,
-    core::util::identifier::is_identifier_like_and_not_keyword,
+    FrostError, MapKey, Value, ValueMap, core::util::identifier::is_identifier_like_and_not_keyword,
 };
 
 use super::{ChildVmFactory, Vm};
@@ -139,7 +139,6 @@ pub struct Importer {
 pub struct RegisteredModule {
     path: String,
     content: Value,
-    docs: Box<[MarkdownSource]>,
 }
 
 impl RegisteredModule {
@@ -151,12 +150,6 @@ impl RegisteredModule {
     /// The value a script receives from importing the module.
     pub fn content(&self) -> &Value {
         &self.content
-    }
-
-    /// The module's documentation for script authors, empty if it has none
-    /// (see [`Extension::with_docs`]).
-    pub fn docs(&self) -> &[MarkdownSource] {
-        &self.docs
     }
 }
 
@@ -180,17 +173,11 @@ pub struct ImporterBuilder {
 struct Module {
     name: String,
     content: Value,
-    // A boxed slice rather than a `Vec`, so that rejections carrying a module back stay small.
-    docs: Box<[MarkdownSource]>,
 }
 
 impl Module {
     fn new(name: String, content: Value) -> Self {
-        Self {
-            name,
-            content,
-            docs: Box::default(),
-        }
+        Self { name, content }
     }
 }
 
@@ -200,41 +187,50 @@ impl Module {
 /// Each module has its own constructor, which takes that module's options.
 // Intentionally not constructible outside this crate: the `std` namespace is the runtime's.
 #[derive(Debug)]
-pub struct StdlibModule(Module);
+pub struct StdlibModule {
+    module: Module,
+    // Every standard library module ships its documentation, so a `DocSetInput` adds each module's.
+    // Boxed, so that rejections carrying a module back stay small.
+    docs: Box<ModuleMarkdown>,
+}
+
+/// A standard library module whose content is built, awaiting its documentation (see [`StdlibModule::builder`]).
+pub(crate) struct UndocumentedStdlibModule(Module);
+
+impl UndocumentedStdlibModule {
+    /// The module, documented by `docs`.
+    pub(crate) fn with_docs(self, docs: ModuleMarkdown) -> StdlibModule {
+        StdlibModule {
+            module: self.0,
+            docs: Box::new(docs),
+        }
+    }
+}
 
 impl StdlibModule {
-    /// A builder for the module imported as `std.{name}`.
-    pub(crate) fn builder(name: &'static str) -> ComponentBuilder<Self> {
+    /// A builder for the module imported as `std.{name}`, which its documentation completes.
+    pub(crate) fn builder(name: &'static str) -> ComponentBuilder<UndocumentedStdlibModule> {
         ComponentBuilder::new(
             "standard library module",
             Some("std"),
             name.to_string(),
-            Self,
+            UndocumentedStdlibModule,
         )
     }
 
     /// The name this module registers under (imported as `std.{name}`).
     pub fn name(&self) -> &str {
-        &self.0.name
+        &self.module.name
     }
 
     /// The module's content: the value a script receives from `import('std.{name}')`.
     pub fn content(&self) -> &Value {
-        &self.0.content
+        &self.module.content
     }
 
-    /// Returns this module documented by `docs`, replacing any documentation it had,
-    /// as [`Extension::with_docs`] does.
-    #[must_use]
-    pub(crate) fn with_docs(mut self, docs: impl IntoIterator<Item = MarkdownSource>) -> Self {
-        self.0.docs = docs.into_iter().collect();
-        self
-    }
-
-    /// The module's documentation for script authors: its own document, and perhaps one for each namespace
-    /// documented in a document of its own (see the [`docs`](crate::docs) module).
-    pub fn docs(&self) -> &[MarkdownSource] {
-        &self.0.docs
+    /// The module's documentation for script authors.
+    pub(crate) fn docs(&self) -> &ModuleMarkdown {
+        &self.docs
     }
 }
 
@@ -327,20 +323,6 @@ impl Extension {
     /// The name this extension registers under (imported as `ext.{name}`).
     pub fn name(&self) -> &str {
         &self.0.name
-    }
-
-    /// Returns this extension documented by `docs`, replacing any documentation it had:
-    /// its own document, and perhaps one for each namespace documented in a document of its own.
-    /// See the [`docs`](crate::docs) module.
-    #[must_use]
-    pub fn with_docs(mut self, docs: impl IntoIterator<Item = MarkdownSource>) -> Self {
-        self.0.docs = docs.into_iter().collect();
-        self
-    }
-
-    /// The extension's documentation for script authors, empty if it has none (see [`with_docs`](Self::with_docs)).
-    pub fn docs(&self) -> &[MarkdownSource] {
-        &self.0.docs
     }
 
     /// Construct a new Extension.
@@ -557,19 +539,6 @@ impl HostComponent {
         &self.0.name
     }
 
-    /// Returns this component documented by `docs`, replacing any documentation it had,
-    /// as [`Extension::with_docs`] does.
-    #[must_use]
-    pub fn with_docs(mut self, docs: impl IntoIterator<Item = MarkdownSource>) -> Self {
-        self.0.docs = docs.into_iter().collect();
-        self
-    }
-
-    /// The component's documentation for script authors, empty if it has none.
-    pub fn docs(&self) -> &[MarkdownSource] {
-        &self.0.docs
-    }
-
     /// Construct a new HostComponent.
     /// `name` must be a string that adheres to Frost's identifier rules. This includes forbidding
     /// Frost keywords being used as `HostComponent` names.
@@ -655,7 +624,6 @@ impl ImporterBuilder {
         let registered = RegisteredModule {
             path: path.clone(),
             content: module.content.clone(),
-            docs: module.docs.clone(),
         };
         self.modules.insert(path, registered);
     }
@@ -720,13 +688,13 @@ impl ImporterBuilder {
         // The `std` namespace is a Map of module-name -> content, replaced wholesale:
         // the stdlib is crate-controlled and has a single source.
         self.modules.retain(|path, _| !path.starts_with("std."));
-        for StdlibModule(module) in &stdlib.modules {
+        for StdlibModule { module, .. } in &stdlib.modules {
             self.record(format!("std.{}", module.name), module);
         }
         let modules = stdlib
             .modules
             .into_iter()
-            .map(|StdlibModule(module)| (MapKey::from(module.name), module.content))
+            .map(|StdlibModule { module, .. }| (MapKey::from(module.name), module.content))
             .collect::<ValueMap>();
         self.registry
             .insert("std".to_string(), Value::Map(modules.into()));

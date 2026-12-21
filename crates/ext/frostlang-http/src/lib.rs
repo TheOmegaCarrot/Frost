@@ -73,14 +73,12 @@ pub fn extension(config: HttpConfig) -> Extension {
                 .function(auth::basic_frost())
         })
         .build()
-        .with_docs(docs())
 }
 
-/// The script-author documentation of `ext.http`, which [`extension`] attaches;
-/// see [`frostlang::docs`].
-pub fn docs() -> Vec<frostlang::MarkdownSource> {
-    vec![frostlang::markdown_source!(
+/// The script-author documentation of `ext.http`; see [`frostlang::docs`].
+pub fn docs() -> frostlang::ModuleMarkdown {
+    frostlang::ModuleMarkdown::new(frostlang::markdown_source!(
         "http",
         file = "../docs/http.md"
-    )]
+    ))
 }

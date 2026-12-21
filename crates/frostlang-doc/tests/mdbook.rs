@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{
-    Extension, HostComponent, Importer, ImporterBuilder, MarkdownSource, Stdlib, frost_fn,
+    DocSetInput, Extension, HostComponent, ImporterBuilder, MarkdownSource, ModuleMarkdown, Stdlib,
+    frost_fn,
 };
 use frostlang_doc::mdbook::{Book, render};
 use frostlang_doc::{DocSet, check_extension, check_host};
@@ -62,17 +63,15 @@ fn survey(with_maps: bool) -> Extension {
         .build()
 }
 
-fn geometry_docs() -> Vec<MarkdownSource> {
-    vec![input!("geometry"), input!("geometry.units")]
+fn geometry_docs() -> ModuleMarkdown {
+    ModuleMarkdown::new(input!("geometry")).with_namespace(input!("geometry.units"))
 }
 
-fn survey_docs() -> Vec<MarkdownSource> {
-    vec![
-        input!("survey"),
-        input!("survey.land"),
-        input!("survey.land.plots"),
-        input!("survey.maps"),
-    ]
+fn survey_docs() -> ModuleMarkdown {
+    ModuleMarkdown::new(input!("survey"))
+        .with_namespace(input!("survey.land"))
+        .with_namespace(input!("survey.land.plots"))
+        .with_namespace(input!("survey.maps"))
 }
 
 /// The host component `game`.
@@ -82,16 +81,18 @@ fn game() -> HostComponent {
         .build()
 }
 
-/// The fixture's configuration: `ext.geometry`, `ext.survey` without `maps`, and the host component `game`, each documented.
-fn configuration() -> Arc<Importer> {
-    ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry_docs()))
-        .expect("an empty importer accepts any extension")
-        .with_extension(survey(false).with_docs(survey_docs()))
-        .expect("the extension's name is free")
-        .with_component(game().with_docs([input!("game")]))
-        .expect("the component's name is free")
-        .build()
+fn game_docs() -> ModuleMarkdown {
+    ModuleMarkdown::new(input!("game"))
+}
+
+/// The core's documentation with the complete standard library's.
+fn stdlib_input() -> DocSetInput {
+    DocSetInput::new().with_stdlib(&Stdlib::complete(StdlibConfig::default()))
+}
+
+/// The set of the core and the complete standard library, with the extension documented by `docs`.
+fn set_with_extension(docs: ModuleMarkdown) -> DocSet {
+    DocSet::build(&stdlib_input().with_extension(docs)).expect("the set builds")
 }
 
 /// The host's own page read from `tests/fixtures/mdbook/input/program/<name>.md`, named `name`.
@@ -117,11 +118,24 @@ fn host_pages() -> Vec<MarkdownSource> {
 /// The name of the program the fixture's own pages are about, heading their part of the book.
 const PROGRAM: &str = "fixture";
 
+/// What the fixture's book is built from: `ext.geometry`, `ext.survey`, and the host component `game`, each documented, and the host's pages.
+fn fixture_input() -> DocSetInput {
+    DocSetInput::new()
+        .with_extension(geometry_docs())
+        .with_extension(survey_docs())
+        .with_component(game_docs())
+        .with_host_pages(host_pages())
+}
+
+/// The fixture's set.
+fn fixture_set() -> DocSet {
+    DocSet::build(&fixture_input())
+        .expect("the fixture's documentation builds, its links resolving")
+}
+
 /// The fixture's book.
 fn fixture_book() -> Book {
-    let set = DocSet::from_importer_with_host_pages(&configuration(), &host_pages())
-        .expect("the fixture's documentation assembles, its links resolving");
-    render(&set, "Fixture", PROGRAM)
+    render(&fixture_set(), "Fixture", PROGRAM)
 }
 
 /// The book's file at `path`.
@@ -195,19 +209,23 @@ fn read_tree(root: &Path) -> BTreeMap<String, String> {
 fn the_fixture_s_documentation_passes_its_checks() {
     // So that the golden book shows documentation as it is meant to be written.
     let configurations = [geometry::extension(false)];
-    assert_eq!(check_extension(&geometry_docs(), configurations), Ok(()));
+    assert_eq!(check_extension(geometry_docs(), configurations), Ok(()));
     assert_eq!(
-        check_extension(&survey_docs(), [survey(false), survey(true)]),
+        check_extension(survey_docs(), [survey(false), survey(true)]),
         Ok(())
     );
     // The component's documentation links to the host's pages, so it is checked with them.
     let importer = ImporterBuilder::new()
-        .with_extension(geometry::extension(false).with_docs(geometry_docs()))
+        .with_extension(geometry::extension(false))
         .expect("an empty importer accepts any extension")
-        .with_component(game().with_docs([input!("game")]))
+        .with_component(game())
         .expect("the component's name is free")
         .build();
-    assert_eq!(check_host(&host_pages(), &importer), Ok(()));
+    let input = DocSetInput::new()
+        .with_extension(geometry_docs())
+        .with_component(game_docs())
+        .with_host_pages(host_pages());
+    assert_eq!(check_host(&input, &importer), Ok(()));
 }
 
 #[test]
@@ -247,16 +265,19 @@ fn the_fixture_renders_as_the_golden_book() {
 fn the_book_has_a_page_and_a_contents_entry_for_each_core_document() {
     let book = fixture_book();
     let summary = file(&book, "src/SUMMARY.md");
-    let introduction = frostlang::docs::introduction()
+    let core = DocSetInput::new();
+    let introduction = core
+        .introduction()
         .iter()
         .map(|docs| format!("intro/{}.md", docs.name().replace('.', "/")));
-    let language = frostlang::docs::language()
+    let language = core
+        .language()
         .iter()
         .map(|docs| format!("lang/{}.md", docs.name().replace('.', "/")));
-    let core = std::iter::once("globals.md".to_string())
+    let pages = std::iter::once("globals.md".to_string())
         .chain(introduction)
         .chain(language);
-    for page in core {
+    for page in pages {
         file(&book, &format!("src/{page}"));
         assert!(
             summary.contains(&format!("]({page})")),
@@ -267,15 +288,16 @@ fn the_book_has_a_page_and_a_contents_entry_for_each_core_document() {
 
 #[test]
 fn a_link_to_a_page_about_the_language_leads_to_it() {
-    let page = frostlang::docs::language()[0].name();
+    let page = DocSetInput::new().language()[0].name().to_string();
     let markdown = format!(
         r"# Linking
 
 To [the page](frost:lang.{page}).
 "
     );
-    let set = DocSet::complete(&[vec![MarkdownSource::new("linking", "a test", markdown)]])
-        .expect("the set assembles, the link resolving");
+    let set = set_with_extension(ModuleMarkdown::new(MarkdownSource::new(
+        "linking", "a test", markdown,
+    )));
     let book = render(&set, "Linking", PROGRAM);
     let expected = format!("[the page](../lang/{}.md)", page.replace('.', "/"));
     let linking = file(&book, "src/ext/linking.md");
@@ -307,8 +329,9 @@ Units of measure.
 
 The degrees in a full turn.
 ";
-    let set = DocSet::complete(&[vec![MarkdownSource::new("kinds", "a test", markdown)]])
-        .expect("the set assembles");
+    let set = set_with_extension(ModuleMarkdown::new(MarkdownSource::new(
+        "kinds", "a test", markdown,
+    )));
     let book = render(&set, "Kinds", PROGRAM);
     let page = file(&book, "src/ext/kinds.md");
     let headings: Vec<&str> = page
@@ -328,7 +351,7 @@ The degrees in a full turn.
 
 #[test]
 fn a_link_to_a_section_of_a_page_leads_to_its_heading_s_anchor() {
-    let set = DocSet::complete(&[]).expect("the core's documentation assembles");
+    let set = DocSet::build(&stdlib_input()).expect("the core's documentation builds");
     let (page, name) = set
         .language()
         .iter()
@@ -340,8 +363,9 @@ fn a_link_to_a_section_of_a_page_leads_to_its_heading_s_anchor() {
 To [the rule](frost:lang.{page}#{name}).
 "
     );
-    let set = DocSet::complete(&[vec![MarkdownSource::new("linking", "a test", markdown)]])
-        .expect("the set assembles, the link resolving");
+    let set = set_with_extension(ModuleMarkdown::new(MarkdownSource::new(
+        "linking", "a test", markdown,
+    )));
     let book = render(&set, "Linking", PROGRAM);
     let page_file = format!("lang/{}.md", page.replace('.', "/"));
     let expected = format!("[the rule](../{page_file}#section.{name})");
@@ -368,16 +392,13 @@ fn part_headings(summary: &str) -> Vec<&str> {
 
 #[test]
 fn the_host_s_pages_are_a_part_headed_by_the_program_after_the_language_reference() {
-    // A configuration with a standard library module, so that its part follows the host's.
-    let importer = ImporterBuilder::new()
-        .with_stdlib(Stdlib::contained(StdlibConfig::default()))
-        .with_component(game().with_docs([input!("game")]))
-        .expect("the component's name is free")
-        .with_extension(geometry::extension(false).with_docs(geometry_docs()))
-        .expect("the extension's name is free")
-        .build();
-    let set =
-        DocSet::from_importer_with_host_pages(&importer, &host_pages()).expect("the set assembles");
+    // With a standard library module, so that its part follows the host's.
+    let input = DocSetInput::new()
+        .with_stdlib(&Stdlib::contained(StdlibConfig::default()))
+        .with_component(game_docs())
+        .with_extension(geometry_docs())
+        .with_host_pages(host_pages());
+    let set = DocSet::build(&input).expect("the set builds");
     let book = render(&set, "Fixture", "my-program");
     let summary = file(&book, "src/SUMMARY.md");
     assert_eq!(
@@ -416,9 +437,7 @@ fn the_host_s_pages_are_a_part_headed_by_the_program_after_the_language_referenc
 
 #[test]
 fn the_program_s_name_heading_its_part_is_escaped() {
-    let set = DocSet::from_importer_with_host_pages(&configuration(), &host_pages())
-        .expect("the set assembles");
-    let book = render(&set, "Fixture", "*not emphasis*");
+    let book = render(&fixture_set(), "Fixture", "*not emphasis*");
     let summary = file(&book, "src/SUMMARY.md");
     assert!(
         summary.contains("# \\*not emphasis\\*\n"),
@@ -428,8 +447,11 @@ fn the_program_s_name_heading_its_part_is_escaped() {
 
 #[test]
 fn a_book_without_host_pages_has_no_program_part() {
+    let input = stdlib_input()
+        .with_extension(geometry_docs())
+        .with_extension(survey_docs());
     let book = render(
-        &DocSet::complete(&[geometry_docs(), survey_docs()]).expect("the set assembles"),
+        &DocSet::build(&input).expect("the set builds"),
         "Fixture",
         "unused",
     );
@@ -476,7 +498,7 @@ fn a_host_page_and_a_component_of_one_name_each_have_a_page() {
 
 #[test]
 fn the_book_s_title_reads_back_from_its_configuration() {
-    let set = DocSet::complete(&[]).expect("the core's documentation assembles");
+    let set = DocSet::build(&DocSetInput::new()).expect("the core's documentation builds");
     for title in [
         "Plain",
         r#"Quote " and backslash \"#,
@@ -668,10 +690,14 @@ fn mdbook_shows_code_and_text_as_written() {
     let survey = main_content(&built.html("ext/survey.md")).to_string();
     assert!(
         !survey.contains("<ol"),
-        "the text of an unavailable link is no list's number:\n{survey}"
+        "the text of a link beginning with a number is no list's number:\n{survey}"
     );
     assert!(
-        survey.contains("<code>maps.find</code>"),
-        "code beside the code of an unavailable link reads as written:\n{survey}"
+        survey.contains("<code>.find</code>"),
+        "code as a link's text reads as written:\n{survey}"
+    );
+    assert!(
+        survey.contains("<code>std.time</code>"),
+        "an unavailable link's code joins the code before it, as written:\n{survey}"
     );
 }

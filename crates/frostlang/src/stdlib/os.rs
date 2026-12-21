@@ -41,7 +41,10 @@ pub fn os() -> StdlibModule {
         .value("platform", platform())
         .value("arch", Value::from(std::env::consts::ARCH))
         .build()
-        .with_docs([crate::markdown_source!("os", file = "os.md")])
+        .with_docs(crate::ModuleMarkdown::new(crate::markdown_source!(
+            "os",
+            file = "os.md"
+        )))
 }
 
 /// The operating system's name,

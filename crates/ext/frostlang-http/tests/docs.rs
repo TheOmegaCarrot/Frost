@@ -7,7 +7,7 @@ use crate::common::runtime;
 #[test]
 fn the_documentation_passes_its_check() {
     let configuration = extension(HttpConfig::new(runtime()));
-    if let Err(error) = frostlang_doc::check_extension(&docs(), [configuration]) {
+    if let Err(error) = frostlang_doc::check_extension(docs(), [configuration]) {
         panic!("{error}");
     }
 }

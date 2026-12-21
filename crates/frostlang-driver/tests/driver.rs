@@ -14,9 +14,9 @@ use frostlang::compile::{
 };
 #[cfg(feature = "docs")]
 use frostlang::stdlib::StdlibConfig;
-use frostlang::{Extension, ImporterBuilder, MarkdownSource, Value, VmRuntimeConfiguration, image};
+use frostlang::{DocSetInput, Extension, ImporterBuilder, Value, VmRuntimeConfiguration, image};
 #[cfg(feature = "docs")]
-use frostlang::{Importer, Stdlib};
+use frostlang::{MarkdownSource, ModuleMarkdown, Stdlib};
 use frostlang_driver::{Driver, Exit, ReplSettings};
 use frostlang_repl::{
     Frontend, InvalidName, MetacommandSpec, ReplError, ScriptedFrontend, Transcript,
@@ -2512,36 +2512,19 @@ fn a_repl_session_shows_no_lint() {
 
 // --- Documentation ---
 
-/// A driver named `greeter`, with the [`documented_importer`].
+/// A driver named `greeter`, documenting what `input` gives.
 #[cfg(feature = "docs")]
-fn documented_driver(greet_docs: &str) -> Driver {
-    Driver::new()
-        .with_name("greeter")
-        .with_importer(documented_importer(greet_docs))
+fn documented_driver(input: impl Fn() -> DocSetInput + Send + Sync + 'static) -> Driver {
+    Driver::new().with_name("greeter").with_docs(input)
 }
 
-/// An importer holding the contained standard library, `ext.greet`, documented by `greet_docs`,
-/// and `ext.bare`, undocumented.
+/// What `greeter` documents: the contained standard library, and `ext.greet`, documented by `greet_docs`.
 #[cfg(feature = "docs")]
-fn documented_importer(greet_docs: &str) -> Arc<Importer> {
-    let greet = Extension::builder("greet")
-        .value("greeting", Value::from("hello"))
-        .build()
-        .with_docs([MarkdownSource::new(
-            "greet",
-            "the greet docs",
-            greet_docs.to_string(),
-        )]);
-    let bare = Extension::builder("bare")
-        .value("answer", Value::Int(42))
-        .build();
-    ImporterBuilder::new()
-        .with_stdlib(Stdlib::contained(StdlibConfig::default()))
-        .with_extension(greet)
-        .expect("an empty importer accepts any extension")
-        .with_extension(bare)
-        .expect("each extension has its own name")
-        .build()
+fn greeter_input(greet_docs: &str) -> DocSetInput {
+    let greet = MarkdownSource::new("greet", "the greet docs", greet_docs.to_string());
+    DocSetInput::new()
+        .with_stdlib(&Stdlib::contained(StdlibConfig::default()))
+        .with_extension(ModuleMarkdown::new(greet))
 }
 
 /// A directory named `name` in the tests' scratch directory, not yet existing.
@@ -2564,10 +2547,10 @@ A greeting.
 
 #[cfg(feature = "docs")]
 #[test]
-fn docs_writes_the_book_of_the_importer() {
+fn docs_writes_the_book_of_what_with_docs_gives() {
     let output = scratch_directory("docs-book");
     let ran = run_configured(
-        documented_driver(GREET_DOCS),
+        documented_driver(|| greeter_input(GREET_DOCS)),
         |_| {},
         &["docs", "-o", &output],
     );
@@ -2586,11 +2569,7 @@ fn docs_writes_the_book_of_the_importer() {
     }
     assert!(
         !summary.contains("std/fs.md"),
-        "a module the importer lacks is left out: {summary}"
-    );
-    assert!(
-        !summary.contains("ext/bare.md"),
-        "a module without documentation is left out: {summary}"
+        "a module the input lacks is left out: {summary}"
     );
     let configuration =
         fs::read_to_string(output.join("book.toml")).expect("the book has a configuration");
@@ -2601,12 +2580,14 @@ fn docs_writes_the_book_of_the_importer() {
 }
 
 /// A page about the `greeter` program, linking to `ext.greet` and to a section of its page under it.
+#[cfg(feature = "docs")]
 const RUNNING_PAGE: &str = r"# Running greeter
 
 How `greeter` runs a script, with [`ext.greet`] at hand, and [its arguments](frost:host.running.arguments#order).
 ";
 
 /// The page under `running`.
+#[cfg(feature = "docs")]
 const ARGUMENTS_PAGE: &str = r"# Arguments
 
 What a script is given.
@@ -2617,6 +2598,7 @@ As written.
 ";
 
 /// The host pages of `greeter`: `running`, and `running.arguments` under it.
+#[cfg(feature = "docs")]
 fn greeter_pages() -> Vec<MarkdownSource> {
     vec![
         MarkdownSource::new("running", "the running page", RUNNING_PAGE),
@@ -2624,11 +2606,17 @@ fn greeter_pages() -> Vec<MarkdownSource> {
     ]
 }
 
+/// What `greeter` documents, its host pages included.
+#[cfg(feature = "docs")]
+fn greeter_with_pages() -> DocSetInput {
+    greeter_input(GREET_DOCS).with_host_pages(greeter_pages())
+}
+
 #[cfg(feature = "docs")]
 #[test]
 fn docs_writes_the_host_pages_under_the_program_s_name() {
     let output = scratch_directory("docs-host-pages");
-    let driver = documented_driver(GREET_DOCS).with_host_pages(greeter_pages());
+    let driver = documented_driver(greeter_with_pages);
     let ran = run_configured(driver, |_| {}, &["docs", "-o", &output]);
     assert_eq!(ran.exit, Exit::Success, "{ran:?}");
     assert_eq!(ran.stderr, "", "{ran:?}");
@@ -2666,11 +2654,12 @@ fn docs_writes_the_host_pages_under_the_program_s_name() {
 
 #[cfg(feature = "docs")]
 #[test]
-fn docs_with_host_pages_failing_their_check_fail_and_write_nothing() {
+fn docs_with_host_pages_that_do_not_build_fail_and_write_nothing() {
     let output = scratch_directory("docs-host-pages-broken");
     // `running.arguments` comes before its parent.
-    let pages = greeter_pages().into_iter().rev().collect();
-    let driver = documented_driver(GREET_DOCS).with_host_pages(pages);
+    let driver = documented_driver(|| {
+        greeter_input(GREET_DOCS).with_host_pages(greeter_pages().into_iter().rev())
+    });
     let ran = run_configured(driver, |_| {}, &["docs", "-o", &output]);
     assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(
@@ -2681,13 +2670,44 @@ fn docs_with_host_pages_failing_their_check_fail_and_write_nothing() {
 }
 
 #[test]
-fn host_pages_leave_running_a_script_unchanged() {
-    // Giving host pages does not change how a script runs, whether or not the `docs` feature is on.
-    let file = script("host-pages-run.frst", "print('ran')");
-    let driver = Driver::new().with_host_pages(greeter_pages());
+fn what_to_document_is_gathered_only_for_the_docs_subcommand() {
+    // Running a script never calls the function, whether or not the `docs` feature is on.
+    let file = script("docs-gathered-lazily.frst", "print('ran')");
+    let driver =
+        Driver::new().with_docs(|| -> DocSetInput { panic!("running a script gathers no docs") });
     let ran = run_configured(driver, |_| {}, &[&file]);
     assert_eq!(ran.exit, Exit::Success, "{ran:?}");
     assert_eq!(ran.stdout, "ran\n", "{ran:?}");
+}
+
+#[cfg(feature = "docs")]
+#[test]
+fn docs_makes_no_importer_and_runs_no_example() {
+    let output = scratch_directory("docs-no-importer");
+    // An example the documentation's checks would fail: building the documentation never runs it.
+    let page = MarkdownSource::new(
+        "sums",
+        "the sums page",
+        r"# Sums
+
+Adding numbers.
+
+```frost
+1 + 1
+#= {result: 3}
+```
+",
+    );
+    let driver = Driver::new()
+        .with_importer_for(|_| panic!("the docs subcommand makes no importer"))
+        .with_docs(move || DocSetInput::new().with_host_pages([page.clone()]));
+    let ran = run_configured(driver, |_| {}, &["docs", "-o", &output]);
+    assert_eq!(ran.exit, Exit::Success, "{ran:?}");
+    assert_eq!(ran.stderr, "", "{ran:?}");
+    assert!(
+        Path::new(&output).join("src/program/sums.md").is_file(),
+        "the page is written: {ran:?}"
+    );
 }
 
 #[cfg(not(feature = "docs"))]
@@ -2699,13 +2719,14 @@ fn without_the_docs_feature_there_is_no_docs_subcommand() {
 
 #[cfg(feature = "docs")]
 #[test]
-fn docs_failing_their_check_fail_and_write_nothing() {
+fn docs_that_do_not_build_fail_and_write_nothing() {
     let output = scratch_directory("docs-broken");
     let broken = r"# Greet
 
 Greetings, with [`farewell`].
 ";
-    let ran = run_configured(documented_driver(broken), |_| {}, &["docs", "-o", &output]);
+    let driver = documented_driver(move || greeter_input(broken));
+    let ran = run_configured(driver, |_| {}, &["docs", "-o", &output]);
     assert_eq!(ran.exit, Exit::Failed, "{ran:?}");
     assert!(
         ran.stderr.starts_with("error: ") && ran.stderr.contains("farewell"),
@@ -2716,8 +2737,30 @@ Greetings, with [`farewell`].
 
 #[cfg(feature = "docs")]
 #[test]
+fn docs_documents_the_language_alone_by_default() {
+    let output = scratch_directory("docs-default");
+    let ran = run_configured(Driver::new(), |_| {}, &["docs", "-o", &output]);
+    assert_eq!(ran.exit, Exit::Success, "{ran:?}");
+    let summary = fs::read_to_string(Path::new(&output).join("src/SUMMARY.md"))
+        .expect("the book has a summary");
+    for page in ["](intro/", "](lang/", "](globals.md)"] {
+        assert!(
+            summary.contains(page),
+            "the book holds the language's documentation, linking `{page}`: {summary}"
+        );
+    }
+    for part in ["](std/", "](ext/", "](program/", "](host/"] {
+        assert!(
+            !summary.contains(part),
+            "without `with_docs`, the book documents no module and no host page, but links `{part}`: {summary}"
+        );
+    }
+}
+
+#[cfg(feature = "docs")]
+#[test]
 fn docs_needs_an_output() {
-    let ran = run_configured(documented_driver(GREET_DOCS), |_| {}, &["docs"]);
+    let ran = run_configured(documented_driver(greeter_with_pages), |_| {}, &["docs"]);
     assert_eq!(ran.exit, Exit::UsageError, "{ran:?}");
     assert!(ran.stderr.contains("--output"), "{ran:?}");
 }
@@ -2729,7 +2772,7 @@ fn docs_into_an_unwritable_directory_is_a_usage_error() {
     let file = script("docs-in-the-way", "");
     let output = format!("{file}/book");
     let ran = run_configured(
-        documented_driver(GREET_DOCS),
+        documented_driver(greeter_with_pages),
         |_| {},
         &["docs", "-o", &output],
     );
@@ -2774,7 +2817,7 @@ fn docs_format_book_writes_the_book_as_the_default_does() {
         ["docs", "-o", &by_default].as_slice(),
         ["docs", "--format", "book", "-o", &as_book].as_slice(),
     ] {
-        let driver = documented_driver(GREET_DOCS).with_host_pages(greeter_pages());
+        let driver = documented_driver(greeter_with_pages);
         let ran = run_configured(driver, |_| {}, args);
         assert_eq!(ran.exit, Exit::Success, "{args:?}: {ran:?}");
         assert_eq!(ran.stderr, "", "{args:?}: {ran:?}");
@@ -2807,7 +2850,7 @@ fn docs_format_frost_writes_a_module_exporting_the_set_s_frost_form() {
     let output = scratch_path("docs-format-frost.frst");
     // The module replaces whatever the file held, here something that does not compile.
     fs::write(&output, "def broken = (").unwrap();
-    let driver = documented_driver(GREET_DOCS).with_host_pages(greeter_pages());
+    let driver = documented_driver(greeter_with_pages);
     let ran = run_configured(
         driver,
         |_| {},
@@ -2817,13 +2860,9 @@ fn docs_format_frost_writes_a_module_exporting_the_set_s_frost_form() {
     assert_eq!(ran.stderr, "", "{ran:?}");
     assert_eq!(ran.stdout, "", "{ran:?}");
 
-    // The set the book holds: the importer's documentation and the host pages.
-    // What the module holds, and its shape, are frostlang-doc's to test.
-    let set = frostlang_doc::DocSet::from_importer_with_host_pages(
-        &documented_importer(GREET_DOCS),
-        &greeter_pages(),
-    )
-    .expect("the documentation passes its checks");
+    // The set of what the driver documents. What the module holds, and its shape, are frostlang-doc's to test.
+    let set =
+        frostlang_doc::DocSet::build(&greeter_with_pages()).expect("the documentation builds");
     let written = fs::read_to_string(&output).expect("the module is written");
     assert!(
         written == frostlang_doc::frost_module::render(&set),
@@ -2841,7 +2880,7 @@ fn docs_short_format_option_is_format() {
         ["docs", "--format", "frost", "-o", &long],
         ["docs", "-f", "frost", "-o", &short],
     ] {
-        let driver = documented_driver(GREET_DOCS).with_host_pages(greeter_pages());
+        let driver = documented_driver(greeter_with_pages);
         let ran = run_configured(driver, |_| {}, &args);
         assert_eq!(ran.exit, Exit::Success, "{args:?}: {ran:?}");
         assert_eq!(ran.stderr, "", "{args:?}: {ran:?}");
@@ -2857,11 +2896,12 @@ fn docs_short_format_option_is_format() {
 
 #[cfg(feature = "docs")]
 #[test]
-fn docs_format_frost_with_documentation_failing_its_check_fails_and_writes_nothing() {
+fn docs_format_frost_with_documentation_that_does_not_build_fails_and_writes_nothing() {
     let output = scratch_path("docs-format-frost-broken.frst");
     // `running.arguments` comes before its parent.
-    let pages = greeter_pages().into_iter().rev().collect();
-    let driver = documented_driver(GREET_DOCS).with_host_pages(pages);
+    let driver = documented_driver(|| {
+        greeter_input(GREET_DOCS).with_host_pages(greeter_pages().into_iter().rev())
+    });
     let ran = run_configured(
         driver,
         |_| {},
@@ -2882,7 +2922,7 @@ fn docs_format_frost_to_an_unwritable_file_is_a_usage_error() {
     let file = script("docs-format-frost-in-the-way", "");
     let output = format!("{file}/docs.frst");
     let ran = run_configured(
-        documented_driver(GREET_DOCS),
+        documented_driver(greeter_with_pages),
         |_| {},
         &["docs", "--format", "frost", "-o", &output],
     );
@@ -2896,7 +2936,7 @@ fn docs_with_an_unknown_format_is_a_usage_error() {
     for format in ["html", ""] {
         let output = scratch_directory("docs-format-unknown");
         let ran = run_configured(
-            documented_driver(GREET_DOCS),
+            documented_driver(greeter_with_pages),
             |_| {},
             &["docs", "--format", format, "-o", &output],
         );

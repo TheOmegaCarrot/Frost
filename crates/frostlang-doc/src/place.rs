@@ -69,12 +69,12 @@ impl fmt::Display for DocumentId {
 // as in `References` and the Frost form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PageFamily {
-    /// The introduction to the language, for a newcomer (see [`frostlang::docs::introduction`]).
+    /// The introduction to the language, for a newcomer (see [`DocSetInput::introduction`](frostlang::DocSetInput::introduction)).
     Introduction,
-    /// The language's reference (see [`frostlang::docs::language`]).
+    /// The language's reference (see [`DocSetInput::language`](frostlang::DocSetInput::language)).
     Language,
     /// The host's own pages, about the program that runs scripts
-    /// (see [`DocSet::from_importer_with_host_pages`](crate::DocSet::from_importer_with_host_pages)).
+    /// (see [`DocSetInput::with_host_pages`](frostlang::DocSetInput::with_host_pages)).
     Host,
 }
 

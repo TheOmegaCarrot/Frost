@@ -49,6 +49,7 @@ mod global_values;
 mod identifier_like;
 mod if_expressions;
 mod image;
+mod importer_modules;
 mod index_expressions;
 mod jump_retarget;
 mod lambda_behavior;

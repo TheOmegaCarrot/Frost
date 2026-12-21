@@ -119,14 +119,6 @@ impl<'a> Contents<'a> {
         walker.blocks(body, top);
         walker.contents
     }
-
-    /// The path of every entry and the name of every type.
-    pub(crate) fn documented(&self) -> impl Iterator<Item = &'a str> + '_ {
-        self.entries
-            .iter()
-            .map(|entry| entry.path)
-            .chain(self.types.iter().copied())
-    }
 }
 
 #[derive(Clone, Copy, Default)]

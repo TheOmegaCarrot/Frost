@@ -292,7 +292,7 @@ fn summary(set: &DocSet, program: &str) -> String {
 ///
 /// Indenting an entry by its depth nests it under the nearest less indented entry before it,
 /// which is its parent, since its parent comes just before its parent's other descendants:
-/// for a page, by the rule for the order of a family's pages, which a set holds (see [`DocSet::from_importer_with_host_pages`]);
+/// for a page, by the rule for the order of a family's pages, which a set holds (see [`DocSet::build`]);
 /// for a namespace, by path order, in which each namespace comes just before those within it.
 fn depth(document: &DocumentId, namespaces: &BTreeMap<&str, BTreeSet<&str>>) -> usize {
     match document {

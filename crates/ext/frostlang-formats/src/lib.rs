@@ -96,21 +96,39 @@ pub fn extension(formats: Formats) -> Extension {
             extension.module("u64", uint64::module)
         })
         .build()
-        .with_docs(docs())
 }
 
-/// The script-author documentation of `ext.formats`, which [`extension`] attaches;
-/// see [`frostlang::docs`]. It documents every format, compiled in or not.
-pub fn docs() -> Vec<frostlang::MarkdownSource> {
-    vec![
-        frostlang::markdown_source!("formats", file = "../docs/formats.md"),
-        frostlang::markdown_source!("formats.cbor", file = "../docs/formats.cbor.md"),
-        frostlang::markdown_source!("formats.json", file = "../docs/formats.json.md"),
-        frostlang::markdown_source!("formats.msgpack", file = "../docs/formats.msgpack.md"),
-        frostlang::markdown_source!("formats.toml", file = "../docs/formats.toml.md"),
-        frostlang::markdown_source!("formats.u64", file = "../docs/formats.u64.md"),
-        frostlang::markdown_source!("formats.yaml", file = "../docs/formats.yaml.md"),
-    ]
+/// The script-author documentation of `ext.formats`; see [`frostlang::docs`].
+/// It documents every format, compiled in or not.
+pub fn docs() -> frostlang::ModuleMarkdown {
+    frostlang::ModuleMarkdown::new(frostlang::markdown_source!(
+        "formats",
+        file = "../docs/formats.md"
+    ))
+    .with_namespace(frostlang::markdown_source!(
+        "formats.cbor",
+        file = "../docs/formats.cbor.md"
+    ))
+    .with_namespace(frostlang::markdown_source!(
+        "formats.json",
+        file = "../docs/formats.json.md"
+    ))
+    .with_namespace(frostlang::markdown_source!(
+        "formats.msgpack",
+        file = "../docs/formats.msgpack.md"
+    ))
+    .with_namespace(frostlang::markdown_source!(
+        "formats.toml",
+        file = "../docs/formats.toml.md"
+    ))
+    .with_namespace(frostlang::markdown_source!(
+        "formats.u64",
+        file = "../docs/formats.u64.md"
+    ))
+    .with_namespace(frostlang::markdown_source!(
+        "formats.yaml",
+        file = "../docs/formats.yaml.md"
+    ))
 }
 
 /// A data format the extension can provide, as a module of `ext.formats`;
