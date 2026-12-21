@@ -36,6 +36,10 @@ A generator.
 
 An Int, as `x`.
 
+```frost signature
+rng.int()
+```
+
 ```frost
 1
 #= {result: 1}
@@ -67,8 +71,10 @@ See [`seed`] and *more*.
                     body: [{
                         kind: 'entry',
                         path: 'rng.int',
+                        item_kind: 'function',
                         summary: [{kind: 'text', text: 'An Int, as '}, {kind: 'code', code: 'x'}, {kind: 'text', text: '.'}],
                         body: [
+                            {kind: 'signature', path: 'rng.int', forms: [{parameters: [], rest: null}]},
                             {kind: 'example', code: '1', expect: {result: 1}},
                             {kind: 'example', code: 'x', expect: null},
                             {
@@ -274,6 +280,56 @@ dig(collection, ...keys)
 }
 
 #[test]
+fn an_entry_holds_the_kind_of_item_it_documents() {
+    let markdown = r"# Title
+
+Summary.
+
+## `double`
+
+Doubles a number.
+
+```frost signature
+fixture.double(n)
+```
+
+## `units` {.namespace}
+
+Units of measure.
+
+## `full_turn`
+
+The degrees in a full turn.
+";
+    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
+        .expect("the module reads");
+    let value = to_value(&module).expect("the module serializes");
+    // The keys compared whole, so that `item_kind` is beside the entry's other keys, not in place of one.
+    let source = r"
+        def kinds = doc.body @ map(fn entry -> [entry.path, entry.item_kind])
+        def keys_of_each = doc.body @ map(keys)
+        [kinds, keys_of_each]
+    ";
+    let result = run_with_doc(source, value);
+    let expected = run_with_doc(
+        r"
+            def entry_keys = ['body', 'item_kind', 'kind', 'path', 'summary']
+            [
+                [['double', 'function'], ['units', 'namespace'], ['full_turn', 'constant']],
+                [entry_keys, entry_keys, entry_keys],
+            ]
+        ",
+        Value::Null,
+    );
+    assert_eq!(
+        result,
+        expected,
+        "each entry's `item_kind` is its kind's name in snake case, but the kinds and keys were {}",
+        result.to_pretty_string()
+    );
+}
+
+#[test]
 fn an_expectation_takes_the_form_of_its_written_map() {
     // Each expectation, and the Frost Map it must equal exactly: no key more, none fewer.
     // The Map has the keys and shape of a written expectation,
@@ -345,6 +401,7 @@ To [`ext.missing`] and [`double`].
                             {
                                 kind: 'entry',
                                 path: 'double',
+                                item_kind: 'function',
                                 summary: [
                                     {kind: 'text'},
                                     {kind: 'link', target: {kind: 'frost', path: 'units.half', disambiguator: null, target: (half)}},
@@ -374,7 +431,7 @@ To [`ext.missing`] and [`double`].
                     {target: {kind: 'document', document: (geometry)}, item_kind: null},
                     {target: {kind: 'entry', path: 'double'}, item_kind: 'function'},
                     {target: (half), item_kind: 'function'},
-                    {target: {kind: 'entry', path: 'origin'}, item_kind: 'opaque'},
+                    {target: {kind: 'entry', path: 'origin'}, item_kind: 'constant'},
                     {target: {kind: 'type', name: 'pen'}, item_kind: null},
                     ..._
                 ],
@@ -391,6 +448,31 @@ To [`ext.missing`] and [`double`].
         result,
         Value::from("matched"),
         "the set's Frost form is Maps of documents with their identities, the index, and the references, but was {}",
+        result.to_pretty_string()
+    );
+}
+
+#[test]
+fn every_index_record_is_a_target_and_an_item_kind() {
+    let importer = ImporterBuilder::new()
+        .with_extension(geometry::extension(false).with_docs(geometry::docs("")))
+        .expect("an empty importer accepts any extension")
+        .build();
+    let set = DocSet::from_importer(&importer).expect("the set assembles");
+    let value = to_value(&set).expect("the set serializes");
+    // Records of every kind of target, whatever the enum behind them, share one shape.
+    let source = r"
+        def shapes = doc.index @ map(fn record -> [record.target.kind, keys(record)])
+        def target_kinds = shapes @ map(fn shape -> shape[0]) @ unique() @ sorted()
+        def odd = shapes @ filter(fn shape -> shape[1] != ['item_kind', 'target'])
+        [target_kinds, odd]
+    ";
+    let result = run_with_doc(source, value);
+    let expected = run_with_doc(r"[['document', 'entry', 'type'], []]", Value::Null);
+    assert_eq!(
+        result,
+        expected,
+        "a record of a document, an entry, or a type is a Map of exactly `target` and `item_kind`, but was {}",
         result.to_pretty_string()
     );
 }

@@ -3,9 +3,9 @@
 use frostlang::is_identifier_like_and_not_keyword;
 
 use crate::expect;
-use crate::ingest::{FROST_SCHEME, ILLUSTRATIVE, SIGNATURE, TESTED, TYPE_CLASS};
+use crate::ingest::{FROST_SCHEME, ILLUSTRATIVE, NAMESPACE_CLASS, SIGNATURE, TESTED, TYPE_CLASS};
 use crate::ir::written_section_link;
-use crate::{Alignment, Block, CallForm, Disambiguator, Document, Inline, LinkTarget};
+use crate::{Alignment, Block, CallForm, Disambiguator, Document, Inline, ItemKind, LinkTarget};
 
 impl Document {
     /// This document as Markdown.
@@ -21,8 +21,8 @@ impl Document {
 
 /// How the heading of an entry, a type, or a section is spelled: everything else in a document has one spelling.
 pub(crate) trait Headings {
-    /// The heading text of the entry at `path`.
-    fn entry_heading(&self, path: &str) -> String;
+    /// The heading text of the entry at `path`, documenting an item of `item_kind`.
+    fn entry_heading(&self, path: &str, item_kind: ItemKind) -> String;
     /// The heading text of the type named `name`.
     fn type_heading(&self, name: &str) -> String;
     /// The heading text of a section whose title is written `title`, and whose name is `name`, if it has one.
@@ -33,8 +33,12 @@ pub(crate) trait Headings {
 pub(crate) struct CanonicalHeadings;
 
 impl Headings for CanonicalHeadings {
-    fn entry_heading(&self, path: &str) -> String {
-        heading_code_span(path)
+    fn entry_heading(&self, path: &str, item_kind: ItemKind) -> String {
+        match item_kind {
+            ItemKind::Namespace => format!("{} {{.{NAMESPACE_CLASS}}}", heading_code_span(path)),
+            // No mark: a Function's entry is known by its signature, a constant's by having neither signature nor mark.
+            ItemKind::Function | ItemKind::Constant => heading_code_span(path),
+        }
     }
 
     fn type_heading(&self, name: &str) -> String {
@@ -105,10 +109,11 @@ fn blocks(chunks: &mut Vec<String>, body: &[Block], level: usize, headings: &dyn
             }
             Block::Entry {
                 path,
+                item_kind,
                 summary,
                 body,
             } => {
-                let title = headings.entry_heading(path);
+                let title = headings.entry_heading(path, *item_kind);
                 documented_item(chunks, level + 1, &title, summary, body, headings);
             }
             Block::Type {

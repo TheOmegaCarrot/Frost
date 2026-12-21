@@ -6,7 +6,8 @@
 use frostlang::Arity;
 use frostlang::bytecode::GLOBAL_NAMES;
 
-use crate::items::{ItemKind, Items};
+use crate::ItemKind;
+use crate::items::Items;
 
 #[test]
 fn every_global_is_a_function_with_its_arity() {

@@ -355,6 +355,87 @@ B.
 }
 
 #[test]
+fn an_entry_whose_kind_is_unclear_or_wrong_for_its_place_is_rejected() {
+    check(
+        &[
+            in_body(
+                "signature on a namespace",
+                r"## `units` {.namespace}
+
+Units.
+
+```frost signature
+units()
+```
+",
+                "documents a namespace, which has no signature",
+                5,
+                1,
+            ),
+            in_body(
+                "member without a signature",
+                r"## `rng` {.type}
+
+A generator.
+
+### `rng.int`
+
+An Int.
+",
+                "a member of the type `rng` is a method",
+                5,
+                1,
+            ),
+            in_body(
+                "member marked as a namespace",
+                r"## `rng` {.type}
+
+A generator.
+
+### `rng.parts` {.namespace}
+
+Its parts.
+",
+                "a member of the type `rng` is a method",
+                5,
+                1,
+            ),
+            in_body(
+                "namespace mark on a section",
+                r"## Units {.namespace}
+
+Units.
+",
+                "`{.namespace}` marks an entry",
+                1,
+                1,
+            ),
+            in_body(
+                "namespace and type marks together",
+                r"## `rng` {.type .namespace}
+
+A generator.
+",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+            in_body(
+                "one-character token after the namespace class",
+                r"## `units` {.namespace x}
+
+Units.
+",
+                "only attribute is `{.type}`",
+                1,
+                1,
+            ),
+        ],
+        read_module,
+    );
+}
+
+#[test]
 fn a_page_with_an_entry_or_type_is_rejected() {
     check(
         &[
@@ -377,6 +458,16 @@ A.
 A.
 ",
                 "a page documents no types",
+                1,
+                1,
+            ),
+            in_body(
+                "namespace entry",
+                r"## `units` {.namespace}
+
+A.
+",
+                "a page documents no entries",
                 1,
                 1,
             ),

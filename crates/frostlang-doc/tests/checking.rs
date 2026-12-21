@@ -26,7 +26,7 @@ fn complete_documentation_passes() {
 
 #[test]
 fn a_namespace_and_a_constant_may_have_entries() {
-    let more = r"## `units`
+    let more = r"## `units` {.namespace}
 
 Conversions.
 
@@ -48,6 +48,10 @@ A shape.
 ### `shape.area`
 
 Its area.
+
+```frost signature
+shape.area()
+```
 ";
     let checked = check_extension(&geometry::docs(more), [geometry::extension(false)]);
     assert_eq!(checked, Ok(()));
@@ -282,6 +286,10 @@ pen.ink()
 ### `pen.erase`
 
 Not in the module's `pen`.
+
+```frost signature
+pen.erase()
+```
 ",
     );
     let failures = failures(check_extension(&[docs], [geometry::extension(false)]));

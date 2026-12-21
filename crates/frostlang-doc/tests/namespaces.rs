@@ -396,6 +396,10 @@ A length.
 ### `meter.length`
 
 Its length.
+
+```frost signature
+meter.length()
+```
 ";
     DocSet::complete(&[split("", meter)])
         .expect("the type and its members are in the document of `units`");

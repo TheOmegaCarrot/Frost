@@ -105,9 +105,17 @@ A pen, a bundle the module holds.
 
 The pen's ink.
 
+```frost signature
+pen.ink()
+```
+
 ### `pen.erase`
 
 Not in the configuration's `pen`.
+
+```frost signature
+pen.erase()
+```
 
 ## `shape` {.type}
 
@@ -116,6 +124,10 @@ A kind of value, not in the module.
 ### `shape.area`
 
 Its area.
+
+```frost signature
+shape.area()
+```
 ",
     );
     let importer = ImporterBuilder::new()

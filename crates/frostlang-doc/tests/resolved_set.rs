@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use frostlang::{Extension, ImporterBuilder, MarkdownSource, Value, frost_fn};
 use frostlang_doc::{
-    Block, Disambiguator, DocSet, Document, DocumentId, Inline, ItemKind, LinkTarget, PageFamily,
-    Problem, Resolution, ResolvedLink, Target,
+    Block, Disambiguator, DocSet, Document, DocumentId, IndexRecord, Inline, ItemKind, LinkTarget,
+    PageFamily, Problem, Resolution, ResolvedLink, Target,
 };
 
 use crate::geometry::{self, failures};
@@ -244,7 +244,7 @@ const MORE_ITEMS: &str = r"## `full_turn`
 
 The degrees in a full turn.
 
-## `units`
+## `units` {.namespace}
 
 Units of measure.
 
@@ -255,70 +255,115 @@ A kind of value, not in the module.
 ### `shape.area`
 
 Its area.
+
+```frost signature
+shape.area()
+```
 ";
 
-#[test]
-fn a_set_from_an_importer_records_the_kind_of_each_entry_s_item() {
-    let set = configured(MORE_ITEMS);
-    let pen = Target::Type {
-        document: geometry_document(),
-        name: "pen".to_string(),
-    };
-    let cases = [
-        (geometry_entry("double"), Some(ItemKind::Function)),
-        (geometry_entry("full_turn"), Some(ItemKind::Constant)),
-        (geometry_entry("origin"), Some(ItemKind::Opaque)),
-        (geometry_entry("units"), Some(ItemKind::Namespace)),
-        (geometry_entry("units.half"), Some(ItemKind::Function)),
-        // A member of a type named like a namespace Map of the module, as a bundle it holds.
-        (geometry_entry("pen.ink"), Some(ItemKind::Function)),
-        // A member of a type the module does not hold names no item.
-        (geometry_entry("shape.area"), None),
-        (pen, None),
-        (
-            Target::Document {
-                document: geometry_document(),
-            },
-            None,
-        ),
-        (global_entry("map"), Some(ItemKind::Function)),
-    ];
+/// The kind of item `record` records an entry of; `None` for a document or a type.
+fn recorded_kind(record: &IndexRecord) -> Option<ItemKind> {
+    match record {
+        IndexRecord::Entry { item_kind, .. } => Some(*item_kind),
+        IndexRecord::Document { .. } | IndexRecord::Type { .. } => None,
+    }
+}
+
+/// Asserts that `set` records each target of `cases` with its kind, `None` for a document or a type.
+fn assert_recorded_kinds(
+    set: &DocSet,
+    cases: impl IntoIterator<Item = (Target, Option<ItemKind>)>,
+) {
     for (target, kind) in cases {
         let record = set
             .record(&target)
             .unwrap_or_else(|| panic!("the set records {target}"));
-        assert_eq!(record.target, target, "the record is of {target}");
+        assert_eq!(record.target(), target, "the record is of {target}");
         assert_eq!(
-            record.item_kind, kind,
+            recorded_kind(record),
+            kind,
             "the item kind recorded for {target}"
         );
     }
 }
 
 #[test]
-fn a_complete_set_knows_the_kinds_of_the_standard_library_but_not_of_extensions() {
-    let set = DocSet::complete(&[geometry::docs("")]).expect("every link resolves");
+fn the_index_records_the_kind_each_entry_s_markdown_says() {
+    let set = configured(MORE_ITEMS);
+    let pen = Target::Type {
+        document: geometry_document(),
+        name: "pen".to_string(),
+    };
+    assert_recorded_kinds(
+        &set,
+        [
+            (geometry_entry("double"), Some(ItemKind::Function)),
+            (geometry_entry("full_turn"), Some(ItemKind::Constant)),
+            // An Opaque is a constant: neither called nor a namespace.
+            (geometry_entry("origin"), Some(ItemKind::Constant)),
+            (geometry_entry("units"), Some(ItemKind::Namespace)),
+            (geometry_entry("units.half"), Some(ItemKind::Function)),
+            // A member of a type named like a namespace Map of the module, as a bundle it holds.
+            (geometry_entry("pen.ink"), Some(ItemKind::Function)),
+            // A member of a type the module does not hold, which names no item, is a Function all the same.
+            (geometry_entry("shape.area"), Some(ItemKind::Function)),
+            (pen, None),
+            (
+                Target::Document {
+                    document: geometry_document(),
+                },
+                None,
+            ),
+            (global_entry("map"), Some(ItemKind::Function)),
+        ],
+    );
+}
+
+#[test]
+fn the_index_records_the_markdown_s_kind_even_where_the_live_item_disagrees() {
+    // `units` is a Map, but its entry lacks `{.namespace}`: checking fails it, but a set is built unchecked for kinds,
+    // and its index and its entry block agree on the kind the Markdown says.
+    let set = configured(
+        r"## `units`
+
+Units of measure.
+",
+    );
+    let units = geometry_entry("units");
+    assert_recorded_kinds(&set, [(units.clone(), Some(ItemKind::Constant))]);
+    assert!(
+        matches!(
+            set.block(&units),
+            Some(Block::Entry {
+                item_kind: ItemKind::Constant,
+                ..
+            })
+        ),
+        "the entry block holds the kind its index record holds: {:?}",
+        set.block(&units)
+    );
+}
+
+#[test]
+fn a_complete_set_records_the_kinds_of_every_module_s_entries_extensions_included() {
+    let set = DocSet::complete(&[geometry::docs(MORE_ITEMS)]).expect("every link resolves");
     let floor = Target::Entry {
         document: DocumentId::Module {
             path: "std.math".to_string(),
         },
         path: "floor".to_string(),
     };
-    let cases = [
-        (floor, Some(ItemKind::Function)),
-        (global_entry("map"), Some(ItemKind::Function)),
-        // Known only by its documentation.
-        (geometry_entry("double"), None),
-    ];
-    for (target, kind) in cases {
-        let record = set
-            .record(&target)
-            .unwrap_or_else(|| panic!("the set records {target}"));
-        assert_eq!(
-            record.item_kind, kind,
-            "the item kind recorded for {target}"
-        );
-    }
+    assert_recorded_kinds(
+        &set,
+        [
+            (floor, Some(ItemKind::Function)),
+            (global_entry("map"), Some(ItemKind::Function)),
+            // Known only by its documentation, which says its kinds all the same.
+            (geometry_entry("double"), Some(ItemKind::Function)),
+            (geometry_entry("full_turn"), Some(ItemKind::Constant)),
+            (geometry_entry("units"), Some(ItemKind::Namespace)),
+        ],
+    );
 }
 
 #[frost_fn]
@@ -358,7 +403,11 @@ Units of measure.
 
 Converts a measure.
 
-## `units.metric`
+```frost signature
+units.convert(n)
+```
+
+## `units.metric` {.namespace}
 
 The metric units.
 ",
@@ -367,7 +416,7 @@ The metric units.
 }
 
 #[test]
-fn a_set_from_an_importer_records_the_kinds_of_entries_in_a_namespace_document() {
+fn the_index_records_the_kinds_of_entries_in_a_namespace_document() {
     let importer = ImporterBuilder::new()
         .with_extension(survey().with_docs(survey_docs()))
         .expect("an empty importer accepts any extension")
@@ -381,25 +430,19 @@ fn a_set_from_an_importer_records_the_kinds_of_entries_in_a_namespace_document()
         document: units.clone(),
         path: path.to_string(),
     };
-    let cases = [
-        (entry("units.convert"), Some(ItemKind::Function)),
-        (entry("units.metric"), Some(ItemKind::Namespace)),
-        (
-            Target::Document {
-                document: units.clone(),
-            },
-            None,
-        ),
-    ];
-    for (target, kind) in cases {
-        let record = set
-            .record(&target)
-            .unwrap_or_else(|| panic!("the set records {target}"));
-        assert_eq!(
-            record.item_kind, kind,
-            "the item kind recorded for {target}"
-        );
-    }
+    assert_recorded_kinds(
+        &set,
+        [
+            (entry("units.convert"), Some(ItemKind::Function)),
+            (entry("units.metric"), Some(ItemKind::Namespace)),
+            (
+                Target::Document {
+                    document: units.clone(),
+                },
+                None,
+            ),
+        ],
+    );
 }
 
 // -- The index --
@@ -411,8 +454,8 @@ fn the_index_records_each_document_in_reading_order_then_what_it_documents() {
     let indexed_documents: Vec<DocumentId> = set
         .index()
         .iter()
-        .filter_map(|record| match &record.target {
-            Target::Document { document } => Some(document.clone()),
+        .filter_map(|record| match record {
+            IndexRecord::Document { document } => Some(document.clone()),
             _ => None,
         })
         .collect();
@@ -420,7 +463,7 @@ fn the_index_records_each_document_in_reading_order_then_what_it_documents() {
         indexed_documents, documents,
         "the index holds each document, in reading order"
     );
-    let targets: BTreeSet<&Target> = set.index().iter().map(|record| &record.target).collect();
+    let targets: BTreeSet<Target> = set.index().iter().map(IndexRecord::target).collect();
     assert_eq!(
         targets.len(),
         set.index().len(),
@@ -433,11 +476,11 @@ fn the_index_records_each_document_in_reading_order_then_what_it_documents() {
     let start = set
         .index()
         .iter()
-        .position(|record| record.target == own)
+        .position(|record| record.target() == own)
         .expect("the extension's document is indexed");
-    let geometry: Vec<&Target> = set.index()[start + 1..]
+    let geometry: Vec<Target> = set.index()[start + 1..]
         .iter()
-        .map(|record| &record.target)
+        .map(IndexRecord::target)
         .take_while(|target| target.document() == &geometry_document())
         .collect();
     let of_type = |name: &str| Target::Type {
@@ -447,15 +490,15 @@ fn the_index_records_each_document_in_reading_order_then_what_it_documents() {
     assert_eq!(
         geometry,
         [
-            &geometry_entry("double"),
-            &geometry_entry("units.half"),
-            &geometry_entry("origin"),
-            &of_type("pen"),
-            &geometry_entry("pen.ink"),
-            &geometry_entry("full_turn"),
-            &geometry_entry("units"),
-            &of_type("shape"),
-            &geometry_entry("shape.area"),
+            geometry_entry("double"),
+            geometry_entry("units.half"),
+            geometry_entry("origin"),
+            of_type("pen"),
+            geometry_entry("pen.ink"),
+            geometry_entry("full_turn"),
+            geometry_entry("units"),
+            of_type("shape"),
+            geometry_entry("shape.area"),
         ],
         "after its document, each entry and type in the order written, a type's members after it"
     );
@@ -653,6 +696,10 @@ A pen, whose ink doubles as [`double`] does.
 ### `pen.ink`
 
 The pen's ink, halved by [`units.half`].
+
+```frost signature
+pen.ink()
+```
 ";
     let importer = ImporterBuilder::new()
         .with_extension(

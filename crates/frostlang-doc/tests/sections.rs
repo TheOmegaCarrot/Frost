@@ -210,9 +210,17 @@ A pen.
 
 The pen's ink.
 
+```frost signature
+pen.ink()
+```
+
 ### `pen.cap`
 
 The pen's cap, where the host provides it.
+
+```frost signature
+pen.cap()
+```
 
 #### Cap notes
 

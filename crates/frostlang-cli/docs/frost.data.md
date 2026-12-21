@@ -46,7 +46,7 @@ A document's id is a Map tagged by `kind`:
 A namespace's document is the part of a module's documentation about one Map of functions that the module holds, as `json` of [`ext.formats`].
 Only some of a module's Maps have a document of their own.
 The others, such as `nums` in `std.math`, are entries in the module's document.
-So an `item_kind` of `'namespace'` does not always mean there is a namespace document.
+So an entry whose `item_kind` is `'namespace'` documents a Map without a document of its own.
 
 A page's `family` is `'intro'` for the introduction, `'lang'` for the language reference, or `'host'` for the `frost` command's own pages.
 A page's path is its family, a `.`, and its name, as `'lang.types.numbers'`.
@@ -83,7 +83,7 @@ Each block is a Map tagged by `kind`:
 |---|---|
 | `'paragraph'` | `text` |
 | `'section'` | `title`, `name`, `content` |
-| `'entry'` | `path`, `summary`, `body` |
+| `'entry'` | `path`, `item_kind`, `summary`, `body` |
 | `'type'` | `name`, `summary`, `body` |
 | `'signature'` | `path`, `forms` |
 | `'example'` | `code`, `expect` |
@@ -124,6 +124,8 @@ The name is `null` for a title with no ASCII letter or digit.
 An entry documents one global, or one item of a module, such as a function or a constant.
 Its `path` is the item's path within its module, as `'round'` in `std.math`, or `'json.encode'` in `ext.formats`.
 The path is the same in the document of the namespace `json`.
+Its `item_kind` is the kind of item it documents:
+`'function'`, `'namespace'` for a Map whose keys are items in turn, or `'constant'` for any other value, an Opaque included.
 Its `summary` is inline text saying briefly what the item is or does.
 Its `body` is the blocks documenting it further.
 Entries may sit inside sections: the globals' entries are grouped into sections by topic.
@@ -139,17 +141,16 @@ map_entry.summary
 A type documents a kind of value that functions return, such as an Opaque, or a Map of functions.
 Its `name` is the type's name.
 Its `summary` and `body` are the same as in an entry.
-If values of the type have members, such as the functions a Map holds, the type's `body` holds an entry for each.
-The path of such an entry begins with the type's name and a `.`, as `'cell.get'` in the type `cell`.
+If the type is a Map of functions, the type's `body` holds an entry for each function, a member of the type.
+A member's path begins with the type's name and a `.`, as `'cell.get'` in the type `cell`.
 
 A page's body holds no entries or types.
 
 ### Signatures
 
 A signature gives the ways a function is called.
-An entry whose `item_kind` is `'function'` begins with a signature, the first block of its `body`.
-A type's member may also begin with one.
-An entry for any other value has none.
+An entry whose `item_kind` is `'function'`, as every type's member is, begins with a signature, the first block of its `body`.
+Any other entry has none.
 
 A signature's `path` is the function as the document's examples call it:
 
@@ -278,10 +279,7 @@ It lists each document in the order of `documents`, followed by the document's e
 A record is a Map:
 
 - `target`: the [target](frost:host.frost.data#targets) of what it records: a document, an entry, or a type.
-- `item_kind`: for an entry, the kind of value its item is.
-  It is `'function'`, `'opaque'`, `'namespace'` for a Map, or `'constant'` for any other value.
-  It is `null` for a document and for a type.
-  It is also `null` for an entry that names no value the module holds, such as `cell.get` under the globals' type `cell`.
+- `item_kind`: for an entry, its [`item_kind`](frost:host.frost.data#entries-and-types); `null` for a document and for a type.
 
 The functions of [`std.math`], by their paths:
 

@@ -1,7 +1,9 @@
 //! The canonical Markdown each construct is written as, and that it reads back as what was written.
 
 use frostlang::{MarkdownSource, Value};
-use frostlang_doc::{Alignment, Block, Document, Expectation, Inline, LinkTarget, Outcome};
+use frostlang_doc::{
+    Alignment, Block, CallForm, Document, Expectation, Inline, ItemKind, LinkTarget, Outcome,
+};
 
 use crate::helpers::{code, paragraph, strings, text};
 
@@ -23,6 +25,14 @@ fn write(body: Vec<Block>) -> String {
     written
 }
 
+/// The form of a call with no arguments, as a signature's line `f()` writes it.
+fn no_arguments() -> CallForm {
+    CallForm {
+        parameters: vec![],
+        rest: None,
+    }
+}
+
 #[test]
 fn headings_take_their_level_from_nesting() {
     let written = write(vec![Block::Section {
@@ -34,12 +44,17 @@ fn headings_take_their_level_from_nesting() {
                 summary: vec![text("A generator.")],
                 body: vec![Block::Entry {
                     path: "rng.int".to_string(),
+                    item_kind: ItemKind::Function,
                     summary: vec![text("An Int.")],
-                    body: vec![],
+                    body: vec![Block::Signature {
+                        path: "rng.int".to_string(),
+                        forms: vec![no_arguments()],
+                    }],
                 }],
             },
             Block::Entry {
                 path: "seed".to_string(),
+                item_kind: ItemKind::Constant,
                 summary: vec![text("A seed.")],
                 body: vec![paragraph("More.")],
             },
@@ -61,9 +76,57 @@ A generator.
 
 An Int.
 
+```frost signature
+rng.int()
+```
+
 ### `seed`
 
 A seed.
+
+More.
+"
+    );
+}
+
+#[test]
+fn an_entry_s_kind_is_written_as_its_signature_its_mark_or_neither() {
+    let entry = |path: &str, item_kind, body| Block::Entry {
+        path: path.to_string(),
+        item_kind,
+        summary: vec![text("What it is.")],
+        body,
+    };
+    let signature = Block::Signature {
+        path: "fixture.f".to_string(),
+        forms: vec![no_arguments()],
+    };
+    let written = write(vec![
+        entry("f", ItemKind::Function, vec![signature]),
+        entry("limit", ItemKind::Constant, vec![]),
+        entry("units", ItemKind::Namespace, vec![paragraph("More.")]),
+    ]);
+    assert_eq!(
+        written,
+        r"# Title
+
+Summary.
+
+## `f`
+
+What it is.
+
+```frost signature
+fixture.f()
+```
+
+## `limit`
+
+What it is.
+
+## `units` {.namespace}
+
+What it is.
 
 More.
 "

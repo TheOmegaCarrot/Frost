@@ -10,7 +10,7 @@ use pulldown_cmark::{
 };
 
 use crate::ir::{name_from_text, section_name, split_section};
-use crate::{Alignment, Block, Disambiguator, Document, IngestError, Inline, LinkTarget};
+use crate::{Alignment, Block, Disambiguator, Document, IngestError, Inline, ItemKind, LinkTarget};
 use crate::{expect, signature};
 
 /// The scheme of a link to something documented in Frost's documentation.
@@ -27,6 +27,38 @@ pub(crate) const SIGNATURE: &str = "frost signature";
 
 /// The heading class marking a type.
 pub(crate) const TYPE_CLASS: &str = "type";
+
+/// The heading class marking an entry that documents a namespace.
+pub(crate) const NAMESPACE_CLASS: &str = "namespace";
+
+/// What a heading's attribute block marks it as, if it has one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HeadingMark {
+    /// `{.type}`: a type.
+    Type,
+    /// `{.namespace}`: an entry documenting a namespace.
+    Namespace,
+}
+
+impl HeadingMark {
+    /// The mark a heading's classes give it, if they are exactly one known class.
+    fn of(classes: &[CowStr]) -> Option<Self> {
+        match classes {
+            [class] if &**class == TYPE_CLASS => Some(Self::Type),
+            [class] if &**class == NAMESPACE_CLASS => Some(Self::Namespace),
+            _ => None,
+        }
+    }
+
+    /// The attribute block's text, between its braces.
+    fn attribute(self) -> String {
+        let class = match self {
+            Self::Type => TYPE_CLASS,
+            Self::Namespace => NAMESPACE_CLASS,
+        };
+        format!(".{class}")
+    }
+}
 
 impl Document {
     /// Reads a document of a module's documentation (its own, or a namespace's) from the Markdown of `docs`.
@@ -281,20 +313,31 @@ impl<'a> Reader<'a> {
         else {
             unreachable!("`blocks` sees a heading start before calling `heading`");
         };
-        const ONLY_TYPE: &str = "a heading's only attribute is `{.type}`, marking a type";
-        if id.is_some() || !attrs.is_empty() || classes.iter().any(|class| &**class != TYPE_CLASS) {
-            return Err(self.error(offset, ONLY_TYPE));
+        const ONE_MARK: &str = "a heading's only attribute is `{.type}`, marking a type, or `{.namespace}`, marking an entry that documents a namespace";
+        let mark = HeadingMark::of(&classes);
+        if id.is_some() || !attrs.is_empty() || (mark.is_none() && !classes.is_empty()) {
+            return Err(self.error(offset, ONE_MARK));
         }
-        let is_type = !classes.is_empty();
-        let expected = is_type.then(|| format!(".{TYPE_CLASS}"));
-        self.check_attributes(offset, expected.as_deref(), ONLY_TYPE)?;
+        let expected = mark.map(HeadingMark::attribute);
+        self.check_attributes(offset, expected.as_deref(), ONE_MARK)?;
         let title = self.inlines(TagEnd::Heading(heading_level))?;
-        match (title.as_slice(), is_type) {
-            ([Inline::Code { code: name }], true) => self.type_block(offset, level, name, context),
-            ([Inline::Code { code: path }], false) => self.entry(offset, level, path, context),
-            (_, true) => Err(self.error(offset, "a type's heading is its name, as a code span")),
-            ([], false) => Err(self.error(offset, "a heading is not empty")),
-            (_, false) => self.section(offset, level, title, context),
+        match (title.as_slice(), mark) {
+            ([Inline::Code { code: name }], Some(HeadingMark::Type)) => {
+                self.type_block(offset, level, name, context)
+            }
+            ([Inline::Code { code: path }], None | Some(HeadingMark::Namespace)) => {
+                let marked_namespace = mark == Some(HeadingMark::Namespace);
+                self.entry(offset, level, path, marked_namespace, context)
+            }
+            (_, Some(HeadingMark::Type)) => {
+                Err(self.error(offset, "a type's heading is its name, as a code span"))
+            }
+            (_, Some(HeadingMark::Namespace)) => Err(self.error(
+                offset,
+                "`{.namespace}` marks an entry, whose heading is its path, as a code span",
+            )),
+            ([], None) => Err(self.error(offset, "a heading is not empty")),
+            (_, None) => self.section(offset, level, title, context),
         }
     }
 
@@ -324,11 +367,14 @@ impl<'a> Reader<'a> {
         })
     }
 
+    /// The entry at `path`, whose heading at `level` begins at `offset`, and the blocks under it.
+    /// `marked_namespace` is whether its heading is marked `{.namespace}`.
     fn entry(
         &mut self,
         offset: usize,
         level: usize,
         path: &str,
+        marked_namespace: bool,
         context: &Context,
     ) -> IngestResult<Block> {
         match context {
@@ -362,16 +408,51 @@ impl<'a> Reader<'a> {
             return Err(self.error(offset, format!("the entry `{path}` is documented twice")));
         }
         let summary = self.summary(offset, "an entry's heading")?;
+        let item_kind = self.entry_kind(offset, marked_namespace, context)?;
         let mut body = Vec::new();
-        if self.signature_next() {
+        if item_kind == ItemKind::Function {
             body.push(self.signature()?);
         }
         body.extend(self.blocks(level, &Context::Entry)?);
         Ok(Block::Entry {
             path: path.to_string(),
+            item_kind,
             summary,
             body,
         })
+    }
+
+    /// The kind of item the entry whose heading begins at `offset` documents, its summary read:
+    /// a Function if a signature is next, a namespace if `marked_namespace`, otherwise a constant.
+    /// A type's member, read in `context`, is a Function.
+    fn entry_kind(
+        &self,
+        offset: usize,
+        marked_namespace: bool,
+        context: &Context,
+    ) -> IngestResult<ItemKind> {
+        let item_kind = match (self.signature_next(), marked_namespace) {
+            (true, true) => {
+                return Err(self.error(
+                    self.offset(),
+                    "an entry marked `{.namespace}` documents a namespace, which has no signature",
+                ));
+            }
+            (true, false) => ItemKind::Function,
+            (false, true) => ItemKind::Namespace,
+            (false, false) => ItemKind::Constant,
+        };
+        if let Context::Type(name) = context
+            && item_kind != ItemKind::Function
+        {
+            return Err(self.error(
+                offset,
+                format!(
+                    "a member of the type `{name}` is a method: a `{SIGNATURE}` fence follows its summary"
+                ),
+            ));
+        }
+        Ok(item_kind)
     }
 
     /// Whether the next event begins a signature fence.

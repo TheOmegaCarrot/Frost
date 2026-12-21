@@ -484,7 +484,7 @@ Shapes and their measures.
 
 Twice a number.
 
-## `units`
+## `units` {.namespace}
 
 Conversions.
 
@@ -499,6 +499,10 @@ A pen.
 ### `pen.ink`
 
 The pen's ink.
+
+```frost signature
+pen.ink()
+```
 ",
     );
     let units = MarkdownSource::new(
@@ -543,6 +547,10 @@ A pen.
 ### `pen.ink`
 
 Its ink.
+
+```frost signature
+pen.ink()
+```
 ",
     );
     let ink = MarkdownSource::new(
@@ -587,6 +595,10 @@ A pen, again.
 ### `pen.ink`
 
 The pen's ink, again.
+
+```frost signature
+pen.ink()
+```
 ",
     );
     let failures = failures(check_extension(&docs, [geometry::extension(false)]));

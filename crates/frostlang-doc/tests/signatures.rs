@@ -1,6 +1,7 @@
-//! Signatures: the `frost signature` fence that begins a function's entry, as read, checked against the module, and rendered.
+//! Signatures: the `frost signature` fence that begins a function's entry, as read, checked against the module, and rendered;
+//! and the kind of item each entry documents, which its signature or its `{.namespace}` mark says, checked against the module.
 //!
-//! Malformed and misplaced signatures are rejected on reading; `rejections.rs` covers those.
+//! Malformed and misplaced signatures and marks are rejected on reading; `rejections.rs` covers those.
 
 use frostlang::compile::{CompilerOptions, compile_in_scope};
 use frostlang::native::{Optional, Rest};
@@ -189,6 +190,7 @@ More about it.
     };
     let expected = Block::Entry {
         path: "gather".to_string(),
+        item_kind: ItemKind::Function,
         summary: vec![text("Sums.")],
         body: vec![
             Block::Signature {
@@ -211,7 +213,7 @@ More about it.
 }
 
 #[test]
-fn a_type_s_member_may_have_a_signature() {
+fn a_type_s_member_has_a_signature() {
     let docs = own_docs(
         r"## `shape` {.type}
 
@@ -520,17 +522,24 @@ fn a_signature_of_any_number_of_arguments_is_a_rest_alone() {
     );
 }
 
-// -- Checking: what has a signature, and what calls it --
+// -- Checking: an entry's kind, and what its signature calls --
 
 #[test]
-fn a_function_without_a_signature_fails() {
+fn a_function_documented_without_a_signature_fails() {
     let body = r"## `pair`
 
 Adds two numbers.
 ";
     assert_eq!(
         problems(body, calls(with_pair)),
-        [at("pair", Problem::MissingSignature)]
+        [at(
+            "pair",
+            Problem::KindMismatch {
+                documented: ItemKind::Constant,
+                actual: ItemKind::Function,
+            }
+        )],
+        "an entry without a signature or `{{.namespace}}` documents a constant"
     );
 }
 
@@ -569,7 +578,7 @@ fn frost_function(function: &str) -> Value {
 }
 
 #[test]
-fn a_signature_on_anything_but_a_function_fails() {
+fn a_signature_on_an_entry_for_anything_but_a_function_fails() {
     let extension = || {
         calls(|calls| {
             calls
@@ -585,12 +594,16 @@ fn a_signature_on_anything_but_a_function_fails() {
         signed("tools.spin", &["calls.tools.spin(n)"]),
     ]
     .join("\n");
-    let on = |kind| Problem::SignatureOnNonFunction { kind };
+    let on = |actual| Problem::KindMismatch {
+        documented: ItemKind::Function,
+        actual,
+    };
     assert_eq!(
         problems(&body, extension()),
         [
             at("limit", on(ItemKind::Constant)),
-            at("token", on(ItemKind::Opaque)),
+            // An Opaque is a constant.
+            at("token", on(ItemKind::Constant)),
             at("tools", on(ItemKind::Namespace)),
         ],
         "a constant, an Opaque, and a namespace have no signature"
@@ -598,7 +611,7 @@ fn a_signature_on_anything_but_a_function_fails() {
 }
 
 #[test]
-fn a_constant_opaque_or_namespace_needs_no_signature() {
+fn a_constant_opaque_or_namespace_has_no_signature() {
     let extension = calls(|calls| {
         calls
             .value("limit", Value::Int(3))
@@ -614,7 +627,7 @@ A constant.
 
 An Opaque.
 
-## `tools`
+## `tools` {{.namespace}}
 
 A namespace.
 
@@ -622,6 +635,67 @@ A namespace.
         signed("tools.spin", &["calls.tools.spin(n)"])
     );
     assert_eq!(problems(&body, extension), []);
+}
+
+#[test]
+fn a_namespace_mark_on_an_entry_for_anything_but_a_namespace_fails() {
+    let extension = calls(|calls| {
+        calls
+            .value("limit", Value::Int(3))
+            .value("token", Value::opaque(Token))
+    });
+    let body = r"## `limit` {.namespace}
+
+A constant.
+
+## `token` {.namespace}
+
+An Opaque.
+";
+    let on = |actual| Problem::KindMismatch {
+        documented: ItemKind::Namespace,
+        actual,
+    };
+    assert_eq!(
+        problems(body, extension),
+        [
+            at("limit", on(ItemKind::Constant)),
+            at("token", on(ItemKind::Constant)),
+        ],
+        "only a Map is a namespace"
+    );
+    let marked_function = r"## `pair` {.namespace}
+
+Adds two numbers.
+";
+    assert_eq!(
+        problems(marked_function, calls(with_pair)),
+        [at("pair", on(ItemKind::Function))],
+        "a Function is no namespace"
+    );
+}
+
+#[test]
+fn a_namespace_documented_without_its_mark_fails() {
+    let body = format!(
+        r"## `tools`
+
+A namespace.
+
+{}",
+        signed("tools.spin", &["calls.tools.spin(n)"])
+    );
+    assert_eq!(
+        problems(&body, calls(with_tools)),
+        [at(
+            "tools",
+            Problem::KindMismatch {
+                documented: ItemKind::Constant,
+                actual: ItemKind::Namespace,
+            }
+        )],
+        "an entry for a Map is marked `{{.namespace}}`"
+    );
 }
 
 #[test]
@@ -761,23 +835,6 @@ Scales it.
 }
 
 #[test]
-fn a_member_of_a_type_holding_no_function_needs_no_signature() {
-    let body = format!(
-        r"{}
-## `shape` {{.type}}
-
-A shape.
-
-### `shape.scale`
-
-Scales it.
-",
-        signed("pair", &["calls.pair(a, b)"])
-    );
-    assert_eq!(problems(&body, calls(with_pair)), []);
-}
-
-#[test]
 fn a_member_of_a_type_named_like_a_namespace_is_checked_against_its_function() {
     // The type `tools` is named like the namespace holding `spin`, as a closure bundle the module holds.
     let tools = |lines: &[&str]| {
@@ -805,17 +862,49 @@ Spins.
             misfit("tools.spin(n, m)", Arity::Exact(1))
         )]
     );
-    let unsigned = r"## `tools` {.type}
+}
+
+#[test]
+fn a_plain_value_documented_as_a_held_bundle_s_member_fails() {
+    // The namespace `tools` holds a plain value, `tools.limit`, which no member of the type `tools` can document,
+    // since every member has a signature.
+    let extension = calls(|calls| {
+        calls.module("tools", |tools| {
+            tools.function(spin_frost()).value("limit", Value::Int(3))
+        })
+    });
+    let body = r"## `tools` {.type}
 
 Tools.
 
 ### `tools.spin`
 
 Spins.
+
+```frost signature
+tools.spin(n)
+```
+
+### `tools.limit`
+
+The most spins.
+
+```frost signature
+tools.limit()
+```
 ";
+    let mismatch = Problem::KindMismatch {
+        documented: ItemKind::Function,
+        actual: ItemKind::Constant,
+    };
     assert_eq!(
-        problems(unsigned, calls(with_tools)),
-        [at("tools.spin", Problem::MissingSignature)]
+        problems(body, extension),
+        [at("tools.limit", mismatch.clone())]
+    );
+    let message = mismatch.to_string();
+    assert!(
+        message.ends_with("and sits outside any type"),
+        "the failure says the constant's entry is not a member: {message}"
     );
 }
 
@@ -840,29 +929,42 @@ calls.pair(a)
 // -- Failures, as read --
 
 #[test]
-fn each_signature_failure_reads_as_its_problem() {
+fn each_kind_and_signature_failure_reads_as_its_problem() {
     let cases = [
         (
-            Problem::MissingSignature,
-            "the entry documents a Function, so a `frost signature` fence follows its summary",
+            Problem::KindMismatch {
+                documented: ItemKind::Constant,
+                actual: ItemKind::Function,
+            },
+            "the entry documents a constant, having neither a signature nor `{.namespace}`, \
+             but the item is a Function, whose entry has a `frost signature` fence after its summary",
         ),
         (
-            Problem::SignatureOnNonFunction {
-                kind: ItemKind::Constant,
+            Problem::KindMismatch {
+                documented: ItemKind::Function,
+                actual: ItemKind::Constant,
             },
-            "the entry documents a constant, not a Function, so it has no signature",
+            "the entry documents a Function, having a `frost signature` fence after its summary, \
+             but the item is a constant, whose entry has neither a signature nor `{.namespace}`, \
+             and sits outside any type",
         ),
         (
-            Problem::SignatureOnNonFunction {
-                kind: ItemKind::Opaque,
+            Problem::KindMismatch {
+                documented: ItemKind::Function,
+                actual: ItemKind::Namespace,
             },
-            "the entry documents an Opaque, not a Function, so it has no signature",
+            "the entry documents a Function, having a `frost signature` fence after its summary, \
+             but the item is a namespace, whose entry has `{.namespace}` on its heading, \
+             and sits outside any type",
         ),
         (
-            Problem::SignatureOnNonFunction {
-                kind: ItemKind::Namespace,
+            Problem::KindMismatch {
+                documented: ItemKind::Namespace,
+                actual: ItemKind::Constant,
             },
-            "the entry documents a namespace, not a Function, so it has no signature",
+            "the entry documents a namespace, having `{.namespace}` on its heading, \
+             but the item is a constant, whose entry has neither a signature nor `{.namespace}`, \
+             and sits outside any type",
         ),
         (
             Problem::SignaturePathMismatch {
@@ -920,7 +1022,7 @@ Adds two numbers.
     assert_eq!(
         error.to_string(),
         r"the documentation fails 1 check:
-the calls docs: `ext.calls`, at `pair`: the entry documents a Function, so a `frost signature` fence follows its summary"
+the calls docs: `ext.calls`, at `pair`: the entry documents a constant, having neither a signature nor `{.namespace}`, but the item is a Function, whose entry has a `frost signature` fence after its summary"
     );
 }
 
@@ -1005,7 +1107,13 @@ fn a_function_only_in_a_later_configuration_needs_a_signature() {
     );
     assert_eq!(
         problems_across(&body, [without, with]),
-        [at("span", Problem::MissingSignature)]
+        [at(
+            "span",
+            Problem::KindMismatch {
+                documented: ItemKind::Constant,
+                actual: ItemKind::Function,
+            }
+        )]
     );
 }
 
@@ -1027,8 +1135,9 @@ fn an_item_s_kind_and_arity_come_from_the_same_configuration() {
         ),
         [at(
             "pick",
-            Problem::SignatureOnNonFunction {
-                kind: ItemKind::Constant
+            Problem::KindMismatch {
+                documented: ItemKind::Function,
+                actual: ItemKind::Constant,
             }
         )],
         "a constant's entry may not have a signature"

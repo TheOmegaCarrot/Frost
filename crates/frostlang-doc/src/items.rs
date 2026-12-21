@@ -7,30 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use frostlang::bytecode::GLOBAL_NAMES;
 use frostlang::{Arity, MapKey, Value};
-use serde::Serialize;
 
-/// What kind of value an item of a module is, as the live module holds it.
-///
-/// Its Frost form is its name in snake case, as `'function'`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ItemKind {
-    /// A Function.
-    Function,
-    /// An Opaque.
-    Opaque,
-    /// Any other value but a Map, such as an Int or a String.
-    Constant,
-    /// A Map, whose keys are items in turn.
-    Namespace,
-}
-
-impl ItemKind {
-    /// Whether an item of this kind must have an entry.
-    fn needs_entry(self) -> bool {
-        matches!(self, Self::Function | Self::Opaque)
-    }
-}
+use crate::ItemKind;
 
 /// The paths within a module that its documentation may name, and those it must.
 #[derive(Default)]
@@ -45,7 +23,8 @@ pub(crate) struct Items {
     namespaces: BTreeSet<String>,
 }
 
-/// What one configuration holds at a path: an item of one [`ItemKind`], a Function with its arity.
+/// What one configuration holds at a path: a Function with its arity, an Opaque, another constant, or a namespace Map.
+/// An Opaque is apart from other constants because it must have an entry.
 #[derive(Clone, Copy)]
 enum Item {
     Function(Arity),
@@ -65,13 +44,18 @@ impl Item {
         }
     }
 
+    /// The kind of item an entry documenting this one documents.
     fn kind(self) -> ItemKind {
         match self {
             Self::Function(_) => ItemKind::Function,
-            Self::Opaque => ItemKind::Opaque,
-            Self::Constant => ItemKind::Constant,
+            Self::Opaque | Self::Constant => ItemKind::Constant,
             Self::Namespace => ItemKind::Namespace,
         }
+    }
+
+    /// Whether this item must have an entry.
+    fn needs_entry(self) -> bool {
+        matches!(self, Self::Function(_) | Self::Opaque)
     }
 
     fn arity(self) -> Option<Arity> {
@@ -111,11 +95,10 @@ impl Items {
     }
 
     fn insert(&mut self, path: String, item: Item) {
-        let kind = item.kind();
-        if kind.needs_entry() {
+        if item.needs_entry() {
             self.required.insert(path.clone());
         }
-        if kind == ItemKind::Namespace {
+        if matches!(item, Item::Namespace) {
             self.namespaces.insert(path.clone());
         }
         self.items.insert(path, item);
@@ -139,7 +122,7 @@ impl Items {
         }
     }
 
-    /// The kind of the item at `path`, if there is one.
+    /// The kind of item that an entry documenting the item at `path` documents, if there is an item there.
     pub(crate) fn kind(&self, path: &str) -> Option<ItemKind> {
         self.items.get(path).map(|item| item.kind())
     }

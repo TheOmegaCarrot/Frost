@@ -2,7 +2,8 @@
 
 use frostlang::{MarkdownSource, Value};
 use frostlang_doc::{
-    Alignment, Block, Disambiguator, Document, Expectation, Inline, LinkTarget, Outcome,
+    Alignment, Block, CallForm, Disambiguator, Document, Expectation, Inline, ItemKind, LinkTarget,
+    Outcome,
 };
 
 use crate::helpers::{code, paragraph, strings, text};
@@ -166,6 +167,7 @@ A new ULID.
             content: vec![
                 Block::Entry {
                     path: "seed".to_string(),
+                    item_kind: ItemKind::Constant,
                     summary: vec![text("A generator from a seed.")],
                     body: vec![
                         paragraph("More about seeds."),
@@ -178,11 +180,58 @@ A new ULID.
                 },
                 Block::Entry {
                     path: "ulid.new".to_string(),
+                    item_kind: ItemKind::Constant,
                     summary: vec![text("A new ULID.")],
                     body: vec![],
                 },
             ],
         }]
+    );
+}
+
+#[test]
+fn an_entry_s_kind_is_a_function_with_a_signature_a_namespace_when_marked_else_a_constant() {
+    let blocks = body(
+        r"## `double`
+
+Doubles a number.
+
+```frost signature
+fixture.double(n)
+```
+
+## `units` {.namespace}
+
+Units of measure.
+
+## `full_turn`
+
+The degrees in a full turn.
+",
+    );
+    let kinds: Vec<(&str, ItemKind)> = blocks
+        .iter()
+        .map(|block| match block {
+            Block::Entry {
+                path, item_kind, ..
+            } => (path.as_str(), *item_kind),
+            other => panic!("only entries: {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("double", ItemKind::Function),
+            ("units", ItemKind::Namespace),
+            ("full_turn", ItemKind::Constant),
+        ]
+    );
+    let Block::Entry { body, .. } = &blocks[1] else {
+        unreachable!("checked above");
+    };
+    assert!(
+        body.is_empty(),
+        "the mark is not content of the namespace's entry: {body:?}"
     );
 }
 
@@ -198,6 +247,10 @@ A generator.
 #### `rng.int`
 
 An Int.
+
+```frost signature
+rng.int()
+```
 ",
     );
     assert_eq!(
@@ -210,8 +263,15 @@ An Int.
                 name: Some("drawing".to_string()),
                 content: vec![Block::Entry {
                     path: "rng.int".to_string(),
+                    item_kind: ItemKind::Function,
                     summary: vec![text("An Int.")],
-                    body: vec![],
+                    body: vec![Block::Signature {
+                        path: "rng.int".to_string(),
+                        forms: vec![CallForm {
+                            parameters: vec![],
+                            rest: None,
+                        }],
+                    }],
                 }],
             }],
         }]

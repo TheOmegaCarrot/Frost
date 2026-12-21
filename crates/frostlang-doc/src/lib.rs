@@ -43,16 +43,24 @@
 //! A document is CommonMark with GFM tables.
 //! It begins with its title, a `#` heading, and a summary paragraph.
 //!
-//! - A heading that is only a code span documents an item of the module: an entry, named by its path, as in `` ## `seed` `` or `` ## `ulid.new` ``.
+//! - A heading that is only a code span documents an item of the module, or a type's member: an entry, named by its path,
+//!   as in `` ## `seed` `` or `` ## `ulid.new` ``.
 //!   A summary paragraph follows it. An entry holds no other entry, and each path is documented once.
-//! - A heading that is only a code span, marked `{.type}`, documents a type, as in `` ## `rng` {.type} ``:
-//!   a kind of value, such as the Rust value an Opaque wraps, or a closure bundle.
+//!   Its Markdown says the kind of item it documents (an [`ItemKind`]):
+//!   a Function, if a signature follows its summary (see below);
+//!   a namespace, a Map whose keys are items in turn, if its heading is marked `{.namespace}`, as in `` ## `nums` {.namespace} ``;
+//!   otherwise a constant, a value that is neither called nor a namespace, an Opaque included.
+//!   An entry has a signature or the mark, never both.
+//! - A heading that is only a code span, marked `{.type}`, documents a type, as in `` ## `rng` {.type} ``: a kind of value.
+//!   A type is a closure bundle, a Map of functions over shared state, or an Opaque; the two are documented alike.
+//!   A bundle's members are its methods, each an entry under the type with a signature, its path beginning with the type's name and a `.`.
+//!   An Opaque has no members: the functions that work on one are ordinary entries of the module.
+//!   A value a bundle holds that is not a Function has no entry under the type:
+//!   it is described in the type's prose, or, where the module holds the bundle, by an entry of its own outside the type.
 //!   A type never documents an item of the module, even one of its name; only an entry does.
-//!   A summary paragraph follows it, and its members, if values of the type have any, are entries under it,
-//!   each path beginning with the type's name and a `.`. An Opaque has none.
-//!   Each type is documented once.
+//!   A summary paragraph follows a type's heading, and each type is documented once.
 //! - Any other heading begins a section. A heading is at most one level deeper than the one before it, as `###` under `##`.
-//!   A heading has no attributes but `{.type}`; a literal `{` or `}` at its end is escaped, as `\{`.
+//!   A heading has no attributes but `{.type}` or `{.namespace}`; a literal `{` or `}` at its end is escaped, as `\{`.
 //!   A section's name, which links name it by, is made from its heading's text, a code span giving its code:
 //!   the ASCII letters and digits, lowercased, with each run of other characters between them one `-`,
 //!   as `rest-parameters` for `Rest parameters`, or `binding-with-as` for ``Binding with `as` ``.
@@ -87,7 +95,7 @@
 //! # Checking
 //!
 //! A module's own crate checks its documentation against the module, in a test,
-//! with [`check`], or [`check_extension`] for an extension: entries against items, signatures against arities, examples against their expectations, and links.
+//! with [`check`], or [`check_extension`] for an extension: entries against items and their kinds, signatures against arities, examples against their expectations, and links.
 //! [`check_core`] checks the core's own documentation, and [`check_host`] a host's: its own pages and its host components'.
 //!
 //! A [`DocSet`] holds the documentation of a whole build, checked together, and exists only once its checks pass.
@@ -125,9 +133,8 @@ pub use documents::DocumentedModule;
 pub use error::IngestError;
 pub use failure::{Candidate, DocError, Failure, Problem};
 pub use ir::{
-    Alignment, Block, CallForm, Disambiguator, Document, Expectation, Inline, LinkTarget, Outcome,
-    ResolvedLink,
+    Alignment, Block, CallForm, Disambiguator, Document, Expectation, Inline, ItemKind, LinkTarget,
+    Outcome, ResolvedLink,
 };
-pub use items::ItemKind;
 pub use place::{DocumentId, Location, PageFamily, Target};
 pub use resolve::Resolution;

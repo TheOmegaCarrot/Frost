@@ -5,7 +5,7 @@ use std::fmt;
 use frostlang::Arity;
 use frostlang::docs::MarkdownOrigin;
 
-use crate::ingest::SIGNATURE;
+use crate::ingest::{NAMESPACE_CLASS, SIGNATURE};
 use crate::ir::written_section_link;
 use crate::place::{DocumentId, Location, PageFamily, Target};
 use crate::{Disambiguator, IngestError, ItemKind};
@@ -148,12 +148,12 @@ pub enum Problem {
         /// The parser's message.
         message: String,
     },
-    /// The entry at the failure's location documents a Function, but has no signature.
-    MissingSignature,
-    /// The entry at the failure's location has a signature, but documents something other than a Function.
-    SignatureOnNonFunction {
-        /// What the entry documents.
-        kind: ItemKind,
+    /// The entry at the failure's location documents another kind of item than the module holds at its path.
+    KindMismatch {
+        /// The kind the entry's Markdown documents.
+        documented: ItemKind,
+        /// The kind the module's item is.
+        actual: ItemKind,
     },
     /// The signature of the entry at the failure's location calls another path than the document's examples call the entry by:
     /// a global by its path, as `split`; an item of a module by the module's name and its path, as `math.round`;
@@ -261,9 +261,28 @@ fn arity_rule(arity: Arity) -> String {
 fn kind_with_article(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Function => "a Function",
-        ItemKind::Opaque => "an Opaque",
         ItemKind::Constant => "a constant",
         ItemKind::Namespace => "a namespace",
+    }
+}
+
+/// What the Markdown of an entry documenting an item of `kind` has, which says its kind.
+fn kind_marking(kind: ItemKind) -> String {
+    match kind {
+        ItemKind::Function => format!("a `{SIGNATURE}` fence after its summary"),
+        ItemKind::Constant => format!("neither a signature nor `{{.{NAMESPACE_CLASS}}}`"),
+        ItemKind::Namespace => format!("`{{.{NAMESPACE_CLASS}}}` on its heading"),
+    }
+}
+
+/// How an entry documenting an item of `kind` is written: its marking, and for anything but a Function,
+/// its place outside any type, whose members are all methods.
+fn kind_remedy(kind: ItemKind) -> String {
+    match kind {
+        ItemKind::Function => kind_marking(kind),
+        ItemKind::Constant | ItemKind::Namespace => {
+            format!("{}, and sits outside any type", kind_marking(kind))
+        }
     }
 }
 
@@ -341,14 +360,13 @@ impl fmt::Display for Problem {
             Self::Unparsable { ordinal, message } => {
                 write!(f, "example {ordinal} is not valid Frost: {message}")
             }
-            Self::MissingSignature => write!(
+            Self::KindMismatch { documented, actual } => write!(
                 f,
-                "the entry documents a Function, so a `{SIGNATURE}` fence follows its summary"
-            ),
-            Self::SignatureOnNonFunction { kind } => write!(
-                f,
-                "the entry documents {}, not a Function, so it has no signature",
-                kind_with_article(*kind)
+                "the entry documents {}, having {}, but the item is {}, whose entry has {}",
+                kind_with_article(*documented),
+                kind_marking(*documented),
+                kind_with_article(*actual),
+                kind_remedy(*actual),
             ),
             Self::SignaturePathMismatch { written, expected } => write!(
                 f,

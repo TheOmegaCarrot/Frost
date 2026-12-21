@@ -1,7 +1,7 @@
 //! Walking a document's content, noting where each entry, example, and link sits.
 
 use crate::place::{DocumentId, Target};
-use crate::{Block, CallForm, Disambiguator, Expectation, Inline, LinkTarget};
+use crate::{Block, CallForm, Disambiguator, Expectation, Inline, ItemKind, LinkTarget};
 
 /// What a document's content holds, each part with the item it sits under.
 #[derive(Default)]
@@ -16,6 +16,7 @@ pub(crate) struct Contents<'a> {
 
 pub(crate) struct FoundEntry<'a> {
     pub(crate) path: &'a str,
+    pub(crate) item_kind: ItemKind,
     // The type the entry is a member of, if any.
     pub(crate) member_of: Option<&'a str>,
     // Its signature, which reading places first in its body, if it has one.
@@ -177,6 +178,7 @@ impl<'a> Walker<'a> {
             }
             Block::Entry {
                 path,
+                item_kind,
                 summary,
                 body,
             } => {
@@ -186,6 +188,7 @@ impl<'a> Walker<'a> {
                 };
                 self.contents.entries.push(FoundEntry {
                     path,
+                    item_kind: *item_kind,
                     member_of: scope.type_name,
                     signature,
                 });

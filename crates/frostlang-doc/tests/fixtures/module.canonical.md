@@ -48,6 +48,10 @@ A shape, as `shape.circle` returns one.
 
 The shape's area.
 
+```frost signature
+shape.area()
+```
+
 ```frost illustrative
 shape.area()
 ```

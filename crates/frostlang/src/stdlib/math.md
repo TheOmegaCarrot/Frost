@@ -475,7 +475,7 @@ Raises an error if `number` is -1 or less, or 1 or more.
 
 ## Constants
 
-### `nums`
+### `nums` {.namespace}
 
 A Map of the numeric constants below, such as `math.nums.pi`.
 

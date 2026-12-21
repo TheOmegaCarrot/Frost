@@ -286,6 +286,47 @@ To [the page](frost:lang.{page}).
 }
 
 #[test]
+fn an_entry_s_heading_in_the_book_is_its_path_and_anchor_whatever_its_kind() {
+    let markdown = r"# Kinds
+
+Entries of each kind.
+
+## `double`
+
+Doubles a number.
+
+```frost signature
+kinds.double(n)
+```
+
+## `units` {.namespace}
+
+Units of measure.
+
+## `full_turn`
+
+The degrees in a full turn.
+";
+    let set = DocSet::complete(&[vec![MarkdownSource::new("kinds", "a test", markdown)]])
+        .expect("the set assembles");
+    let book = render(&set, "Kinds", PROGRAM);
+    let page = file(&book, "src/ext/kinds.md");
+    let headings: Vec<&str> = page
+        .lines()
+        .filter(|line| line.starts_with("## "))
+        .collect();
+    assert_eq!(
+        headings,
+        [
+            "## `double` {#item.double}",
+            "## `units` {#item.units}",
+            "## `full_turn` {#item.full_turn}",
+        ],
+        "an entry's heading in the book is its path and anchor alone, whatever its kind: {page}"
+    );
+}
+
+#[test]
 fn a_link_to_a_section_of_a_page_leads_to_its_heading_s_anchor() {
     let set = DocSet::complete(&[]).expect("the core's documentation assembles");
     let (page, name) = set

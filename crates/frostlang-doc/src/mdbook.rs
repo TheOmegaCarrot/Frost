@@ -8,8 +8,8 @@ use frostlang::{RenderLimits, Value};
 use crate::documents::ModuleKind;
 use crate::emit::{self, Headings};
 use crate::{
-    Block, DocSet, Document, DocumentId, Expectation, Inline, LinkTarget, Outcome, PageFamily,
-    ResolvedLink, Target,
+    Block, DocSet, Document, DocumentId, Expectation, Inline, ItemKind, LinkTarget, Outcome,
+    PageFamily, ResolvedLink, Target,
 };
 
 /// The source of a book: its files, by their paths within the book's root directory.
@@ -76,7 +76,8 @@ pub fn render(set: &DocSet, title: &str, program: &str) -> Book {
 struct BookHeadings;
 
 impl Headings for BookHeadings {
-    fn entry_heading(&self, path: &str) -> String {
+    // The book spells every kind's heading alike, as the source spells a Function's and a constant's.
+    fn entry_heading(&self, path: &str, _: ItemKind) -> String {
         format!(
             "{} {{#{}}}",
             emit::heading_code_span(path),
@@ -361,10 +362,12 @@ impl PageRenderer<'_> {
             },
             Block::Entry {
                 path,
+                item_kind,
                 summary,
                 body,
             } => Block::Entry {
                 path: path.clone(),
+                item_kind: *item_kind,
                 summary: self.inlines(summary),
                 body: self.blocks(body),
             },

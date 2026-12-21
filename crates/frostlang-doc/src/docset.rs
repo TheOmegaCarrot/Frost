@@ -10,10 +10,10 @@ use crate::assembly::{Assembly, LinkTable, ModuleToAssemble};
 use crate::documents::{Completeness, DocumentedModule, Documents};
 use crate::failure::DocError;
 use crate::ir::{as_nullable, split_section};
-use crate::items::{ItemKind, Items};
+use crate::items::Items;
 use crate::place::{DocumentId, Target};
 use crate::resolve::{Resolution, Resolver, scope_of};
-use crate::{Block, Disambiguator, Document, LinkTarget, ResolvedLink};
+use crate::{Block, Disambiguator, Document, ItemKind, LinkTarget, ResolvedLink};
 
 /// The documentation of a whole build of Frost: the globals, the pages about the language, modules,
 /// and perhaps a host's own pages, checked, with every Frost link resolved.
@@ -86,18 +86,75 @@ impl Serialize for References {
 
 /// What a [`DocSet`] records of one thing it documents: a document, an entry, or a type.
 ///
-/// Its Frost form is a Map of its fields, `item_kind` Null where unknown.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct IndexRecord {
-    /// What it is, and where.
-    pub target: Target,
-    /// For an entry, the kind of item it documents, as the live module holds it.
-    /// Known for the globals' entries, and for those of a module the set was built from live:
-    /// every module of a set [`from_importer`](DocSet::from_importer), and the standard library's in a [`complete`](DocSet::complete) set.
-    /// `None` for a document or a type, for an entry of a module known only by its documentation,
-    /// and for an entry naming no item of its module, such as a member of a type the module's functions return.
-    #[serde(serialize_with = "as_nullable")]
-    pub item_kind: Option<ItemKind>,
+/// Its Frost form is a Map, `{target, item_kind}`: the Frost form of its [`target`](Self::target),
+/// and an entry's [`ItemKind`], Null for a document or a type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum IndexRecord {
+    /// A document.
+    Document {
+        /// The document.
+        document: DocumentId,
+    },
+    /// An entry.
+    Entry {
+        /// The document holding the entry.
+        document: DocumentId,
+        /// The entry's path, as its heading writes it.
+        path: String,
+        /// The kind of item the entry documents.
+        item_kind: ItemKind,
+    },
+    /// A type.
+    Type {
+        /// The document holding the type.
+        document: DocumentId,
+        /// The type's name.
+        name: String,
+    },
+}
+
+impl IndexRecord {
+    /// What the record is of, as a link's target names it.
+    pub fn target(&self) -> Target {
+        match self {
+            Self::Document { document } => Target::Document {
+                document: document.clone(),
+            },
+            Self::Entry { document, path, .. } => Target::Entry {
+                document: document.clone(),
+                path: path.clone(),
+            },
+            Self::Type { document, name } => Target::Type {
+                document: document.clone(),
+                name: name.clone(),
+            },
+        }
+    }
+
+    /// The kind of item an entry documents; `None` for a document or a type.
+    fn item_kind(&self) -> Option<ItemKind> {
+        match self {
+            Self::Entry { item_kind, .. } => Some(*item_kind),
+            Self::Document { .. } | Self::Type { .. } => None,
+        }
+    }
+}
+
+impl Serialize for IndexRecord {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        // One shape for every record, so that a script reads any record's `target` and `item_kind` alike.
+        #[derive(Serialize)]
+        struct Record {
+            target: Target,
+            #[serde(serialize_with = "as_nullable")]
+            item_kind: Option<ItemKind>,
+        }
+        Record {
+            target: self.target(),
+            item_kind: self.item_kind(),
+        }
+        .serialize(serializer)
+    }
 }
 
 impl DocSet {
@@ -148,7 +205,6 @@ impl DocSet {
     ///
     /// Fails as [`from_importer`](Self::from_importer) does, and also if any link is unavailable:
     /// every link of the whole documentation must resolve.
-    /// The extensions are known only by their documentation, so the [`item_kind`](IndexRecord::item_kind) of their entries is unknown.
     pub fn complete(extensions: &[Vec<MarkdownSource>]) -> Result<Self, DocError> {
         let stdlib = Stdlib::complete(StdlibConfig::default());
         let std = stdlib.modules().iter().map(|module| ModuleToAssemble {
@@ -230,7 +286,7 @@ impl DocSet {
             Target::Entry { .. } | Target::Type { .. } => {
                 entry_and_type_blocks(target.document(), &content.body)
                     .into_iter()
-                    .find_map(|(block_target, block)| (block_target == *target).then_some(block))
+                    .find_map(|(record, block)| (record.target() == *target).then_some(block))
             }
         }
     }
@@ -387,29 +443,15 @@ fn build_index(assembly: &Assembly) -> Vec<IndexRecord> {
     assembly
         .documents
         .iter()
-        .flat_map(|(document, content)| document_records(assembly, document, content))
+        .flat_map(|(document, content)| document_records(document, content))
         .collect()
 }
 
-/// The records of `document`, one of `assembly`'s, whose content is `content`: its own, then its entries' and types'.
-fn document_records(
-    assembly: &Assembly,
-    document: DocumentId,
-    content: &Document<LinkTarget>,
-) -> Vec<IndexRecord> {
-    let items = assembly.items_of(&document);
+/// The records of `document`, whose content is `content`: its own, then its entries' and types'.
+fn document_records(document: DocumentId, content: &Document<LinkTarget>) -> Vec<IndexRecord> {
     let blocks = entry_and_type_blocks(&document, &content.body);
-    let own = IndexRecord {
-        target: Target::Document { document },
-        item_kind: None,
-    };
-    let block_records = blocks.into_iter().map(|(target, _)| {
-        let item_kind = match &target {
-            Target::Entry { path, .. } => items.and_then(|items| items.kind(path)),
-            Target::Document { .. } | Target::Type { .. } | Target::Section { .. } => None,
-        };
-        IndexRecord { target, item_kind }
-    });
+    let own = IndexRecord::Document { document };
+    let block_records = blocks.into_iter().map(|(record, _)| record);
     std::iter::once(own).chain(block_records).collect()
 }
 
@@ -418,7 +460,7 @@ fn positions_by_target(index: &[IndexRecord]) -> BTreeMap<Target, usize> {
     let mut positions = BTreeMap::new();
     for (position, record) in index.iter().enumerate() {
         // Documents are distinct, and reading one rejects an entry or type documented twice in it, so no target repeats.
-        positions.insert(record.target.clone(), position);
+        positions.insert(record.target(), position);
     }
     positions
 }
@@ -479,27 +521,33 @@ fn section_block<'a, L>(blocks: &'a [Block<L>], name: &str) -> Option<&'a Block<
     })
 }
 
-/// Each entry and type in `blocks`, the body of `document`, at any depth, in the order written, with its target.
+/// Each entry and type in `blocks`, the body of `document`, at any depth, in the order written, with its record.
 fn entry_and_type_blocks<'a, L>(
     document: &DocumentId,
     blocks: &'a [Block<L>],
-) -> Vec<(Target, &'a Block<L>)> {
+) -> Vec<(IndexRecord, &'a Block<L>)> {
     let mut found = Vec::new();
     for block in blocks {
-        let (target, inner) = match block {
-            Block::Entry { path, body, .. } => {
-                let target = Target::Entry {
+        let (record, inner) = match block {
+            Block::Entry {
+                path,
+                item_kind,
+                body,
+                ..
+            } => {
+                let record = IndexRecord::Entry {
                     document: document.clone(),
                     path: path.clone(),
+                    item_kind: *item_kind,
                 };
-                (Some(target), body.as_slice())
+                (Some(record), body.as_slice())
             }
             Block::Type { name, body, .. } => {
-                let target = Target::Type {
+                let record = IndexRecord::Type {
                     document: document.clone(),
                     name: name.clone(),
                 };
-                (Some(target), body.as_slice())
+                (Some(record), body.as_slice())
             }
             Block::Section { content, .. } => (None, content.as_slice()),
             Block::List { items, .. } => {
@@ -516,7 +564,7 @@ fn entry_and_type_blocks<'a, L>(
             | Block::Signature { .. }
             | Block::Table { .. } => continue,
         };
-        found.extend(target.map(|target| (target, block)));
+        found.extend(record.map(|record| (record, block)));
         found.extend(entry_and_type_blocks(document, inner));
     }
     found

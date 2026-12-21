@@ -9,7 +9,7 @@ use frostlang::{Extension, Importer, ImporterBuilder, MapKey, MarkdownSource, St
 use crate::assembly::{Assembly, ModuleToAssemble};
 use crate::documents::{Completeness, ModuleKind, module_id, page_id};
 use crate::failure::{DocError, Failure, Problem};
-use crate::items::{ItemKind, Items};
+use crate::items::Items;
 use crate::place::{DocumentId, PageFamily};
 use crate::resolve::path_within;
 use crate::run::{self, Fixture};
@@ -31,14 +31,14 @@ use crate::walk::{FoundEntry, FoundExample};
 /// - Every entry names something in the module, in some configuration.
 ///   A type's members are checked against the module only when the type is named like one of its namespace Maps,
 ///   as a closure bundle the module holds; any other type's members only by the checks below.
-/// - Every entry for a Function of the module has a signature, and no entry for anything else has one.
+/// - Every entry naming something in the module documents that item's [`ItemKind`](crate::ItemKind), in the first configuration holding it.
 ///   A signature calls the path the document's examples call the entry by (see [`Problem::SignaturePathMismatch`]),
 ///   and its lines fit the Function's arity, in the first configuration holding it:
 ///   for exactly `n` arguments, every line has `n` names and no rest;
 ///   for `a` to `b`, every line has `a` to `b` names and no rest, one of them `a` and one `b`;
 ///   for at least `n`, a line has `n` names then a rest, a line with a rest has exactly `n` names before it, and one without, at least `n`.
-///   A type's member naming nothing in the module, such as a member of a closure bundle a function returns, needs no signature,
-///   and one it has is checked only for its path.
+///   The signature of a type's member naming nothing in the module, such as a member of a closure bundle a function returns,
+///   is checked only for its path.
 /// - Every tested example matches its expectation in some configuration,
 ///   run in a fresh VM importing from that configuration, with the module bound to the name of its own document,
 ///   or, in a namespace's document, the namespace bound to its own name (`json`, in the document of `formats.json`).
@@ -127,7 +127,7 @@ fn module_failures(
     for document in assembly.documents_of(&own) {
         let fixtures = fixtures_of(&document, &fixtures);
         failures.extend(document_failures(assembly, &document, &fixtures));
-        failures.extend(signature_failures(assembly, &document, &items));
+        failures.extend(entry_failures(assembly, &document, &items));
     }
     failures
 }
@@ -309,7 +309,7 @@ pub fn check_core() -> Result<(), DocError> {
     for document in core_documents {
         failures.extend(document_failures(&assembly, &document, &fixtures));
     }
-    failures.extend(signature_failures(
+    failures.extend(entry_failures(
         &assembly,
         &DocumentId::Globals,
         global_items,
@@ -399,8 +399,8 @@ fn document_failures(
     failures
 }
 
-/// The failures of the signatures of `document`'s entries, `items` being those of the globals or of the module it documents.
-fn signature_failures(assembly: &Assembly, document: &DocumentId, items: &Items) -> Vec<Failure> {
+/// The failures of the kinds and signatures of `document`'s entries, `items` being those of the globals or of the module it documents.
+fn entry_failures(assembly: &Assembly, document: &DocumentId, items: &Items) -> Vec<Failure> {
     let origin = assembly.origin(document);
     let name = &assembly
         .documents
@@ -413,28 +413,27 @@ fn signature_failures(assembly: &Assembly, document: &DocumentId, items: &Items)
         .entries
         .iter()
         .flat_map(|entry| {
-            signature_problems(&binding, entry, items)
+            entry_problems(&binding, entry, items)
                 .into_iter()
                 .map(|problem| Failure::at(origin, document.clone(), Some(entry.path), problem))
         })
         .collect()
 }
 
-/// What is wrong with the signature of `entry`, or with its lack of one,
+/// What is wrong with `entry`'s kind, which must be its item's, or with its signature, if it has one;
 /// `binding` being what its document's examples call its entries through.
-fn signature_problems(binding: &EntryBinding, entry: &FoundEntry, items: &Items) -> Vec<Problem> {
-    let kind = items.kind(entry.path);
-    let Some(signature) = &entry.signature else {
-        return match kind {
-            Some(ItemKind::Function) => vec![Problem::MissingSignature],
-            _ => Vec::new(),
-        };
-    };
-    if let Some(kind) = kind
-        && kind != ItemKind::Function
+fn entry_problems(binding: &EntryBinding, entry: &FoundEntry, items: &Items) -> Vec<Problem> {
+    if let Some(actual) = items.kind(entry.path)
+        && actual != entry.item_kind
     {
-        return vec![Problem::SignatureOnNonFunction { kind }];
+        return vec![Problem::KindMismatch {
+            documented: entry.item_kind,
+            actual,
+        }];
     }
+    let Some(signature) = &entry.signature else {
+        return Vec::new();
+    };
     let mut problems = Vec::new();
     let expected = binding.called_path(entry);
     if signature.path != expected {

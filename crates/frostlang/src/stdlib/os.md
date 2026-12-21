@@ -172,7 +172,7 @@ Each is a Map of functions, called as `os.stdout.writeln('done')`.
 They work as the same functions do on the files that [`std.fs`] opens, whose entries document them in full.
 Reading or writing raises an error if the system reports a failure, such as writing to a pipe whose reader has exited.
 
-### `stdin`
+### `stdin` {.namespace}
 
 The standard input stream, a Map of functions that read it.
 
@@ -238,7 +238,7 @@ Reads the rest of standard input, until it ends, as [`std.fs.reader.read_rest_by
 os.stdin.read_rest_bytes()
 ```
 
-### `stdout`
+### `stdout` {.namespace}
 
 The standard output stream, a Map of functions that write to it.
 
@@ -276,7 +276,7 @@ os.stdout.flush()
 
 Call it after writing a prompt that does not end its line, so the prompt shows before the script waits for input.
 
-### `stderr`
+### `stderr` {.namespace}
 
 The standard error stream, a Map of functions that write to it.
 

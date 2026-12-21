@@ -83,10 +83,12 @@ impl<L> Block<L> {
             },
             Self::Entry {
                 path,
+                item_kind,
                 summary,
                 body,
             } => Block::Entry {
                 path,
+                item_kind,
                 summary: map_inlines(summary, f),
                 body: map_blocks(body, f),
             },
@@ -250,10 +252,13 @@ pub enum Block<L = LinkTarget> {
         /// The content under the heading.
         content: Vec<Block<L>>,
     },
-    /// The documentation of one item of a module, such as a function or a constant.
+    /// The documentation of one item of a module, or of a type's member.
     Entry {
-        /// The item's path within the module, as in `seed` or `ulid.new`.
+        /// The entry's path: an item's path within the module, as `seed` or `ulid.new`,
+        /// or a member's, beginning with its type's name, as `rng.int`.
         path: String,
+        /// The kind of item documented, as the entry's Markdown says.
+        item_kind: ItemKind,
         /// What the item is or does, in brief: the paragraph after its heading.
         summary: Vec<Inline<L>>,
         /// Everything else documenting the item.
@@ -284,6 +289,21 @@ pub enum Block<L = LinkTarget> {
         /// The body rows, each a list of cells.
         rows: Vec<Vec<Vec<Inline<L>>>>,
     },
+}
+
+/// The kind of item an [entry](Block::Entry) documents, which its Markdown says
+/// (see the crate documentation's [Markdown](crate#the-markdown)).
+///
+/// Its Frost form is its name in snake case, as `'function'`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemKind {
+    /// A Function: the entry has a signature.
+    Function,
+    /// A value that is neither called nor a namespace, such as an Int or an Opaque.
+    Constant,
+    /// A Map whose keys are items in turn: the entry's heading is marked `{.namespace}`.
+    Namespace,
 }
 
 /// One form a function is called in, as one line of a [`Block::Signature`] writes it:

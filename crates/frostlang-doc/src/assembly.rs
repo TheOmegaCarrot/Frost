@@ -454,6 +454,7 @@ fn drop_entries(
             path,
             summary,
             body,
+            ..
         } if module_items.names_nothing(path, member_of) => {
             dropped.paths.insert(path.clone());
             let sections = Contents::of(summary, body).sections;
