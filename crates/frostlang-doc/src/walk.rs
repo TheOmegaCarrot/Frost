@@ -1,5 +1,6 @@
 //! Walking a document's content, noting where each entry, example, and link sits.
 
+use crate::ir::written_section_link;
 use crate::place::{DocumentId, Target};
 use crate::{Block, CallForm, Disambiguator, Expectation, Inline, ItemKind, LinkTarget};
 
@@ -58,6 +59,17 @@ pub(crate) enum FrostLink<'a> {
 }
 
 impl FrostLink<'_> {
+    /// The link's target as written, as `type@u64` or `lang.functions#rest-parameters`.
+    pub(crate) fn written(self) -> String {
+        match self {
+            Self::Path {
+                path,
+                disambiguator,
+            } => Disambiguator::written(disambiguator, path),
+            Self::Section { path, section } => written_section_link(path, section),
+        }
+    }
+
     /// The [`LinkTarget`] this is.
     pub(crate) fn to_link_target(self) -> LinkTarget {
         match self {

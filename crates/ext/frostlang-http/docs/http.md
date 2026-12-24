@@ -23,7 +23,7 @@ Sending a request raises an error only if its arguments are invalid, such as a m
 Any failure after sending, such as a refused connection or a timeout, is part of the result.
 
 Durations, such as timeouts, are Int microseconds; [`std.time.seconds`] and its kin make them.
-To send or read JSON, encode the request body and decode the response body with [`ext.formats.json`].
+To send or read JSON, encode the request body and decode the response body with `ext.formats.json`.
 
 The other functions build what a request needs without sending anything:
 URLs ([`parse_url`], [`build_url`]), form bodies ([`form`]), and authorization headers ([`auth.bearer`], [`auth.basic`]).

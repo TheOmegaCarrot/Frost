@@ -739,42 +739,26 @@ fn compass_input(compass_docs: &'static str) -> DocSetInput {
 }
 
 #[test]
-fn links_into_modules_the_input_lacks_are_unavailable() {
-    // An extension and a standard library module, neither documented in the input:
-    // a set holding their documentation resolves these.
-    let more = r"## Links
-
-To [`ext.absent.thing`] and [`std.fs.thing`].
-";
-    // The importer provides the standard library, but only the input decides what links resolve among.
-    let importer = ImporterBuilder::new()
-        .with_stdlib(Stdlib::complete(StdlibConfig::default()))
-        .with_extension(geometry::extension(false))
-        .expect("an empty importer accepts any extension")
-        .build();
-    let checked =
-        check_extension_with_importers(geometry::docs(more), &DocSetInput::new(), [importer]);
-    assert_eq!(checked, Ok(()));
-}
-
-#[test]
-fn check_extension_resolves_links_among_the_standard_library_s_documentation() {
+fn check_extension_resolves_links_among_the_standard_library_s_documentation_alone() {
     // Its input holds the complete standard library's documentation, and no other extension's.
     let more = r"## Links
 
 To [`std.fs.thing`] and [`ext.absent.thing`].
 ";
     let failures = geometry::check(more);
-    assert_eq!(
-        problems(&failures),
-        [(
+    let broken = |path: &str| {
+        (
             at(None),
             Problem::BrokenLink {
-                path: "std.fs.thing".to_string(),
+                path: path.to_string(),
                 disambiguator: None,
-            }
-        )],
-        "the link into the standard library resolves to nothing; the one into another extension is unavailable"
+            },
+        )
+    };
+    assert_eq!(
+        problems(&failures),
+        [broken("std.fs.thing"), broken("ext.absent.thing")],
+        "the link into the standard library resolves to nothing, and so does the one into another extension"
     );
 }
 
@@ -1069,6 +1053,17 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
         (
             failure(None, Problem::Unregistered { importer: 2 }),
             "the docs: `ext.geometry`: importer 2 registers no module at this path",
+        ),
+        (
+            failure(
+                Some("double"),
+                Problem::LinkToUnregisteredModule {
+                    link: "item@ext.compass.north".to_string(),
+                    module: "ext.compass".to_string(),
+                },
+            ),
+            "the docs: `ext.geometry`, at `double`: the link to `item@ext.compass.north` points into `ext.compass`, \
+             which an importer the documents are checked against does not register",
         ),
         (
             failure(

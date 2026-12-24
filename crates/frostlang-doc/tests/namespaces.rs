@@ -9,7 +9,7 @@ use frostlang_doc::{
     check_extension_with_importers,
 };
 
-use crate::geometry::{self, ORIGIN, failures};
+use crate::geometry::{self, ORIGIN, failures, located};
 
 /// The extension's own document, leaving `units.half` to the document of `units`.
 const OWN: &str = r"# Geometry
@@ -108,14 +108,6 @@ fn at(document: DocumentId, item: Option<&str>) -> Location {
     }
 }
 
-/// The location and problem of each of `failures`.
-fn problems(failures: &[frostlang_doc::Failure]) -> Vec<(Location, Problem)> {
-    failures
-        .iter()
-        .map(|failure| (failure.location.clone(), failure.problem.clone()))
-        .collect()
-}
-
 // -- Passing --
 
 #[test]
@@ -190,7 +182,7 @@ A third of a number.
         [geometry::extension(false)],
     ));
     assert_eq!(
-        problems(&failures),
+        located(&failures),
         [(
             at(units_document(), Some("units.third")),
             Problem::NamesNothing
@@ -236,7 +228,7 @@ Nothing.
         namespace: "nowhere".to_string(),
     };
     assert_eq!(
-        problems(&failures),
+        located(&failures),
         [(at(nowhere, None), Problem::UnknownNamespace)]
     );
 }
@@ -254,7 +246,7 @@ Half, in the wrong document.
         [geometry::extension(false)],
     ));
     assert_eq!(
-        problems(&half_failures),
+        located(&half_failures),
         [(
             at(own_document(), Some("units.half")),
             Problem::MisplacedEntry {
@@ -273,7 +265,7 @@ The origin, in the document of a namespace it is not in.
         [geometry::extension(false)],
     ));
     assert_eq!(
-        problems(&origin_failures),
+        located(&origin_failures),
         [(
             at(units_document(), Some("origin")),
             Problem::MisplacedEntry { belongs_in: None }
@@ -308,7 +300,7 @@ Metric units.
 fn an_entry_belongs_in_the_innermost_namespace_document_holding_it() {
     let failures = failures(set_with_stdlib(nested("", METER, "")));
     assert_eq!(
-        problems(&failures),
+        located(&failures),
         [(
             at(units_document(), Some("units.metric.meter")),
             Problem::MisplacedEntry {
@@ -430,7 +422,7 @@ A shape.
         [geometry::extension(false)],
     ));
     assert_eq!(
-        problems(&failures),
+        located(&failures),
         [(
             at(units_document(), Some("shape")),
             Problem::DocumentedTwice
@@ -477,7 +469,7 @@ fn two_documents_of_one_namespace_fail() {
         .with_namespace(units(""));
     let failures = failures(set_with_stdlib(docs));
     assert_eq!(
-        problems(&failures),
+        located(&failures),
         [(at(units_document(), None), Problem::DuplicateDocument)]
     );
 }

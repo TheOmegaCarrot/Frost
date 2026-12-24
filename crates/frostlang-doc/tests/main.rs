@@ -6,6 +6,7 @@ mod helpers;
 
 mod canonical_spelling;
 mod check_scope;
+mod checked_links;
 mod checking;
 mod disambiguators;
 mod doc_set;

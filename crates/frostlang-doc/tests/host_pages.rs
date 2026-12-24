@@ -15,7 +15,7 @@ use frostlang_doc::{
 };
 
 use crate::frost_form::run_with_doc;
-use crate::geometry::{self, failures};
+use crate::geometry::{self, failures, located};
 use crate::helpers::page;
 
 /// Where the host pages' Markdown comes from, as failures name it.
@@ -130,14 +130,6 @@ fn game_input(pages: impl IntoIterator<Item = MarkdownSource>) -> DocSetInput {
 /// The set built from `input`, which must build.
 fn build(input: &DocSetInput) -> DocSet {
     DocSet::build(input).unwrap_or_else(|error| panic!("the set builds: {error}"))
-}
-
-/// The location and problem of each of `failures`.
-fn located(failures: &[frostlang_doc::Failure]) -> Vec<(Location, Problem)> {
-    failures
-        .iter()
-        .map(|failure| (failure.location.clone(), failure.problem.clone()))
-        .collect()
 }
 
 /// The place that is the whole of the host's page named `name`.
@@ -814,7 +806,7 @@ With [`ext.geometry.double`], [`std.math`], [`game.score`], and [`map`].
         .expect("the component's name is free")
         .build();
     assert_eq!(check_host(&input, &importer), Ok(()));
-    // A link into a module the input lacks would pass too, as unavailable: each of these finds its target.
+    // Each link finds its target from the page: a module's own, a component's, and a global.
     let set = build(&input);
     for path in ["ext.geometry.double", "std.math", "game.score", "map"] {
         assert!(

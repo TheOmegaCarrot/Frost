@@ -644,29 +644,44 @@ fn targets_of_section_links(set: &DocSet) -> Vec<Option<Target>> {
 }
 
 #[test]
-fn a_link_to_a_section_of_a_module_whose_documentation_a_set_lacks_is_unavailable() {
+fn a_link_to_a_section_of_a_standard_library_module_whose_documentation_a_set_lacks_is_unavailable()
+{
     let more = r"## Links
 
-To [the north](frost:ext.compass#north) and [rounding](frost:std.math#rounding).
+To [rounding](frost:std.math#rounding).
 ";
     let set = set_with(more);
     assert_eq!(
         targets_of_section_links(&set),
-        [None, None],
-        "an extension, and a standard library module, whose documentation the set lacks are unavailable"
+        [None],
+        "a standard library module whose documentation the set lacks is unavailable"
     );
-    for (path, name) in [("ext.compass", "north"), ("std.math", "rounding")] {
-        assert_eq!(
-            set.lookup(&format!("{path}#{name}")),
-            Resolution::Unavailable,
-            "`{path}#{name}` looked up"
-        );
-        assert_eq!(
-            set.resolve_section_link(&own_document(), path, name),
-            Resolution::Unavailable,
-            "`{path}#{name}` by its parts"
-        );
-    }
+    assert_eq!(
+        set.lookup("std.math#rounding"),
+        Resolution::Unavailable,
+        "looked up"
+    );
+    assert_eq!(
+        set.resolve_section_link(&own_document(), "std.math", "rounding"),
+        Resolution::Unavailable,
+        "by its parts"
+    );
+}
+
+#[test]
+fn a_link_to_a_section_of_an_extension_a_set_lacks_fails() {
+    let more = r"## Links
+
+To [the north](frost:ext.compass#north).
+";
+    assert_eq!(
+        problems_with(more),
+        [Problem::BrokenSectionLink {
+            path: "ext.compass".to_string(),
+            section: "north".to_string(),
+        }],
+        "the path names no document the set holds"
+    );
 }
 
 #[test]

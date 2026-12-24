@@ -10,7 +10,7 @@ use frostlang::{
     frost_fn,
 };
 use frostlang_doc::mdbook::{Book, render};
-use frostlang_doc::{DocSet, check_extension, check_host};
+use frostlang_doc::{DocSet, check_extension, check_extension_with_importers, check_host};
 
 use crate::geometry;
 use crate::helpers::section_names;
@@ -50,6 +50,7 @@ fn score() -> i64 {
 }
 
 /// `ext.survey`, with the namespaces `land` and `land.plots`, and `maps` only `with_maps`.
+/// It requires `ext.geometry`, so its documentation may link into that extension's.
 fn survey(with_maps: bool) -> Extension {
     Extension::builder("survey")
         .function(measure_frost())
@@ -210,8 +211,22 @@ fn the_fixture_s_documentation_passes_its_checks() {
     // So that the golden book shows documentation as it is meant to be written.
     let configurations = [geometry::extension(false)];
     assert_eq!(check_extension(geometry_docs(), configurations), Ok(()));
+    // `ext.survey` requires `ext.geometry`, so each configuration of it is installed beside that extension,
+    // and its links into it resolve among that extension's documentation.
+    let survey_importer = |with_maps: bool| {
+        ImporterBuilder::new()
+            .with_stdlib(Stdlib::complete(StdlibConfig::default()))
+            .with_extension(geometry::extension(false))
+            .and_then(|importer| importer.with_extension(survey(with_maps)))
+            .expect("each extension has its own name")
+            .build()
+    };
     assert_eq!(
-        check_extension(survey_docs(), [survey(false), survey(true)]),
+        check_extension_with_importers(
+            survey_docs(),
+            &stdlib_input().with_extension(geometry_docs()),
+            [survey_importer(false), survey_importer(true)],
+        ),
         Ok(())
     );
     // The component's documentation links to the host's pages, so it is checked with them.

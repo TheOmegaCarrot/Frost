@@ -168,8 +168,10 @@ impl DocSet {
     ///   [`DuplicatePage`](crate::Problem::DuplicatePage), [`MisplacedPage`](crate::Problem::MisplacedPage)).
     /// - A Frost link resolves to nothing or to several things ([`BrokenLink`](crate::Problem::BrokenLink),
     ///   [`AmbiguousLink`](crate::Problem::AmbiguousLink), [`BrokenSectionLink`](crate::Problem::BrokenSectionLink),
-    ///   [`UnknownSection`](crate::Problem::UnknownSection)).
-    ///   A link into a standard library module or an extension whose documentation the set lacks is [`Unavailable`](Resolution::Unavailable) instead.
+    ///   [`UnknownSection`](crate::Problem::UnknownSection)),
+    ///   except a link into a standard library module that exists, whose documentation the set lacks:
+    ///   it is [`Unavailable`](Resolution::Unavailable), having no target, and renders as its text.
+    ///   So a set holding an extension's documentation holds that of every extension it links into.
     ///
     /// The pages of each family, the host's and the core's alike, are named by these rules:
     ///

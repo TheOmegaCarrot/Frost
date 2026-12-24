@@ -87,6 +87,9 @@
 //!   a shortcut shows the path without it.
 //!   A link to a section names its document's path, then `#` and the section's name, as `[text](frost:lang.functions#rest-parameters)`:
 //!   always inline, never as a shortcut, and without a disambiguator. [`DocSet::resolve_section_link`] gives what it names.
+//!   An extension's documentation links into another extension only where it requires that extension;
+//!   an extension merely useful alongside is named in a code span, as `` `ext.formats` ``
+//!   (see [`DocSet::build`] and [Checking](#checking)).
 //! - Paragraphs, bullet and numbered lists, tables, code spans, emphasis, and strong emphasis are as CommonMark has them.
 //!   A table row has no more cells than its header; a `|` in a cell is escaped, as `\|`.
 //!
@@ -126,9 +129,14 @@
 //!   The VM is fresh, but the importer's modules are not:
 //!   a module holding state, such as `std.random`'s shared generator, carries it from one example to the next, in document order.
 //! - Every illustrative example is valid Frost syntax.
+//! - Every Frost link has a target.
+//!   A set may hold a link that is [`Unavailable`](Resolution::Unavailable), whose path nothing has fully checked;
+//!   here such a link fails ([`Problem::BrokenLink`], or [`Problem::BrokenSectionLink`] for a section).
+//! - Every Frost link into a module points into one registered by every importer that registers the documented module
+//!   ([`Problem::LinkToUnregisteredModule`]). The globals and the pages are in no module, so this never fails a link to them.
 //!
 //! The globals are checked as a module is, against the functions every script may call.
-//! A page's examples are checked as a module's are, with nothing bound.
+//! A page's examples and links are checked as a module's are, against the check's one importer, its examples with nothing bound.
 //!
 //! # Rendering
 //!

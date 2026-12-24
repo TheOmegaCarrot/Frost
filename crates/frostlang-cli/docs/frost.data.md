@@ -256,7 +256,9 @@ A link's `target` is a Map tagged by `kind`:
 - `'url'`: a link to anything else.
   `url` is a String.
 
-In a `'frost'` or `'frost_section'` link, `target` may be `null` where the documentation leaves out what the link points to.
+In a `'frost'` or `'frost_section'` link, `target` is `null` only where the link points into a standard library module that the documentation leaves out.
+A program may leave out the documentation of a module it does not provide.
+Show such a link as its text alone.
 
 ## Targets
 

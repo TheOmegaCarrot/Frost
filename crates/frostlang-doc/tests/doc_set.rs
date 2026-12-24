@@ -6,7 +6,7 @@ use frostlang_doc::{
     DocSet, DocumentId, PageFamily, Problem, Resolution, ResolvedLink, Target, check_core,
 };
 
-use crate::geometry::{self, at, failures};
+use crate::geometry::{self, at, failures, problems};
 use crate::helpers::page;
 
 /// The extension's document.
@@ -229,19 +229,15 @@ A host component.
 // -- Resolution --
 
 #[test]
-fn links_into_modules_the_set_lacks_are_unavailable() {
+fn links_into_standard_library_modules_the_set_lacks_are_unavailable() {
     let set = geometry::set("");
     let from = geometry_document();
-    for path in [
-        "ext.missing",
-        "ext.missing.thing",
-        "std.math",
-        "std.math.pi",
-    ] {
+    for path in ["std.math", "std.math.pi", "std.fs.raed"] {
         assert_eq!(
             set.resolve(&from, path),
             Resolution::Unavailable,
-            "`{path}` names something in an extension or a standard library module whose documentation the set lacks"
+            "`{path}` names something in a standard library module whose documentation the set lacks, \
+             whatever follows the module's name"
         );
     }
 }
@@ -253,14 +249,17 @@ fn links_to_nothing_are_broken() {
     for path in [
         "missing",
         "ext.geometry.missing",
+        "ext.missing",
+        "ext.missing.thing",
         "elsewhere.thing",
         "lang.missing",
         "std.missing",
+        "std.maht.floor",
     ] {
         assert_eq!(
             set.resolve(&from, path),
             Resolution::Broken,
-            "`{path}` names nothing the set holds, nor a module it lacks"
+            "`{path}` names nothing the set holds, nor anything in a standard library module it lacks"
         );
     }
 }
@@ -405,20 +404,45 @@ To [`nowhere`].
 }
 
 #[test]
-fn a_set_admits_unavailable_links() {
+fn a_set_admits_links_into_standard_library_modules_it_lacks() {
     let more = r"## Links
 
-To [`ext.missing`] and [`ext.missing.thing`].
+To [`std.math`], [`std.math.pi`], and [`std.fs.raed`].
 ";
-    // With the complete standard library in the set, only a link into an extension can be unavailable.
-    let input = DocSetInput::new()
-        .with_stdlib(&complete_stdlib())
-        .with_extension(geometry::docs(more));
-    let set = DocSet::build(&input)
-        .expect("links into an extension whose documentation the set lacks are not failures");
+    let set = DocSet::build(&DocSetInput::new().with_extension(geometry::docs(more))).expect(
+        "links into standard library modules whose documentation the set lacks are not failures",
+    );
     assert_eq!(
-        set.resolve(&geometry_document(), "ext.missing"),
-        Resolution::Unavailable
+        set.resolve(&geometry_document(), "std.fs.raed"),
+        Resolution::Unavailable,
+        "the rest of the path is not checked where the module's documentation is lacking"
+    );
+}
+
+#[test]
+fn a_set_fails_on_links_into_extensions_it_lacks_and_standard_library_modules_that_do_not_exist() {
+    let more = r"## Links
+
+To [`ext.missing`], [`ext.missing.thing`], and [`std.maht.floor`].
+";
+    // The set holds no standard library module's documentation, yet a misspelled module's name is known to name nothing.
+    let input = DocSetInput::new().with_extension(geometry::docs(more));
+    let broken = |path: &str| {
+        (
+            at(None),
+            Problem::BrokenLink {
+                path: path.to_string(),
+                disambiguator: None,
+            },
+        )
+    };
+    assert_eq!(
+        problems(&failures(DocSet::build(&input))),
+        [
+            broken("ext.missing"),
+            broken("ext.missing.thing"),
+            broken("std.maht.floor"),
+        ]
     );
 }
 

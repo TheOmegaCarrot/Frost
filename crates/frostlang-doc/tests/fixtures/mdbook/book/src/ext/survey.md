@@ -10,7 +10,7 @@ Date it with `std.time`, making a duration where needed: links into a module the
 
 ## `measure` {#item.measure}
 
-Measures, unlike [`ext.geometry.double`](geometry.md#item.double).
+Measures, unlike [`ext.geometry.double`](geometry.md#item.double), linked since this extension requires that one.
 
 ```
 survey.measure()

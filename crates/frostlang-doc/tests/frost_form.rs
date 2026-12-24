@@ -370,7 +370,7 @@ fn an_expectation_takes_the_form_of_its_written_map() {
 fn a_doc_set_takes_its_frost_form() {
     let more = r"## Links
 
-To [`ext.missing`] and [`double`].
+To [`std.math`] and [`double`].
 ";
     let value = to_value(&geometry::set(more)).expect("the set serializes");
     // The extension's document, the index's records and the references about it, and the globals' document first of all.
@@ -412,7 +412,7 @@ To [`ext.missing`] and [`double`].
                                     kind: 'paragraph',
                                     text: [
                                         _,
-                                        {kind: 'link', target: {kind: 'frost', path: 'ext.missing', target: null}},
+                                        {kind: 'link', target: {kind: 'frost', path: 'std.math', target: null}},
                                         _,
                                         {kind: 'link', target: {kind: 'frost', path: 'double', target: (double)}},
                                         _,

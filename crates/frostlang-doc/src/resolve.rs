@@ -20,8 +20,10 @@ mod admits_tests;
 pub enum Resolution {
     /// What it points to.
     Found(Target),
-    /// Something in a standard library module or an extension whose documentation the set lacks.
-    /// Not a failure: a renderer shows the link's text without the link.
+    /// A path into a standard library module that exists, but whose documentation the set lacks.
+    /// Only the module's name is known to be right: whatever follows it, as `raed` in `std.fs.raed`, may name nothing.
+    /// A set may hold such a link, and a renderer shows its text without the link.
+    /// A check fails it in the documents the check is responsible for (see [Checking](crate#checking)).
     Unavailable,
     /// Nothing.
     Broken,
@@ -187,7 +189,7 @@ impl Resolver {
             return resolution;
         }
         found(admitted(&self.absolute_targets(path))).unwrap_or_else(|| {
-            if self.is_in_lacked_module(path) {
+            if self.is_in_lacked_std_module(path) {
                 Resolution::Unavailable
             } else {
                 Resolution::Broken
@@ -254,15 +256,14 @@ impl Resolver {
         global.chain(modules).chain(page).collect()
     }
 
-    /// Whether the absolute `path`, resolving to nothing, is within a module the set lacks:
-    /// a standard library module that exists, or any extension.
-    fn is_in_lacked_module(&self, path: &str) -> bool {
+    /// Whether the absolute `path`, resolving to nothing, is within a standard library module that exists
+    /// but whose documentation the set lacks.
+    fn is_in_lacked_std_module(&self, path: &str) -> bool {
         let mut segments = path.split('.');
         match (segments.next(), segments.next()) {
             (Some("std"), Some(name)) => {
                 std_module_names().contains(name) && !self.has_module(&format!("std.{name}"))
             }
-            (Some("ext"), Some(name)) => !self.has_module(&format!("ext.{name}")),
             _ => false,
         }
     }
@@ -368,9 +369,8 @@ fn by_name(named: impl IntoIterator<Item = (String, Target)>) -> BTreeMap<String
         })
 }
 
-/// The name of every standard library module, as `math` for `std.math`.
-/// Unlike an extension's, a standard library module's name is known whether or not a set has it,
-/// so a link to one that does not exist is broken in any set.
+/// The name of every standard library module, as `math` for `std.math`, known whether or not a set has its documentation:
+/// so a link into one the set lacks is unavailable, and a link to one that does not exist is broken in any set.
 fn std_module_names() -> &'static BTreeSet<String> {
     static NAMES: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
         Stdlib::complete(StdlibConfig::default())

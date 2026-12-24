@@ -96,6 +96,14 @@ pub enum Problem {
         /// For [`check_extension`](crate::check_extension), that is the position of the configuration the importer was made from.
         importer: u32,
     },
+    /// A Frost link points into a module that an importer its document is checked against does not register
+    /// (see [Checking](crate#checking) for which importers those are).
+    LinkToUnregisteredModule {
+        /// The link as written, as `item@ext.compass.north` or `ext.compass#about`.
+        link: String,
+        /// The import path of the module it points into.
+        module: String,
+    },
     /// An item of the module, a Function or an Opaque, has no entry.
     Undocumented {
         /// The item's path within the module.
@@ -186,7 +194,8 @@ pub enum Problem {
         /// The Function's arity.
         arity: Arity,
     },
-    /// A Frost link to a path, not a section, resolves to nothing.
+    /// A Frost link to a path, not a section, resolves to nothing;
+    /// or, in a document a check is responsible for, is [`Unavailable`](crate::Resolution::Unavailable).
     BrokenLink {
         /// The link's path, without its disambiguator.
         path: String,
@@ -202,7 +211,8 @@ pub enum Problem {
         /// What it may point to.
         candidates: Vec<Candidate>,
     },
-    /// A link to a section names no document by its path: it names an entry, a type, or nothing.
+    /// A link to a section names no document by its path: it names an entry, a type, or nothing;
+    /// or, in a document a check is responsible for, the link is [`Unavailable`](crate::Resolution::Unavailable).
     BrokenSectionLink {
         /// The document's path, as the link writes it.
         path: String,
@@ -314,6 +324,10 @@ impl fmt::Display for Problem {
             Self::Unregistered { importer } => {
                 write!(f, "importer {importer} registers no module at this path")
             }
+            Self::LinkToUnregisteredModule { link, module } => write!(
+                f,
+                "the link to `{link}` points into `{module}`, which an importer the documents are checked against does not register"
+            ),
             Self::Undocumented { item } => write!(f, "`{item}` has no entry"),
             Self::NamesNothing => f.write_str("the entry names nothing in the module"),
             Self::UnknownNamespace => f.write_str("the module has no such namespace"),

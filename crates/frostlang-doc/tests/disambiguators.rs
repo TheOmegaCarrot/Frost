@@ -296,21 +296,20 @@ A constant.
     );
 }
 
-#[test]
-fn a_disambiguated_link_into_a_module_the_set_lacks_is_unavailable() {
-    // The set documents no standard library module and no extension but the geometry one.
-    let links = [
-        "item@std.math.floor",
-        "type@std.random.rng",
-        "item@ext.missing.thing",
-        "type@ext.missing.thing",
-    ];
-    let more = links
+/// Documentation following the extension's: a section linking to each of `links`.
+fn links_section(links: &[&str]) -> String {
+    links
         .iter()
         .fold(String::from("## Links\n\n"), |more, link| {
             more + &format!("To [`{link}`].\n\n")
-        });
-    let set = geometry::set(&more);
+        })
+}
+
+#[test]
+fn a_disambiguated_link_into_a_standard_library_module_the_set_lacks_is_unavailable() {
+    // The set documents no standard library module.
+    let links = ["item@std.math.floor", "type@std.random.rng"];
+    let set = geometry::set(&links_section(&links));
     for link in links {
         assert_eq!(
             set.resolve(&own_document(), link),
@@ -318,6 +317,29 @@ fn a_disambiguated_link_into_a_module_the_set_lacks_is_unavailable() {
             "`{link}`, written in a set that builds, is unavailable as a bare path into the module would be"
         );
     }
+}
+
+#[test]
+fn a_disambiguated_link_into_an_extension_the_set_lacks_is_broken() {
+    // The set documents no extension but the geometry one.
+    let input = DocSetInput::new().with_extension(geometry::docs(&links_section(&[
+        "item@ext.missing.thing",
+        "type@ext.missing.thing",
+    ])));
+    let broken = |disambiguator| {
+        (
+            at(None),
+            Problem::BrokenLink {
+                path: "ext.missing.thing".to_string(),
+                disambiguator: Some(disambiguator),
+            },
+        )
+    };
+    assert_eq!(
+        problems(&failures(DocSet::build(&input))),
+        [broken(Disambiguator::Item), broken(Disambiguator::Type)],
+        "a disambiguated link into an extension resolves to nothing, as a bare path into it would"
+    );
 }
 
 // -- Checking --

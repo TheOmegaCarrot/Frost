@@ -36,7 +36,7 @@ geometry.double(null)
 
 ### `origin`
 
-The origin, a point. Compare [`ext.survey.measure`].
+The origin, a point. Compare `ext.survey.measure`, named but not linked: this extension does not require that one.
 
 : A colon begins this paragraph, as mdbook would read a definition.
 

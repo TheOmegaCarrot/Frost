@@ -10,7 +10,7 @@ Date it with `std`[`.time`](frost:std.time), [making a duration](frost:std.time#
 
 ## `measure`
 
-Measures, unlike [`ext.geometry.double`].
+Measures, unlike [`ext.geometry.double`], linked since this extension requires that one.
 
 ```frost signature
 survey.measure()

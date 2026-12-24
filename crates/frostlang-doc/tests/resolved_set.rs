@@ -88,11 +88,11 @@ fn geometry_content(set: &DocSet) -> &Document<ResolvedLink> {
 
 // -- Resolved links --
 
-/// Links to the extension, to the core, and into modules the set lacks.
+/// Links to the extension, to the core, into a standard library module the set lacks, and to a URL.
 const LINKS: &str = r"## Links
 
 To [`double`], [`type@pen`], [`ext.geometry`], [`lang.overview`], [`global@map`],
-[`std.math.floor`], [`ext.missing.thing`], and [a site](https://example.com).
+[`std.math.floor`], and [a site](https://example.com).
 ";
 
 #[test]
@@ -134,9 +134,8 @@ fn each_frost_link_carries_its_target_or_is_unavailable() {
             Some(Disambiguator::Global),
             found(global_entry("map")),
         ),
-        // A standard library module and an extension whose documentation the set lacks.
+        // A standard library module whose documentation the set lacks.
         ("std.math.floor".to_string(), None, None),
-        ("ext.missing.thing".to_string(), None, None),
     ];
     assert_eq!(
         frost_links(geometry_content(&set)),
@@ -483,7 +482,8 @@ fn lookup_resolves_an_absolute_path_from_no_document() {
         ),
         // A path relative to a module names nothing from no document.
         ("double", Resolution::Broken),
-        ("ext.missing", Resolution::Unavailable),
+        ("ext.missing", Resolution::Broken),
+        ("std.math", Resolution::Unavailable),
         ("kind@map", Resolution::Broken),
     ];
     for (path, resolution) in cases {

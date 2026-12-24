@@ -141,6 +141,15 @@ pub(crate) fn at(item: Option<&str>) -> Location {
     }
 }
 
+/// The location and problem of each of `failures`, which may be of any documentation:
+/// [`problems`] is for the extension's alone.
+pub(crate) fn located(failures: &[Failure]) -> Vec<(Location, Problem)> {
+    failures
+        .iter()
+        .map(|failure| (failure.location.clone(), failure.problem.clone()))
+        .collect()
+}
+
 /// The location and problem of each of `failures`, checking that each names the documentation's origin.
 pub(crate) fn problems(failures: &[Failure]) -> Vec<(Location, Problem)> {
     failures
