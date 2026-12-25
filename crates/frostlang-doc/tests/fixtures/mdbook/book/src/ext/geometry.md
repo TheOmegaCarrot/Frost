@@ -48,20 +48,23 @@ It is where [measuring](#section.measuring) begins.
 
 ## Type `pen` {#type.pen}
 
-A pen, holding [`pen.ink`](#item.pen.ink), whose title is not `\{{#title Replaced}}`.
+A pen, holding [`pen.ink`](#item.pen.ink), whose title is not `{{#title Replaced}}`.
 
 Referenced by: [`ext.geometry.pen.ink`](#item.pen.ink)
 
 ### `pen.ink` {#item.pen.ink}
 
-The [`pen`](#type.pen)'s ink, which **matters** to [`double`](#item.double). Templates write `\{{#include a}}` or `{{#playground b}}`.
+The [`pen`](#type.pen)'s ink, which **matters** to [`double`](#item.double). Templates write `{{#include a}}` or `{{#playground b}}`.
 
 ```
 pen.ink()
 ```
 
 ```text
-\{{#include ../../book.toml}}
+{{#include ../../book.toml}}
+{{ #title Spaced}}
+{{#title
+Split}}
 ```
 
 ```frost

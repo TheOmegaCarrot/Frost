@@ -56,6 +56,9 @@ pen.ink()
 
 ```text
 {{#include ../../book.toml}}
+{{ #title Spaced}}
+{{#title
+Split}}
 ```
 
 ```frost illustrative

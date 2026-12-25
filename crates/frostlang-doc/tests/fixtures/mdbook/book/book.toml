@@ -1,2 +1,5 @@
 [book]
 title = "Fixture"
+
+[build]
+use-default-preprocessors = false

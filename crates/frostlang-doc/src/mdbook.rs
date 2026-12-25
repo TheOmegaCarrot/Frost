@@ -56,6 +56,11 @@ impl Book {
 /// and `host/` the host's components.
 /// A page under another sits in a directory named for it, as `lang/types/numbers.md`,
 /// and the document of a namespace under its module's, as `ext/formats/json.md`.
+/// A capital is written as `-` and its lowercase letter, as `host/-game.md` for a component `Game`,
+/// so that no two pages share a file, even where file names ignore case.
+///
+/// The book turns off mdbook's default preprocessors,
+/// so a directive written in a page, such as `{{#include file}}`, is shown verbatim.
 ///
 /// Each Frost link leads to the page, and the heading, of its target;
 /// one without a target (see [`Link`]) is rendered as its text.
@@ -127,11 +132,21 @@ fn section_anchor(name: &str) -> String {
     format!("section.{name}")
 }
 
-/// The book's configuration, naming its title.
+/// The book's configuration, naming its title, and turning off mdbook's default preprocessors, `links` and `index`.
+/// `links` would follow the directives a page shows, even in code, as `{{#include file}}`;
+/// `index` would make a page named `readme`, in any case, its directory's `index`, breaking links to it.
 // TODO: mdbook's `smart-punctuation`, on by default, rewrites quotes, `...`, and `--` in prose;
 // whether to set `[output.html] smart-punctuation = false` waits for real content (FROST-6.6).
 fn book_toml(title: &str) -> String {
-    format!("[book]\ntitle = {}\n", toml_string(title))
+    format!(
+        r"[book]
+title = {}
+
+[build]
+use-default-preprocessors = false
+",
+        toml_string(title)
+    )
 }
 
 /// `text` as a TOML basic string.
@@ -149,24 +164,39 @@ fn toml_string(text: &str) -> String {
     quoted
 }
 
-/// The path of `document`'s page, within the book's `src` directory.
-// TODO: mdbook makes a page named `readme`, in any case, its directory's `index`, breaking links to it;
-// and names differing only in case, as host components `Game` and `game`, share a file on a filesystem ignoring case.
+/// The path of `document`'s page, within the book's `src` directory: no other document's, even ignoring case.
 fn page_file(document: &DocumentId) -> String {
     match document {
         DocumentId::Globals => "globals.md".to_string(),
         DocumentId::Page { family, name } => {
-            format!("{}/{}.md", page_directory(*family), name.replace('.', "/"))
+            format!("{}/{}.md", page_directory(*family), file_path(name))
         }
         DocumentId::Module { path } => format!("{}.md", module_directory(path)),
         DocumentId::Namespace { module, namespace } => {
-            format!(
-                "{}/{}.md",
-                module_directory(module),
-                namespace.replace('.', "/")
-            )
+            format!("{}/{}.md", module_directory(module), file_path(namespace))
         }
     }
+}
+
+/// `path`, a document's or a part of one, as a file's path: a directory for each segment but the last,
+/// and each capital as `-` and its lowercase letter, as `-game-api` for `GameApi`.
+///
+/// So paths differing only in case, as those of host components `Game` and `game`,
+/// have files of their own even on a filesystem ignoring case.
+/// A path is ASCII and holds no `-`, so no two are spelled alike.
+fn file_path(path: &str) -> String {
+    let mut file = String::with_capacity(path.len());
+    for c in path.chars() {
+        match c {
+            '.' => file.push('/'),
+            c if c.is_ascii_uppercase() => {
+                file.push('-');
+                file.push(c.to_ascii_lowercase());
+            }
+            c => file.push(c),
+        }
+    }
+    file
 }
 
 /// The directory of the pages of `family`, within the book's `src` directory.
@@ -183,7 +213,7 @@ fn page_directory(family: PageFamily) -> &'static str {
 /// The directory of the module at `path`, and of its namespaces' pages, within the book's `src` directory:
 /// `std/math` for `std.math`, `ext/uuid` for `ext.uuid`, and `host/<name>` for a host's component.
 fn module_directory(path: &str) -> String {
-    let directory = path.replace('.', "/");
+    let directory = file_path(path);
     match ModuleKind::of(path) {
         ModuleKind::Std | ModuleKind::Ext => directory,
         ModuleKind::Host => format!("host/{directory}"),
@@ -332,12 +362,7 @@ impl PageRenderer<'_> {
         let summary = self.inlines(&content.summary);
         let mut body = self.blocks(&content.body);
         body.extend(self.page_references());
-        escape_directives(&emit::document(
-            &content.title,
-            &summary,
-            &body,
-            &BookHeadings,
-        ))
+        emit::document(&content.title, &summary, &body, &BookHeadings)
     }
 
     /// The section saying what links to this page or a section of it, if anything else does.
@@ -562,29 +587,6 @@ fn begins_with_heading(block: &Block) -> bool {
         block,
         Block::Section { .. } | Block::Entry { .. } | Block::Type { .. }
     )
-}
-
-/// `page`, a page's Markdown, with mdbook's directives, as `{{#include file}}`, escaped, so that mdbook shows them rather than following them.
-///
-/// mdbook looks for directives in a page's raw text, line by line, code included; text never holds one, its `{` being escaped.
-/// It shows an escaped directive, `\{{#` up to the last `}}` of its line, without the `\`.
-/// So on each line, only the first `{{#` with a `}}` after it is escaped: the rest of the line up to that `}}` is shown as it is.
-/// A `{{#` with no `}}` after it on its line is no directive, and a `\` before it would be shown.
-// TODO: mdbook also follows a directive with whitespace after its `{{`, as `{{ #include file}}`, or with its `}}` on a later line,
-// which no escape stops.
-fn escape_directives(page: &str) -> String {
-    page.split_inclusive('\n')
-        .map(|line| {
-            let directive = line
-                .match_indices("{{#")
-                .map(|(start, _)| start)
-                .find(|&start| line[start..].contains("}}"));
-            match directive {
-                Some(start) => format!("{}\\{}", &line[..start], &line[start..]),
-                None => line.to_string(),
-            }
-        })
-        .collect()
 }
 
 /// `inlines` with each run of adjacent text, or of adjacent code, joined into one,

@@ -1,6 +1,6 @@
 //! Rendering a `DocSet` as the source of a book, against a golden copy, and building it with mdbook.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -16,7 +16,7 @@ use frostlang_doc::{
 };
 
 use crate::geometry;
-use crate::helpers::{pages_of, section_names};
+use crate::helpers::{links_section, pages_of, section_names};
 
 /// The environment variable that, when set, rewrites the golden book from the fixture instead of comparing with it.
 const BLESS: &str = "FROSTDOC_BLESS";
@@ -919,6 +919,121 @@ fn every_link_within_the_book_leads_to_a_page_and_anchor_it_has() {
     );
 }
 
+/// Documentation named `name`, titled by `title`, linking to each of `paths`.
+fn titled(name: &'static str, title: &str, paths: &[&str]) -> MarkdownSource {
+    let markdown = format!("# {title}\n\nA document.\n\n{}", links_section(paths));
+    MarkdownSource::new(name, "a test", markdown)
+}
+
+#[test]
+fn documents_whose_names_a_filesystem_or_mdbook_may_confuse_each_have_a_page() {
+    // Names differing only in case, of each kind that a host or an extension chooses,
+    // and `readme` beside `index`, which mdbook by default makes one page.
+    let maps = ModuleMarkdown::new(titled(
+        "maps",
+        "Lowercase extension",
+        &["json", "Json", "ext.Maps"],
+    ))
+    .with_namespace(titled("maps.json", "Lowercase namespace", &["Json"]))
+    .with_namespace(titled("maps.Json", "Capital namespace", &["json"]));
+    let input = DocSetInput::new()
+        .with_extension(maps)
+        .with_extension(ModuleMarkdown::new(titled(
+            "Maps",
+            "Capital extension",
+            &["ext.maps"],
+        )))
+        .with_component(ModuleMarkdown::new(titled(
+            "game",
+            "Lowercase component",
+            &["Game"],
+        )))
+        .with_component(ModuleMarkdown::new(titled(
+            "Game",
+            "Capital component",
+            &["game"],
+        )))
+        .with_host_pages([
+            titled(
+                "index",
+                "Index",
+                &["host.readme", "host.README", "host.README.Notes"],
+            ),
+            titled("readme", "Lowercase readme", &["host.index"]),
+            titled("README", "Capital readme", &["host.index"]),
+            titled("README.Notes", "Page under a readme", &["host.README"]),
+        ]);
+    let set = DocSet::build(&input).unwrap_or_else(|error| panic!("the set builds: {error}"));
+    let book = render(&set, "Confusable", PROGRAM);
+
+    let ignoring_case: BTreeSet<String> = book
+        .files()
+        .map(|(path, _)| path.to_ascii_lowercase())
+        .collect();
+    // `book.toml` and the table of contents are the book's other files.
+    assert_eq!(
+        ignoring_case.len(),
+        set.documents().count() + 2,
+        "each document has a file of its own, ignoring case: {ignoring_case:#?}"
+    );
+
+    let built = Built::of(&book);
+    assert_eq!(
+        built.warnings,
+        Vec::<String>::new(),
+        "mdbook warns of nothing"
+    );
+    // Each page, its title, and where its links lead, in the order its documentation writes them.
+    let expected: [(&str, &str, &[&str]); 10] = [
+        (
+            "ext/maps.md",
+            "Lowercase extension",
+            &["maps/json.html", "maps/-json.html", "-maps.html"],
+        ),
+        ("ext/-maps.md", "Capital extension", &["maps.html"]),
+        ("ext/maps/json.md", "Lowercase namespace", &["-json.html"]),
+        ("ext/maps/-json.md", "Capital namespace", &["json.html"]),
+        ("host/game.md", "Lowercase component", &["-game.html"]),
+        ("host/-game.md", "Capital component", &["game.html"]),
+        (
+            "program/index.md",
+            "Index",
+            &[
+                "readme.html",
+                "-r-e-a-d-m-e.html",
+                "-r-e-a-d-m-e/-notes.html",
+            ],
+        ),
+        ("program/readme.md", "Lowercase readme", &["index.html"]),
+        ("program/-r-e-a-d-m-e.md", "Capital readme", &["index.html"]),
+        (
+            "program/-r-e-a-d-m-e/-notes.md",
+            "Page under a readme",
+            &["../-r-e-a-d-m-e.html"],
+        ),
+    ];
+    for (page, title, links) in expected {
+        let html = built.html(page);
+        let content = main_content(&html);
+        assert!(
+            content.contains(&format!(">{title}</a></h1>")),
+            "{page} is the page titled {title:?}:\n{content}"
+        );
+        let own_text = content
+            .split_once("Referenced by")
+            .map_or(content, |(own_text, _)| own_text);
+        // mdbook makes each heading a link to itself.
+        let leading_elsewhere: Vec<&str> = hrefs(own_text)
+            .into_iter()
+            .filter(|href| !href.starts_with('#'))
+            .collect();
+        assert_eq!(
+            leading_elsewhere, links,
+            "each link of {page} leads to the page it names, not to its near namesake"
+        );
+    }
+}
+
 #[test]
 fn mdbook_shows_code_and_text_as_written() {
     let built = Built::of(&fixture_book());
@@ -933,6 +1048,8 @@ fn mdbook_shows_code_and_text_as_written() {
         "{{#include ../../book.toml}}",
         "{{#include a}}",
         "{{#playground b}}",
+        "{{ #title Spaced}}",
+        "{{#title\nSplit}}",
     ];
     for directive in shown {
         assert!(
@@ -940,10 +1057,6 @@ fn mdbook_shows_code_and_text_as_written() {
             "the directive {directive} in code is shown, not followed:\n{content}"
         );
     }
-    assert!(
-        !content.contains("\\{{#"),
-        "no directive is shown with the escape that stops mdbook following it:\n{content}"
-    );
     assert!(
         !content.contains("<dl>"),
         "a paragraph beginning with a colon is no definition:\n{content}"
