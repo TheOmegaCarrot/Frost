@@ -237,6 +237,12 @@ fn a_disambiguator_may_prefix_any_path_it_admits() {
                 document: own_document(),
             },
         ),
+        (
+            "item@lang.globals",
+            Target::Document {
+                document: DocumentId::Globals,
+            },
+        ),
     ];
     let paths = cases.each_ref().map(|(path, _)| *path);
     let set = geometry::set(&links_section(&paths));
@@ -316,15 +322,21 @@ A constant.
 
 #[test]
 fn global_names_only_a_global() {
-    // A module, and a path into a standard library module the set lacks, which without `global@` would have no target.
+    // A module, the globals' own document, and a path into a standard library module the set lacks,
+    // which without `global@` would have no target.
     let problems = page_link_problems(
         geometry::docs(""),
-        &["global@ext.geometry", "global@std.math.floor"],
+        &[
+            "global@ext.geometry",
+            "global@lang.globals",
+            "global@std.math.floor",
+        ],
     );
-    let broken = ["ext.geometry", "std.math.floor"].map(|path| Problem::BrokenLink {
-        path: path.to_string(),
-        disambiguator: Some(Disambiguator::Global),
-    });
+    let broken =
+        ["ext.geometry", "lang.globals", "std.math.floor"].map(|path| Problem::BrokenLink {
+            path: path.to_string(),
+            disambiguator: Some(Disambiguator::Global),
+        });
     assert_eq!(problems, broken);
 }
 

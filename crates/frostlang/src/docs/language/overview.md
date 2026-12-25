@@ -138,7 +138,7 @@ countdown(3)
 
 ## The globals
 
-The globals are functions that every script can use without importing them, such as [`global@len`], [`global@type`], and [`global@print`].
+The [globals](frost:lang.globals) are functions that every script can use without importing them, such as [`global@len`], [`global@type`], and [`global@print`].
 The set of globals is the same in every script; a host cannot add to it.
 Besides the globals, a script can use its own bindings and any names its host pre-binds (see below).
 More values come from the modules a script imports with [`global@import`] (see [`lang.modules`]).

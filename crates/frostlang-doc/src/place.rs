@@ -14,6 +14,7 @@ use crate::ir::as_nullable;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DocumentId {
     /// The globals: the functions every script may call without importing anything.
+    /// Links name their document `lang.globals`, as part of the language's reference.
     Globals,
     /// A module's own document, by the path a script imports the module by, as `std.math` or `ext.uuid`.
     Module {
@@ -58,8 +59,6 @@ impl DocumentId {
     }
 
     /// The document's path, as `std.math` or `lang.overview`, which links name it by.
-    /// The globals' is `lang.globals`, their document being part of the language's reference.
-    // TODO: no link can name the globals' document yet (FROST-6.24).
     pub(crate) fn path(&self) -> String {
         match self {
             Self::Globals => page_path(PageFamily::Language, "globals"),

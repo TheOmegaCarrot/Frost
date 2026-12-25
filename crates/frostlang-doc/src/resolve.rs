@@ -7,7 +7,7 @@ use frostlang::Stdlib;
 use frostlang::stdlib::StdlibConfig;
 
 use crate::docset::References;
-use crate::documents::{Documents, module_id, page_path, scope_of};
+use crate::documents::{Documents, module_id, scope_of};
 use crate::failure::{Candidate, DocError, Failure, Problem};
 use crate::place::{DocumentId, Target};
 use crate::read_documents::Origins;
@@ -96,8 +96,9 @@ struct Resolver {
     // each name with what it names, wherever among the module's documents that is:
     // at most one item (an entry or a namespace's document) and one type.
     names: BTreeMap<DocumentId, BTreeMap<String, Vec<Target>>>,
-    // Every page, by the path links name it by.
-    pages: BTreeMap<String, DocumentId>,
+    // Every document that is no module's, by its path: the globals' and every page.
+    // Their paths are distinct: no page is `lang.globals`, as the core alone supplies the reference's pages, and names none so.
+    outside_modules: BTreeMap<String, DocumentId>,
     // The name of every section of each document.
     sections: BTreeMap<DocumentId, BTreeSet<String>>,
 }
@@ -105,14 +106,10 @@ struct Resolver {
 impl Resolver {
     /// What links resolve to among `documents`.
     fn new(documents: &Documents) -> Self {
-        let pages = documents
+        let outside_modules = documents
             .iter()
-            .filter_map(|(document, _)| match document {
-                DocumentId::Page { family, name } => {
-                    Some((page_path(*family, name), document.clone()))
-                }
-                _ => None,
-            })
+            .filter(|(document, _)| document.module().is_none())
+            .map(|(document, _)| (document.path(), document.clone()))
             .collect();
         let sections = documents
             .iter()
@@ -124,7 +121,7 @@ impl Resolver {
             .collect();
         Self {
             names: link_names(documents),
-            pages,
+            outside_modules,
             sections,
         }
     }
@@ -169,7 +166,7 @@ impl Resolver {
                     section: section.to_string(),
                 });
             }
-            // Two documents never share a path: a page's begins with its family's prefix, which no host component may be named;
+            // Two documents never share a path: a page's, or the globals', begins with a family's prefix, which no host component may be named;
             // a module is given once and its name holds no `.`, so no namespace's path is another module's;
             // and a namespace's document is given once.
             Resolution::Ambiguous(_) => {
@@ -291,10 +288,13 @@ impl Resolver {
                 .cloned()
                 .unwrap_or_default()
         });
-        let page = self.pages.get(path).map(|page| Target::Document {
-            document: page.clone(),
-        });
-        global.chain(modules).chain(page).collect()
+        let outside_modules = self
+            .outside_modules
+            .get(path)
+            .map(|document| Target::Document {
+                document: document.clone(),
+            });
+        global.chain(modules).chain(outside_modules).collect()
     }
 
     /// Whether the absolute `path`, resolving to nothing, is within a standard library module that exists

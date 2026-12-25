@@ -61,7 +61,7 @@ sentence
 [`global@filter`] keeps the words that pass a test: here, that their [`global@len`] is over 3.
 [`global@map`] applies [`global@to_upper`] to each word that is left.
 [`global@join`] puts the words back together.
-These functions are globals: every script can use them without importing anything.
+These functions are [globals](frost:lang.globals): every script can use them without importing anything.
 The threading operator, `@`, passes the value on its left to the call on its right, as the first argument.
 So the words flow from one step to the next.
 A line that starts with `@` continues the line before it, so each step can have its own line.

@@ -454,4 +454,7 @@ These are some of the most useful globals for collections; each entry has the de
 | [`global@unique`] | an Array without repeated values |
 | [`global@group_by`] | an Array's elements grouped by a key computed for each |
 
-The Globals reference lists the rest in its sections Reading and updating collections, Building and slicing Arrays, and Iterating.
+The [Globals reference](frost:lang.globals) lists the rest in its sections
+[Reading and updating collections](frost:lang.globals#reading-and-updating-collections),
+[Building and slicing Arrays](frost:lang.globals#building-and-slicing-arrays),
+and [Iterating](frost:lang.globals#iterating).

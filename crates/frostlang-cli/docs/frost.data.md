@@ -50,7 +50,7 @@ So an entry whose `item_kind` is `'namespace'` documents a Map without a documen
 
 A page's `family` is `'intro'` for the introduction, `'lang'` for the language reference, or `'host'` for the `frost` command's own pages.
 A page's path is its family, a `.`, and its name, as `'lang.types.numbers'`.
-Links name a page by its path.
+Links name a page by its path, and the globals' document as `'lang.globals'`.
 A page whose name holds a `.` is under the page named by what comes before the last `.`, as `types.numbers` is under `types`.
 
 To find a document by its id:

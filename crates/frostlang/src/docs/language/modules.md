@@ -159,7 +159,7 @@ greet('world')                        # 'hello, world!'
 a top-level `def` without `export` keeps a helper private to its module.
 
 A module has its own scope.
-It sees the globals and its own bindings, never the bindings of the script that imports it.
+It sees the [globals](frost:lang.globals) and its own bindings, never the bindings of the script that imports it.
 Names the host pre-binds for the script it runs are not visible to the modules it imports ([`lang.overview`]).
 
 How often a module runs is the host's choice.

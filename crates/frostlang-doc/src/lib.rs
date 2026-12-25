@@ -108,7 +108,8 @@
 //!    an entry or a type, as `seed` or `rng.int`, or a namespace with a document of its own, as `json`.
 //!    For a link in the globals' document, a global. A link in a page skips this step.
 //! 2. A global, as `map`; a module, as `std.random`, or something documented within it, as `std.random.seed`;
-//!    or a page, by its family's [prefix](PageFamily::prefix) and its name, as `intro.welcome`, `lang.overview`, or `host.running`.
+//!    a page, by its family's [prefix](PageFamily::prefix) and its name, as `intro.welcome`, `lang.overview`, or `host.running`;
+//!    or the globals' document, `lang.globals`.
 //!
 //! A link whose path names nothing is broken, and one whose path names several things at the step deciding it is ambiguous,
 //! as where a module documents an entry and a type of one name. Neither builds (see [`DocSet::build`], which has one exception).

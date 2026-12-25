@@ -340,6 +340,20 @@ fn a_link_names_a_section_of_a_page() {
 }
 
 #[test]
+fn a_link_names_a_section_of_the_globals_document() {
+    let core = DocSet::build(&DocSetInput::new()).expect("the core's documentation builds");
+    let globals = core
+        .document(&DocumentId::Globals)
+        .expect("a set holds the globals' document");
+    let name = section_names(&globals.body)
+        .into_iter()
+        .next()
+        .expect("the globals' document has a section");
+    let path = format!("lang.globals#{name}");
+    assert_targets(&[(&path, section(DocumentId::Globals, &name))]);
+}
+
+#[test]
 fn a_link_to_a_section_names_a_document_before_a_namesake() {
     // `units` names both the namespace's document and a type, but only a document has sections.
     let units_type = r"## `units` {.type}

@@ -53,7 +53,7 @@ fn geometry_content(set: &DocSet) -> &Document {
 /// Links to the extension, to the core, into a standard library module the set lacks, and to a URL.
 const LINKS: &str = r"## Links
 
-To [`double`], [`type@pen`], [`ext.geometry`], [`lang.overview`], [`global@map`],
+To [`double`], [`type@pen`], [`ext.geometry`], [`lang.overview`], [`lang.globals`], [`global@map`],
 [`std.math.floor`], and [a site](https://example.com).
 ";
 
@@ -83,6 +83,7 @@ fn each_frost_link_holds_what_it_writes_and_its_target_and_a_url_stays_a_url() {
                 None,
                 document(page(PageFamily::Language, "overview"))
             ),
+            frost("lang.globals", None, document(DocumentId::Globals)),
             frost(
                 "map",
                 Some(Disambiguator::Global),

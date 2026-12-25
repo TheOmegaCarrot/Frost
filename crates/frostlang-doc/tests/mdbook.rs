@@ -326,6 +326,31 @@ To [the page](frost:lang.{page}).
 }
 
 #[test]
+fn a_link_to_the_globals_document_leads_to_its_page_which_names_the_referrer() {
+    let markdown = r"# Linking
+
+To [the globals](frost:lang.globals).
+";
+    let set = set_with_extension(ModuleMarkdown::new(MarkdownSource::new(
+        "linking", "a test", markdown,
+    )));
+    let book = render(&set, "Linking", PROGRAM);
+    let linking = file(&book, "src/ext/linking.md");
+    assert!(
+        linking.contains("[the globals](../globals.md)"),
+        "the link leads up from `ext/` to the globals' page: {linking}"
+    );
+    let globals = file(&book, "src/globals.md");
+    let (_, referrers) = globals
+        .rsplit_once("\n## Referenced by\n")
+        .expect("the globals' page names its referrers");
+    assert!(
+        referrers.contains("[`ext.linking`](ext/linking.md)"),
+        "the globals' page names the document linking to it: {referrers}"
+    );
+}
+
+#[test]
 fn an_entry_s_heading_in_the_book_is_its_path_and_anchor_whatever_its_kind() {
     let markdown = r"# Kinds
 

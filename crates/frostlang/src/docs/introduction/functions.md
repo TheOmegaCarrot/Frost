@@ -203,7 +203,7 @@ An abbreviated lambda cannot contain another one.
 
 ## Globals are functions too
 
-The globals are functions like the ones you write, so you can pass them around.
+The [globals](frost:lang.globals) are functions like the ones you write, so you can pass them around.
 [`global@to_upper`] and [`global@len`] fit right into `map`:
 
 ```frost

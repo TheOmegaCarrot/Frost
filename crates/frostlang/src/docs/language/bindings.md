@@ -99,7 +99,7 @@ These are the scopes, each nested inside the one around it:
 | A lambda | Its parameters, its rest parameter, a named lambda's function name, and the definitions in its block body |
 | A `match` arm | Its pattern's bindings, which its guard and its result can read |
 
-Around the top level are two more scopes: the names the host provides, and around those, the globals (see [`lang.overview`]).
+Around the top level are two more scopes: the names the host provides, and around those, the [globals](frost:lang.globals) (see [`lang.overview`]).
 A binding is visible in every scope nested inside its own.
 
 ### Names that are not defined

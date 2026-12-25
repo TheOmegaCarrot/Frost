@@ -180,5 +180,5 @@ From here:
 
 - The language reference, starting with [`lang.overview`], gives every rule and edge case this tour skipped.
   [`lang.modules`] has the whole story of `export` and `import`.
-- Each global has its own entry, such as [`global@map`] and [`global@try_call`].
+- The [globals](frost:lang.globals) each have their own entry, such as [`global@map`] and [`global@try_call`].
 - Each `std` module has its own page, such as [`std.math`] and [`std.string`].
