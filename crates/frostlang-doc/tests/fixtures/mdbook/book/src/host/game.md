@@ -9,3 +9,9 @@ The score so far.
 ```
 game.score()
 ```
+
+Referenced by: [`host.running`](../program/running.md)
+
+## Referenced by
+
+[`host.game`](../program/game.md)

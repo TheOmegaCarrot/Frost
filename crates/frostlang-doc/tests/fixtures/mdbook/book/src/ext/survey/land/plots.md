@@ -9,3 +9,7 @@ Measures a plot.
 ```
 plots.measure()
 ```
+
+## Referenced by
+
+[`ext.survey.land`](../land.md)

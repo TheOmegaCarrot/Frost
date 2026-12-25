@@ -11,7 +11,8 @@ use frostlang::{
 };
 use frostlang_doc::mdbook::{Book, render};
 use frostlang_doc::{
-    DocSet, PageFamily, check_extension, check_extension_with_importers, check_host,
+    DocSet, DocumentId, PageFamily, Target, check_extension, check_extension_with_importers,
+    check_host,
 };
 
 use crate::geometry;
@@ -394,6 +395,225 @@ To [the rule](frost:lang.{page}#{name}).
     assert!(
         file(&book, &format!("src/{page_file}")).contains(&heading),
         "the section's heading carries its anchor, {heading:?}"
+    );
+}
+
+/// The book's page for `ext.linked`, documented by `linked_markdown`, in a set whose host page `host.linking` is `linking_markdown`.
+fn linked_page(linked_markdown: &str, linking_markdown: &str) -> String {
+    let input = DocSetInput::new()
+        .with_extension(ModuleMarkdown::new(MarkdownSource::new(
+            "linked",
+            "the linked docs",
+            linked_markdown.to_string(),
+        )))
+        .with_host_pages([MarkdownSource::new(
+            "linking",
+            "the linking page",
+            linking_markdown.to_string(),
+        )]);
+    let set = DocSet::build(&input).unwrap_or_else(|error| panic!("the set builds: {error}"));
+    file(&render(&set, "Linked", PROGRAM), "src/ext/linked.md").to_string()
+}
+
+#[test]
+fn an_entry_or_type_says_what_links_to_it_after_its_own_text() {
+    let linked = r"# Linked
+
+Documentation linked to.
+
+## `plain`
+
+A constant.
+
+It has more text.
+
+## `sectioned`
+
+A constant with a section.
+
+### Details
+
+About the constant.
+
+## `rng` {.type}
+
+A generator.
+
+### `rng.int`
+
+A number, from the [`rng`].
+
+```frost signature
+rng.int()
+```
+";
+    let linking = r"# Linking
+
+To [one](frost:ext.linked.plain), [again](frost:ext.linked.plain), [two](frost:ext.linked.sectioned), and [three](frost:ext.linked.rng).
+";
+    let expected = r"# Linked
+
+Documentation linked to.
+
+## `plain` {#item.plain}
+
+A constant.
+
+It has more text.
+
+Referenced by: [`host.linking`](../program/linking.md)
+
+## `sectioned` {#item.sectioned}
+
+A constant with a section.
+
+Referenced by: [`host.linking`](../program/linking.md)
+
+### Details {#section.details}
+
+About the constant.
+
+## Type `rng` {#type.rng}
+
+A generator.
+
+Referenced by: [`host.linking`](../program/linking.md), [`ext.linked.rng.int`](#item.rng.int)
+
+### `rng.int` {#item.rng.int}
+
+A number, from the [`rng`](#type.rng).
+
+```
+rng.int()
+```
+";
+    let page = linked_page(linked, linking);
+    assert_eq!(
+        page, expected,
+        "each item linked to names each referrer once, before any heading within it; `rng.int`, linked to by nothing, names none"
+    );
+}
+
+#[test]
+fn a_page_says_in_a_last_section_what_links_to_it_or_its_sections() {
+    let linked = r"# Linked
+
+Documentation linked to, with [a section](frost:ext.linked#details) and [an entry](frost:ext.linked.plain).
+
+## Details
+
+About it.
+
+## `plain`
+
+A constant, told of under [the details](frost:ext.linked#details).
+";
+    let linking = r"# Linking
+
+To [the page](frost:ext.linked), and [its details](frost:ext.linked#details).
+";
+    let page = linked_page(linked, linking);
+    let (_, last_section) = page.rsplit_once("\n## ").expect("the page has a section");
+    assert_eq!(
+        last_section,
+        r"Referenced by
+
+[`host.linking`](../program/linking.md), [`ext.linked.plain`](#item.plain)
+",
+        "the page names once each referrer to it or a section of it, but not itself:\n{page}"
+    );
+}
+
+#[test]
+fn what_nothing_else_links_to_says_nothing_of_references() {
+    let linked = r"# Linked
+
+Documentation [linking to itself](frost:ext.linked), and to its own [details](frost:ext.linked#details).
+
+## Details
+
+About it.
+
+## `plain`
+
+A constant, [this one](frost:ext.linked.plain).
+
+## `rng` {.type}
+
+A generator, [this one](frost:ext.linked.rng).
+";
+    let page = linked_page(linked, "# Linking\n\nTo nothing.\n");
+    assert!(
+        !page.contains("Referenced by"),
+        "neither the page nor an item of it is said to refer to itself:\n{page}"
+    );
+}
+
+#[test]
+fn a_global_is_named_as_a_referrer_by_its_bare_name() {
+    let set = DocSet::build(&DocSetInput::new()).expect("the core's documentation builds");
+    let book = render(&set, "Core", PROGRAM);
+    // `filter` is chosen for being a global that others refer to.
+    let filter = Target::Entry {
+        document: DocumentId::Globals,
+        path: "filter".to_string(),
+    };
+    let global = set
+        .references()
+        .referenced_by(&filter)
+        .find_map(|referrer| match referrer {
+            Target::Entry {
+                document: DocumentId::Globals,
+                path,
+            } if path != "filter" => Some(path),
+            _ => None,
+        })
+        .expect("a global refers to `filter`");
+    let expected = format!("[`{global}`](#item.{global})");
+    let globals = file(&book, "src/globals.md");
+    let referrers: Vec<&str> = globals
+        .split_once("## `filter` {#item.filter}")
+        .expect("the globals document `filter`")
+        .1
+        .lines()
+        .find_map(|line| line.strip_prefix("Referenced by: "))
+        .expect("`filter` names its referrers")
+        .split(", ")
+        .collect();
+    assert!(
+        referrers.contains(&expected.as_str()),
+        "`filter` names the global {global} by its name alone: {referrers:?}"
+    );
+}
+
+#[test]
+fn the_globals_document_is_named_as_a_referrer_by_a_path_of_the_language_reference() {
+    let set = DocSet::build(&DocSetInput::new()).expect("the core's documentation builds");
+    let book = render(&set, "Core", PROGRAM);
+    let globals = Target::Document {
+        document: DocumentId::Globals,
+    };
+    let page = set
+        .references()
+        .iter()
+        .find_map(|(target, referrers)| match target {
+            Target::Document {
+                document:
+                    DocumentId::Page {
+                        family: PageFamily::Language,
+                        name,
+                    },
+            } if referrers.contains(&globals) && !name.contains('.') => Some(name),
+            _ => None,
+        })
+        .expect("the globals' document links to a page about the language");
+    let page = file(&book, &format!("src/lang/{page}.md"));
+    let (_, referrers) = page
+        .rsplit_once("\n## Referenced by\n")
+        .expect("the page names its referrers");
+    assert!(
+        referrers.contains("[`lang.globals`](../globals.md)"),
+        "the page names the globals' document as `lang.globals`: {referrers}"
     );
 }
 

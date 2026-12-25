@@ -56,15 +56,36 @@ impl DocumentId {
             Self::Globals | Self::Module { .. } | Self::Page { .. } => None,
         }
     }
+
+    /// The document's path, as `std.math` or `lang.overview`, which links name it by.
+    /// The globals' is `lang.globals`, their document being part of the language's reference.
+    // TODO: no link can name the globals' document yet (FROST-6.24).
+    pub(crate) fn path(&self) -> String {
+        match self {
+            Self::Globals => page_path(PageFamily::Language, "globals"),
+            Self::Module { path } => path.clone(),
+            Self::Namespace { module, namespace } => format!("{module}.{namespace}"),
+            Self::Page { family, name } => page_path(*family, name),
+        }
+    }
+
+    /// The full path of `item`, an entry's path or a type's name in this document: `std.time.parse`, or `map` for a global.
+    fn item_path(&self, item: &str) -> String {
+        // An item's own path is within its module, even in the document of a namespace.
+        match self.module() {
+            Some(module) => format!("{module}.{item}"),
+            None => item.to_string(),
+        }
+    }
 }
 
 impl fmt::Display for DocumentId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Globals => f.write_str("the globals"),
-            Self::Module { path } => write!(f, "`{path}`"),
-            Self::Page { family, name } => write!(f, "`{}`", page_path(*family, name)),
-            Self::Namespace { module, namespace } => write!(f, "`{module}.{namespace}`"),
+            Self::Module { .. } | Self::Namespace { .. } | Self::Page { .. } => {
+                write!(f, "`{}`", self.path())
+            }
         }
     }
 }
@@ -173,11 +194,20 @@ impl Target {
             | Self::Section { document, .. } => document,
         }
     }
+
+    /// The full path of what this points to, a section's being its document's.
+    pub(crate) fn path(&self) -> String {
+        match self {
+            Self::Entry { document, path } => document.item_path(path),
+            Self::Type { document, name } => document.item_path(name),
+            Self::Document { document } | Self::Section { document, .. } => document.path(),
+        }
+    }
 }
 
 impl fmt::Display for Target {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (document, path) = match self {
+        let (document, item) = match self {
             Self::Document { document } => return write!(f, "{document}"),
             Self::Section { document, name } => {
                 return write!(f, "the section `{name}` of {document}");
@@ -185,9 +215,10 @@ impl fmt::Display for Target {
             Self::Entry { document, path } => (document, path),
             Self::Type { document, name } => (document, name),
         };
-        match document.module() {
-            Some(module) => write!(f, "`{module}.{path}`"),
-            None => write!(f, "`{path}` in {document}"),
+        write!(f, "`{}`", document.item_path(item))?;
+        if document.module().is_none() {
+            write!(f, " in {document}")?;
         }
+        Ok(())
     }
 }

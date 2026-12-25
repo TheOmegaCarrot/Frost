@@ -14,3 +14,5 @@ units.half(n)
 units.half(9)
 # => 4
 ```
+
+Referenced by: [`ext.geometry.double`](../geometry.md#item.double)

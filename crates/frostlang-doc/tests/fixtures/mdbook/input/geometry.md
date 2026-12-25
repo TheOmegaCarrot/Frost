@@ -44,11 +44,11 @@ It is where [measuring](frost:ext.geometry#measuring) begins.
 
 ## `pen` {.type}
 
-A pen, whose title is not `{{#title Replaced}}`.
+A pen, holding [`pen.ink`], whose title is not `{{#title Replaced}}`.
 
 ### `pen.ink`
 
-The pen's ink, which **matters** to [`double`]. Templates write `{{#include a}}` or `{{#playground b}}`.
+The [`pen`]'s ink, which **matters** to [`double`]. Templates write `{{#include a}}` or `{{#playground b}}`.
 
 ```frost signature
 pen.ink()

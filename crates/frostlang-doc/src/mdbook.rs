@@ -9,7 +9,7 @@ use crate::documents::ModuleKind;
 use crate::emit::{self, Headings};
 use crate::{
     Block, DocSet, Document, DocumentId, Expectation, Inline, ItemKind, Link, Outcome, PageFamily,
-    Target,
+    References, Target,
 };
 
 /// The source of a book: its files, by their paths within the book's root directory.
@@ -59,13 +59,22 @@ impl Book {
 ///
 /// Each Frost link leads to the page, and the heading, of its target;
 /// one without a target (see [`Link`]) is rendered as its text.
+///
+/// Each entry, type, and page names what links to it, from [`DocSet::references`]:
+/// an entry or a type in a paragraph before any heading within it, and a page in a last section, `Referenced by`.
+/// A link to a section counts as one to its page, and nothing is said to refer to itself.
 pub fn render(set: &DocSet, title: &str, program: &str) -> Book {
     let mut files = BTreeMap::new();
     files.insert("book.toml".to_string(), book_toml(title));
     files.insert("src/SUMMARY.md".to_string(), summary(set, program));
     for (document, content) in set.documents() {
         let file = page_file(document);
-        let page = PageRenderer { file: &file }.page(content);
+        let renderer = PageRenderer {
+            document,
+            file: &file,
+            references: set.references(),
+        };
+        let page = renderer.page(content);
         files.insert(format!("src/{file}"), page);
     }
     Book { files }
@@ -310,21 +319,102 @@ fn depth(document: &DocumentId, namespaces: &BTreeMap<&str, BTreeSet<&str>>) -> 
 
 /// Renders the page of one document of a set.
 struct PageRenderer<'a> {
+    document: &'a DocumentId,
     // The path of the page, within the book's `src` directory.
     file: &'a str,
+    // The references of the whole set.
+    references: &'a References,
 }
 
 impl PageRenderer<'_> {
     /// The page holding `content`, the document's.
     fn page(&self, content: &Document) -> String {
         let summary = self.inlines(&content.summary);
-        let body = self.blocks(&content.body);
+        let mut body = self.blocks(&content.body);
+        body.extend(self.page_references());
         escape_directives(&emit::document(
             &content.title,
             &summary,
             &body,
             &BookHeadings,
         ))
+    }
+
+    /// The section saying what links to this page or a section of it, if anything else does.
+    fn page_references(&self) -> Option<Block> {
+        let page = Target::Document {
+            document: self.document.clone(),
+        };
+        let to_sections = self
+            .references
+            .iter()
+            .filter(|(target, _)| {
+                matches!(target, Target::Section { document, .. } if document == self.document)
+            })
+            .flat_map(|(_, referrers)| referrers);
+        // A set, as one referrer may link to both the page and its sections.
+        let referrers: BTreeSet<&Target> = self
+            .references
+            .referenced_by(&page)
+            .chain(to_sections)
+            .filter(|&referrer| *referrer != page)
+            .collect();
+        let links = self.referrer_links(referrers)?;
+        Some(Block::Section {
+            title: vec![Inline::Text {
+                text: "Referenced by".to_string(),
+            }],
+            name: None,
+            content: vec![Block::Paragraph { text: links }],
+        })
+    }
+
+    /// `body`, that of the entry or type `item`, as the book shows it,
+    /// with a paragraph naming what else links to `item`, if anything does.
+    fn item_body(&self, item: &Target, body: &[Block]) -> Vec<Block> {
+        let mut body = self.blocks(body);
+        let referrers = self
+            .references
+            .referenced_by(item)
+            .filter(|&referrer| referrer != item);
+        if let Some(links) = self.referrer_links(referrers) {
+            let mut text = vec![Inline::Text {
+                text: "Referenced by: ".to_string(),
+            }];
+            text.extend(links);
+            // The paragraph goes before any heading within the item: under one, it would seem to be about that heading's subject.
+            let end_of_own_text = body
+                .iter()
+                .position(begins_with_heading)
+                .unwrap_or(body.len());
+            body.insert(end_of_own_text, Block::Paragraph { text });
+        }
+        body
+    }
+
+    /// A link to each of `referrers`, separated by commas; `None` for no referrers.
+    fn referrer_links<'t>(
+        &self,
+        referrers: impl IntoIterator<Item = &'t Target>,
+    ) -> Option<Vec<Inline>> {
+        let mut links = Vec::new();
+        for referrer in referrers {
+            if !links.is_empty() {
+                links.push(Inline::Text {
+                    text: ", ".to_string(),
+                });
+            }
+            links.push(Inline::Link {
+                target: Link::Url {
+                    url: self.url(referrer),
+                },
+                // Not its title: pages of different families may share one.
+                text: vec![Inline::Code {
+                    code: referrer.path(),
+                }],
+            });
+        }
+        (!links.is_empty()).then_some(links)
     }
 
     /// `blocks` as a book shows them: links leading within the book, and examples as code showing their expectations.
@@ -365,7 +455,13 @@ impl PageRenderer<'_> {
                 path: path.clone(),
                 item_kind: *item_kind,
                 summary: self.inlines(summary),
-                body: self.blocks(body),
+                body: self.item_body(
+                    &Target::Entry {
+                        document: self.document.clone(),
+                        path: path.clone(),
+                    },
+                    body,
+                ),
             },
             Block::Type {
                 name,
@@ -374,7 +470,13 @@ impl PageRenderer<'_> {
             } => Block::Type {
                 name: name.clone(),
                 summary: self.inlines(summary),
-                body: self.blocks(body),
+                body: self.item_body(
+                    &Target::Type {
+                        document: self.document.clone(),
+                        name: name.clone(),
+                    },
+                    body,
+                ),
             },
             Block::List { ordered, items } => Block::List {
                 ordered: *ordered,
@@ -452,6 +554,14 @@ impl PageRenderer<'_> {
             None => relative(self.file, &file),
         }
     }
+}
+
+/// Whether `block` begins with a heading.
+fn begins_with_heading(block: &Block) -> bool {
+    matches!(
+        block,
+        Block::Section { .. } | Block::Entry { .. } | Block::Type { .. }
+    )
 }
 
 /// `page`, a page's Markdown, with mdbook's directives, as `{{#include file}}`, escaped, so that mdbook shows them rather than following them.

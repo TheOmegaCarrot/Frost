@@ -123,12 +123,9 @@ Tests whether a value is anything but `null`.
 is_nonnull(value)
 ```
 
-It does not test truthiness ([`lang.expressions`]).
-It is `true` for `false`:
-
 ```frost
-[is_nonnull(false), is_nonnull(null)]
-#= {result: [true, false]}
+[is_nonnull(false), is_nonnull(null), is_nonnull(42)]
+#= {result: [true, false, true]}
 ```
 
 ### `is_numeric`
