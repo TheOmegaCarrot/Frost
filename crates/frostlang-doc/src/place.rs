@@ -48,6 +48,14 @@ impl DocumentId {
             Self::Globals | Self::Page { .. } => None,
         }
     }
+
+    /// The path, within its module, of the namespace this is the document of, if it is a namespace's.
+    pub(crate) fn namespace(&self) -> Option<&str> {
+        match self {
+            Self::Namespace { namespace, .. } => Some(namespace),
+            Self::Globals | Self::Module { .. } | Self::Page { .. } => None,
+        }
+    }
 }
 
 impl fmt::Display for DocumentId {

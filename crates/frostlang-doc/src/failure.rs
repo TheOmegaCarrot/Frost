@@ -1,4 +1,4 @@
-//! Why documentation fails its checks, and where.
+//! Why documentation is rejected, and where.
 
 use std::fmt;
 
@@ -9,9 +9,9 @@ use crate::documents::claimed_roots;
 use crate::ingest::{NAMESPACE_CLASS, SIGNATURE};
 use crate::ir::written_section_link;
 use crate::place::{DocumentId, Location, Target};
-use crate::{Disambiguator, IngestError, ItemKind};
+use crate::{Disambiguator, ItemKind};
 
-/// Why documentation failed a check: all of its [`Failure`]s.
+/// Why documentation was rejected, building a set of it or checking it: every [`Failure`] found.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DocError(pub(crate) Vec<Failure>);
 
@@ -45,7 +45,7 @@ impl fmt::Display for DocError {
 
 impl std::error::Error for DocError {}
 
-/// One way in which documentation fails a check.
+/// One thing wrong with documentation, and where.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Failure {
     /// Where the failing document's Markdown came from.
@@ -77,19 +77,24 @@ impl Failure {
 
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.problem {
-            // The error names its own origin and position.
-            Problem::Unreadable(error) => write!(f, "{error}"),
-            problem => write!(f, "{}: {}: {problem}", self.origin, self.location),
-        }
+        write!(f, "{}: {}: {}", self.origin, self.location, self.problem)
     }
 }
 
 /// What is wrong with a place in the documentation.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Problem {
-    /// The document's Markdown cannot be read.
-    Unreadable(IngestError),
+    /// The build leaves the document's Markdown out (see [`frostlang::markdown_source`]).
+    NotIncluded,
+    /// The document's Markdown breaks a rule of the format (see [The Markdown](crate#the-markdown)).
+    Invalid {
+        /// The line of the problem within the Markdown, from 1.
+        line: u32,
+        /// The column of the problem within its line, in characters, from 1.
+        column: u32,
+        /// What is wrong, for the author of the Markdown.
+        message: String,
+    },
     /// An importer the check ran against registers no module at the documented module's path.
     Unregistered {
         /// The importer's position among those the check ran against, from 1.
@@ -195,7 +200,7 @@ pub enum Problem {
         arity: Arity,
     },
     /// A Frost link to a path, not a section, resolves to nothing;
-    /// or, in a document a check is responsible for, is [`Unavailable`](crate::Resolution::Unavailable).
+    /// or, in a document a check is responsible for, has no target (see [`Link`](crate::Link)).
     BrokenLink {
         /// The link's path, without its disambiguator.
         path: String,
@@ -212,7 +217,7 @@ pub enum Problem {
         candidates: Vec<Candidate>,
     },
     /// A link to a section names no document by its path: it names an entry, a type, or nothing;
-    /// or, in a document a check is responsible for, the link is [`Unavailable`](crate::Resolution::Unavailable).
+    /// or, in a document a check is responsible for, the link has no target (see [`Link`](crate::Link)).
     BrokenSectionLink {
         /// The document's path, as the link writes it.
         path: String,
@@ -320,7 +325,12 @@ impl Candidate {
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unreadable(error) => write!(f, "{error}"),
+            Self::NotIncluded => f.write_str("the Markdown is not included in this build"),
+            Self::Invalid {
+                line,
+                column,
+                message,
+            } => write!(f, "line {line}, column {column}: {message}"),
             Self::Unregistered { importer } => {
                 write!(f, "importer {importer} registers no module at this path")
             }

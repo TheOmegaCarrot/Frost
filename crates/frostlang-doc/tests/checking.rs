@@ -9,12 +9,12 @@ use frostlang::{
     Value, frost_fn,
 };
 use frostlang_doc::{
-    Candidate, Disambiguator, DocSet, DocumentId, Failure, IngestError, Location, PageFamily,
-    Problem, Resolution, Target, check_extension, check_extension_with_importers, check_host,
+    Candidate, Disambiguator, DocSet, DocumentId, Failure, Location, PageFamily, Problem, Target,
+    check_extension, check_extension_with_importers, check_host,
 };
 
 use crate::geometry::{self, ORIGIN, at, failures, problems};
-use crate::helpers::page;
+use crate::helpers::{page, target_of};
 
 // -- Passing --
 
@@ -371,7 +371,7 @@ fn unreadable_documentation_fails() {
         panic!("one failure, not {failures:?}");
     };
     assert!(
-        matches!(failure.problem, Problem::Unreadable(_)),
+        matches!(failure.problem, Problem::Invalid { .. }),
         "unreadable documentation fails as such, not {failure}"
     );
     assert_eq!(failure.location, at(None));
@@ -678,11 +678,19 @@ fn a_broken_link_fails_where_it_is() {
     let more = r"## `extra`
 
 See [`ext.geometry.missing`], [`nowhere`], and [`lang.missing`].
+
+After its summary, [`in_an_entry`].
+
+## `shape` {.type}
+
+A kind of value.
+
+After its summary, [`in_a_type`].
 ";
     let failures = geometry::check(more);
-    let broken = |path: &str| {
+    let broken = |item: &str, path: &str| {
         (
-            at(Some("extra")),
+            at(Some(item)),
             Problem::BrokenLink {
                 path: path.to_string(),
                 disambiguator: None,
@@ -692,9 +700,11 @@ See [`ext.geometry.missing`], [`nowhere`], and [`lang.missing`].
     assert_eq!(
         problems(&failures),
         [
-            broken("ext.geometry.missing"),
-            broken("nowhere"),
-            broken("lang.missing"),
+            broken("extra", "ext.geometry.missing"),
+            broken("extra", "nowhere"),
+            broken("extra", "lang.missing"),
+            broken("extra", "in_an_entry"),
+            broken("shape", "in_a_type"),
         ],
         "a broken link fails building the set, which stops the check: \
          `extra`, naming nothing in this configuration, is never checked for coverage"
@@ -890,9 +900,13 @@ To [`map`].
 #[test]
 fn a_relative_link_shadows_an_absolute_one() {
     // The component `double` is linked to absolutely as `double`, which the module's own entry shadows.
+    let more = r"## Links
+
+To [`double`].
+";
     let input = component_input("double");
     let set =
-        DocSet::build(&input.clone().with_extension(geometry::docs(""))).expect("the set builds");
+        DocSet::build(&input.clone().with_extension(geometry::docs(more))).expect("the set builds");
     let from = DocumentId::Module {
         path: "ext.geometry".to_string(),
     };
@@ -901,14 +915,10 @@ fn a_relative_link_shadows_an_absolute_one() {
         path: "double".to_string(),
     };
     assert_eq!(
-        set.resolve(&from, "double"),
-        Resolution::Found(own_entry),
+        target_of(&set, &from, "double"),
+        Some(own_entry),
         "the module's own entry wins over the component"
     );
-    let more = r"## Links
-
-To [`double`].
-";
     let checked = check_extension_with_importers(
         geometry::docs(more),
         &input,
@@ -1027,7 +1037,7 @@ fn unreadable_documentation_of_another_module_in_the_input_fails() {
         panic!("one failure, not {failures:?}");
     };
     assert!(
-        matches!(failure.problem, Problem::Unreadable(_)),
+        matches!(failure.problem, Problem::Invalid { .. }),
         "{failure}"
     );
     assert_eq!(
@@ -1182,14 +1192,17 @@ fn each_failure_reads_as_its_origin_location_and_problem() {
         (
             failure(
                 None,
-                Problem::Unreadable(IngestError::Invalid {
-                    origin: origin(),
+                Problem::Invalid {
                     line: 3,
                     column: 1,
                     message: "bad".to_string(),
-                }),
+                },
             ),
-            "the docs, line 3, column 1: bad",
+            "the docs: `ext.geometry`: line 3, column 1: bad",
+        ),
+        (
+            failure(None, Problem::NotIncluded),
+            "the docs: `ext.geometry`: the Markdown is not included in this build",
         ),
     ];
     for (failure, expected) in cases {

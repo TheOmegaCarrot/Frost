@@ -12,7 +12,7 @@ use crate::ItemKind;
 
 /// The paths within a module that its documentation may name, and those it must.
 #[derive(Default)]
-pub(crate) struct Items {
+pub(crate) struct LiveItems {
     // Every leaf and namespace Map, with its kind and, for a Function, its arity.
     // In the union over several importers, an item that differs among them is the first's, kind and arity together.
     items: BTreeMap<String, Item>,
@@ -66,7 +66,7 @@ impl Item {
     }
 }
 
-impl Items {
+impl LiveItems {
     /// The items of a module whose content is `content`.
     /// A Map is a namespace, whose keys are items in turn; anything else is a leaf.
     pub(crate) fn of_content(content: &Value) -> Self {

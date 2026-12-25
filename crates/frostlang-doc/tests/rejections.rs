@@ -3,8 +3,10 @@
 //! Most cases are a module's body, after a preamble giving it a title and a summary.
 //! Such a case's expected line counts from the body's first line, as line 1.
 
-use frostlang::MarkdownSource;
-use frostlang_doc::{Document, IngestError};
+use frostlang::{DocSetInput, MarkdownSource, ModuleMarkdown};
+use frostlang_doc::{DocSet, Problem};
+
+use crate::geometry::failures;
 
 /// The lines before each case's body, giving it a title and a summary.
 const PREAMBLE: &str = r"# Title
@@ -59,20 +61,31 @@ fn in_body(
     }
 }
 
-/// Checks that reading each case with `read` gives its error.
-fn check(cases: &[Rejection], read: impl Fn(&MarkdownSource) -> Result<(), IngestError>) {
-    for case in cases {
-        let docs = MarkdownSource::new("fixture", "a test", case.markdown.clone());
-        let error = read(&docs).expect_err(&format!("case `{}` is rejected", case.name));
-        let IngestError::Invalid {
+/// Checks that a set of each case's Markdown, added to its input by `add`, fails with each case's error, and nothing else.
+fn check(cases: &[Rejection], add: impl Fn(DocSetInput, MarkdownSource) -> DocSetInput) {
+    let sources = cases.iter().enumerate().map(|(index, case)| {
+        MarkdownSource::new(format!("case_{index}"), case.name, case.markdown.clone())
+    });
+    let input = sources.fold(DocSetInput::new(), add);
+    let failures = failures(DocSet::build(&input));
+    let failing: Vec<String> = failures
+        .iter()
+        .map(|failure| failure.origin.to_string())
+        .collect();
+    let names: Vec<&str> = cases.iter().map(|case| case.name).collect();
+    assert_eq!(
+        failing, names,
+        "each case, and nothing else, fails once: {failures:?}"
+    );
+    for (case, failure) in cases.iter().zip(&failures) {
+        let Problem::Invalid {
             line,
             column,
             message,
-            ..
-        } = &error
+        } = &failure.problem
         else {
             panic!(
-                "case `{}` is rejected as invalid, not as {error:?}",
+                "case `{}` is rejected as invalid, not as {failure:?}",
                 case.name
             );
         };
@@ -91,12 +104,14 @@ fn check(cases: &[Rejection], read: impl Fn(&MarkdownSource) -> Result<(), Inges
     }
 }
 
-fn read_module(docs: &MarkdownSource) -> Result<(), IngestError> {
-    Document::read_module(docs).map(drop)
+/// Adds `docs` to `input` as a module's document.
+fn as_module(input: DocSetInput, docs: MarkdownSource) -> DocSetInput {
+    input.with_extension(ModuleMarkdown::new(docs))
 }
 
-fn read_page(docs: &MarkdownSource) -> Result<(), IngestError> {
-    Document::read_page(docs).map(drop)
+/// Adds `docs` to `input` as a page.
+fn as_page(input: DocSetInput, docs: MarkdownSource) -> DocSetInput {
+    input.with_host_pages([docs])
 }
 
 #[test]
@@ -168,7 +183,7 @@ Summary.
                 1,
             ),
         ],
-        read_module,
+        as_module,
     );
 }
 
@@ -209,7 +224,7 @@ fn a_misplaced_heading_is_rejected() {
                 3,
             ),
         ],
-        read_module,
+        as_module,
     );
 }
 
@@ -350,7 +365,7 @@ B.
                 1,
             ),
         ],
-        read_module,
+        as_module,
     );
 }
 
@@ -431,7 +446,7 @@ Units.
                 1,
             ),
         ],
-        read_module,
+        as_module,
     );
 }
 
@@ -472,7 +487,7 @@ A.
                 1,
             ),
         ],
-        read_page,
+        as_page,
     );
 }
 
@@ -520,7 +535,7 @@ two
                 1,
             ),
         ],
-        read_module,
+        as_module,
     );
 }
 
@@ -591,7 +606,7 @@ x
                 1,
             ),
         ],
-        read_module,
+        as_module,
     );
 }
 
@@ -689,7 +704,7 @@ fn a_malformed_signature_is_rejected() {
                 3,
             ),
         ],
-        read_module,
+        as_module,
     );
 }
 
@@ -846,7 +861,7 @@ f(a)
                 1,
             ),
         ],
-        read_module,
+        as_module,
     );
     check(
         &[in_body(
@@ -859,7 +874,7 @@ f(a)
             1,
             1,
         )],
-        read_page,
+        as_page,
     );
 }
 
@@ -999,7 +1014,7 @@ fn a_malformed_expectation_is_rejected() {
                 1,
             ),
         ],
-        read_module,
+        as_module,
     );
 }
 
@@ -1162,7 +1177,7 @@ A.
                 1,
             ),
         ],
-        read_module,
+        as_module,
     );
 }
 
@@ -1217,7 +1232,7 @@ B.
                 1,
             ),
         ],
-        read_module,
+        as_module,
     );
 }
 
@@ -1271,7 +1286,7 @@ B.
             1,
         ),
     ];
-    check(&cases, read_page);
+    check(&cases, as_page);
     // A module's sections are unique together with those within its entries and types.
     check(
         &[
@@ -1316,7 +1331,7 @@ B.
                 1,
             ),
         ],
-        read_module,
+        as_module,
     );
 }
 
@@ -1402,7 +1417,7 @@ fn a_malformed_link_to_a_section_is_rejected() {
                 1,
             ),
         ],
-        read_page,
+        as_page,
     );
 }
 
@@ -1416,16 +1431,19 @@ fn an_error_position_counts_characters_not_bytes() {
             1,
             3,
         )],
-        read_module,
+        as_module,
     );
 }
 
 #[test]
-fn an_error_names_its_source_line_and_column() {
+fn an_error_names_its_source_document_line_and_column() {
     let docs = MarkdownSource::new("fixture", "a test", format!("{PREAMBLE}> quoted\n"));
-    let error = Document::read_module(&docs).expect_err("a block quote is rejected");
+    let failures = failures(DocSet::build(&as_module(DocSetInput::new(), docs)));
+    let [failure] = failures.as_slice() else {
+        panic!("one failure, not {failures:?}");
+    };
     assert_eq!(
-        error.to_string(),
-        "a test, line 5, column 1: documentation has no place for a block quote"
+        failure.to_string(),
+        "a test: `ext.fixture`: line 5, column 1: documentation has no place for a block quote"
     );
 }

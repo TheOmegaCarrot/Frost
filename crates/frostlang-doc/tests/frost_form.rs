@@ -1,11 +1,11 @@
 //! The Frost form of the documentation: the IR serialized through the serde bridge, as a script sees it.
 
 use frostlang::compile::{CompilerOptions, compile_in_scope};
-use frostlang::{MarkdownSource, Value, Vm, to_value};
-use frostlang_doc::{Document, Expectation, Outcome};
+use frostlang::{Value, Vm, to_value};
+use frostlang_doc::{Expectation, Outcome};
 
 use crate::geometry;
-use crate::helpers::strings;
+use crate::helpers::{read_module, read_page, strings};
 
 /// The tail of `source`, run with `doc` bound to `value`.
 pub(crate) fn run_with_doc(source: &str, value: Value) -> Value {
@@ -49,14 +49,13 @@ rng.int()
 x
 ```
 
-See [`seed`] and *more*.
+See [`rng`] and *more*.
 
 | A |
 | :-- |
 | a |
 ";
-    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
-        .expect("the module reads");
+    let module = read_module("fixture", markdown);
     let value = to_value(&module).expect("the module serializes");
     let source = r"
         match doc {
@@ -81,7 +80,16 @@ See [`seed`] and *more*.
                                 kind: 'paragraph',
                                 text: [
                                     {kind: 'text', text: 'See '},
-                                    {kind: 'link', target: {kind: 'frost', path: 'seed', disambiguator: null}, text: [{kind: 'code', code: 'seed'}]},
+                                    {
+                                        kind: 'link',
+                                        target: {
+                                            kind: 'frost',
+                                            path: 'rng',
+                                            disambiguator: null,
+                                            target: {kind: 'type', document: {kind: 'module', path: 'ext.fixture'}, name: 'rng'},
+                                        },
+                                        text: [{kind: 'code', code: 'rng'}],
+                                    },
                                     {kind: 'text', text: ' and '},
                                     {kind: 'emphasis', text: [{kind: 'text', text: 'more'}]},
                                     {kind: 'text', text: '.'},
@@ -114,19 +122,30 @@ fn a_disambiguated_link_names_its_disambiguator() {
     let markdown = r"# Title
 
 [`type@u64`] [`item@u64`] [`global@map`]
+
+## `u64` {.type}
+
+A type.
+
+## `u64`
+
+A constant.
 ";
-    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
-        .expect("the module reads");
+    let module = read_module("fixture", markdown);
     let value = to_value(&module).expect("the module serializes");
     let source = r"
-        def frost = fn path, disambiguator -> {kind: 'frost', path, disambiguator}
+        def fixture = {kind: 'module', path: 'ext.fixture'}
+        def frost = fn path, disambiguator, target -> {kind: 'frost', path, disambiguator, target}
+        def u64_type = {kind: 'type', document: fixture, name: 'u64'}
+        def u64_entry = {kind: 'entry', document: fixture, path: 'u64'}
+        def map_entry = {kind: 'entry', document: {kind: 'globals'}, path: 'map'}
         match doc.summary {
             [
-                {kind: 'link', target: (frost('u64', 'type'))},
+                {kind: 'link', target: (frost('u64', 'type', u64_type))},
                 {kind: 'text', text: ' '},
-                {kind: 'link', target: (frost('u64', 'item'))},
+                {kind: 'link', target: (frost('u64', 'item', u64_entry))},
                 {kind: 'text', text: ' '},
-                {kind: 'link', target: (frost('map', 'global'))},
+                {kind: 'link', target: (frost('map', 'global', map_entry))},
             ] => 'matched',
             _ => doc.summary,
         }
@@ -135,7 +154,7 @@ fn a_disambiguated_link_names_its_disambiguator() {
     assert_eq!(
         result,
         Value::from("matched"),
-        "a disambiguated link's target holds its bare path and its disambiguator, but the summary was {}",
+        "a disambiguated link holds its bare path, its disambiguator, and its target, but the summary was {}",
         result.to_pretty_string()
     );
 }
@@ -144,20 +163,35 @@ fn a_disambiguated_link_names_its_disambiguator() {
 fn a_link_to_a_section_is_a_kind_of_its_own() {
     let markdown = r"# Title
 
-[rest](frost:lang.functions#rest-parameters) [page](frost:lang.functions)
+[rest](frost:ext.fixture#rest-parameters) [module](frost:ext.fixture) [lacked](frost:std.math#rounding)
+
+## Rest parameters
 ";
-    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
-        .expect("the module reads");
+    let module = read_module("fixture", markdown);
     let value = to_value(&module).expect("the module serializes");
     // Compared whole, so that no key is more or fewer: a link to a section has no disambiguator.
     let source = r"
-        def section = {kind: 'frost_section', path: 'lang.functions', section: 'rest-parameters'}
-        def page = {kind: 'frost', path: 'lang.functions', disambiguator: null}
+        def fixture = {kind: 'module', path: 'ext.fixture'}
+        def section = {
+            kind: 'frost_section',
+            path: 'ext.fixture',
+            section: 'rest-parameters',
+            target: {kind: 'section', document: fixture, name: 'rest-parameters'},
+        }
+        def module = {
+            kind: 'frost',
+            path: 'ext.fixture',
+            disambiguator: null,
+            target: {kind: 'document', document: fixture},
+        }
+        def lacked = {kind: 'frost_section', path: 'std.math', section: 'rounding', target: null}
         match doc.summary {
             [
                 {kind: 'link', target: (section)},
                 {kind: 'text', text: ' '},
-                {kind: 'link', target: (page)},
+                {kind: 'link', target: (module)},
+                {kind: 'text', text: ' '},
+                {kind: 'link', target: (lacked)},
             ] => 'matched',
             _ => doc.summary,
         }
@@ -166,7 +200,7 @@ fn a_link_to_a_section_is_a_kind_of_its_own() {
     assert_eq!(
         result,
         Value::from("matched"),
-        "a link to a section is a `frost_section` holding its path and section, beside a `frost` link, but the summary was {}",
+        "a link to a section is a `frost_section` holding its path, section, and target, beside a `frost` link, but the summary was {}",
         result.to_pretty_string()
     );
 }
@@ -181,8 +215,7 @@ Summary.
 
 ## ?!
 ";
-    let page = Document::read_page(&MarkdownSource::new("fixture", "a test", markdown))
-        .expect("the page reads");
+    let page = read_page("fixture", markdown);
     let value = to_value(&page).expect("the page serializes");
     // Compared whole, so that no key is more or fewer: a section whose heading makes no name has Null.
     let source = r"
@@ -213,8 +246,7 @@ Summary.
 plain
 ```
 ";
-    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
-        .expect("the module reads");
+    let module = read_module("fixture", markdown);
     let value = to_value(&module).expect("the module serializes");
     let source = r"
         match doc.body {
@@ -253,8 +285,7 @@ dig(collection)
 dig(collection, ...keys)
 ```
 ";
-    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
-        .expect("the module reads");
+    let module = read_module("fixture", markdown);
     let value = to_value(&module).expect("the module serializes");
     // Compared whole, so that no key is more or fewer: an absent rest is Null.
     let source = r"
@@ -301,8 +332,7 @@ Units of measure.
 
 The degrees in a full turn.
 ";
-    let module = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
-        .expect("the module reads");
+    let module = read_module("fixture", markdown);
     let value = to_value(&module).expect("the module serializes");
     // The keys compared whole, so that `item_kind` is beside the entry's other keys, not in place of one.
     let source = r"

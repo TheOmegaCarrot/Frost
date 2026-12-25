@@ -10,13 +10,12 @@ use frostlang::{
 };
 use frostlang_doc::mdbook::render;
 use frostlang_doc::{
-    DocSet, DocumentId, Location, PageFamily, Problem, Resolution, Target, check_extension,
-    check_host,
+    DocSet, DocumentId, Location, PageFamily, Problem, Target, check_extension, check_host,
 };
 
 use crate::frost_form::run_with_doc;
 use crate::geometry::{self, failures, located};
-use crate::helpers::page;
+use crate::helpers::{linking_document, linking_page, links_section, page, pages_of, target_of};
 
 /// Where the host pages' Markdown comes from, as failures name it.
 const PAGES_ORIGIN: &str = "the host's pages";
@@ -132,6 +131,14 @@ fn build(input: &DocSetInput) -> DocSet {
     DocSet::build(input).unwrap_or_else(|error| panic!("the set builds: {error}"))
 }
 
+/// The name of each of the host's pages in `set`, in order.
+fn host_page_names(set: &DocSet) -> Vec<&str> {
+    pages_of(set, PageFamily::Host)
+        .into_iter()
+        .map(|page| page.name.as_str())
+        .collect()
+}
+
 /// The place that is the whole of the host's page named `name`.
 fn on_page(name: &str) -> Location {
     Location {
@@ -180,14 +187,12 @@ fn the_families_are_in_reading_order_with_their_prefixes() {
 #[test]
 fn a_set_holds_the_host_s_pages_after_the_core_s_in_the_order_given() {
     let set = build(&game_input(pages()));
-    let names: Vec<&str> = set
-        .host_pages()
-        .iter()
-        .map(|page| page.name.as_str())
-        .collect();
-    assert_eq!(names, ["running", "running.arguments", "game"]);
+    assert_eq!(
+        host_page_names(&set),
+        ["running", "running.arguments", "game"]
+    );
 
-    let documents: Vec<DocumentId> = set.documents().map(|(document, _)| document).collect();
+    let documents: Vec<&DocumentId> = set.documents().map(|(document, _)| document).collect();
     let families: Vec<Option<PageFamily>> = documents
         .iter()
         .map(|document| match document {
@@ -195,23 +200,6 @@ fn a_set_holds_the_host_s_pages_after_the_core_s_in_the_order_given() {
             _ => None,
         })
         .collect();
-    let host_pages: Vec<&DocumentId> = documents
-        .iter()
-        .filter(|document| {
-            matches!(
-                document,
-                DocumentId::Page {
-                    family: PageFamily::Host,
-                    ..
-                }
-            )
-        })
-        .collect();
-    assert_eq!(
-        host_pages,
-        [&host("running"), &host("running.arguments"), &host("game")],
-        "the host's pages, in the order given"
-    );
     let last_core_page = families
         .iter()
         .rposition(|family| {
@@ -243,12 +231,11 @@ fn a_set_holds_the_host_s_pages_after_the_core_s_in_the_order_given() {
 #[test]
 fn a_set_without_host_pages_has_none() {
     let set = build(&DocSetInput::new());
-    assert!(set.host_pages().is_empty());
-    assert_eq!(set.lookup("host.running"), Resolution::Broken);
+    assert!(host_page_names(&set).is_empty());
     let with_stdlib =
         build(&DocSetInput::new().with_stdlib(&Stdlib::complete(StdlibConfig::default())));
     assert!(
-        with_stdlib.host_pages().is_empty(),
+        host_page_names(&with_stdlib).is_empty(),
         "documenting the standard library adds no host pages"
     );
 }
@@ -258,7 +245,7 @@ fn a_set_without_host_pages_has_none() {
 #[test]
 fn an_unreadable_host_page_fails_where_it_is() {
     let failures = build_failures([host_page("running", "No title.\n")]);
-    let [(location, Problem::Unreadable(_))] = failures.as_slice() else {
+    let [(location, Problem::Invalid { .. })] = failures.as_slice() else {
         panic!("one failure to read, not {failures:?}");
     };
     assert_eq!(*location, on_page("running"));
@@ -276,7 +263,7 @@ An entry.
 ";
     let failures = build_failures([host_page("running", markdown)]);
     assert!(
-        matches!(failures.as_slice(), [(_, Problem::Unreadable(error))] if error.to_string().contains("a page documents no entries")),
+        matches!(failures.as_slice(), [(_, Problem::Invalid { message, .. })] if message.contains("a page documents no entries")),
         "{failures:?}"
     );
 }
@@ -297,12 +284,7 @@ fn host_pages_named_by_the_rules_build() {
     ];
     let pages = names.iter().map(|name| titled_page(name, name));
     let set = build(&DocSetInput::new().with_host_pages(pages));
-    let read: Vec<&str> = set
-        .host_pages()
-        .iter()
-        .map(|page| page.name.as_str())
-        .collect();
-    assert_eq!(read, names);
+    assert_eq!(host_page_names(&set), names);
 }
 
 #[test]
@@ -405,7 +387,6 @@ fn a_page_name_failure_names_the_rule() {
 
 #[test]
 fn links_resolve_to_the_host_s_pages_and_their_sections() {
-    let set = build(&game_input(pages()));
     let game_document = DocumentId::Module {
         path: "game".to_string(),
     };
@@ -421,50 +402,61 @@ fn links_resolve_to_the_host_s_pages_and_their_sections() {
             },
         ),
     ];
-    for from in [
-        game_document,
-        host("game"),
-        page(PageFamily::Language, "overview"),
-    ] {
+    // Each path, written in the component's documentation and in another of the host's pages.
+    let paths = cases.each_ref().map(|(path, _)| *path);
+    let docs = format!("{GAME_DOCS}\n{}", links_section(&paths));
+    let set = build(
+        &DocSetInput::new()
+            .with_component(game_docs(&docs))
+            .with_host_pages(pages())
+            .with_host_pages([linking_page(&paths)]),
+    );
+    for from in [game_document, linking_document()] {
         for (path, target) in &cases {
             assert_eq!(
-                set.resolve(&from, path),
-                Resolution::Found(target.clone()),
+                target_of(&set, &from, path).as_ref(),
+                Some(target),
                 "`{path}` from {from}"
             );
         }
     }
-    for (path, target) in cases {
-        assert_eq!(
-            set.lookup(path),
-            Resolution::Found(target),
-            "`{path}` looked up"
-        );
-    }
-    assert_eq!(
-        set.resolve_section_link(&host("game"), "host.running", "starting"),
-        Resolution::Found(host_section("running", "starting"))
-    );
 }
 
 #[test]
 fn links_to_what_the_host_s_pages_lack_are_broken() {
-    let set = build(&game_input(pages()));
-    for path in [
+    let paths = [
         "host.missing",
         "host",
         "host.running.missing",
-        "host.running#missing",
-        "host.missing#starting",
         "running",
         "lang.running",
-    ] {
-        assert_eq!(
-            set.resolve(&host("game"), path),
-            Resolution::Broken,
-            "`{path}` names nothing"
-        );
-    }
+    ];
+    let sections = ["host.running#missing", "host.missing#starting"];
+    let linking = linking_page(&[&paths[..], &sections[..]].concat());
+    let input = game_input(pages()).with_host_pages([linking]);
+    let found = located(&failures(DocSet::build(&input)));
+
+    let broken = paths.map(|path| Problem::BrokenLink {
+        path: path.to_string(),
+        disambiguator: None,
+    });
+    let broken_sections = [
+        Problem::UnknownSection {
+            path: "host.running".to_string(),
+            section: "missing".to_string(),
+            document: host("running"),
+        },
+        Problem::BrokenSectionLink {
+            path: "host.missing".to_string(),
+            section: "starting".to_string(),
+        },
+    ];
+    let expected: Vec<(Location, Problem)> = broken
+        .into_iter()
+        .chain(broken_sections)
+        .map(|problem| (on_page("linking"), problem))
+        .collect();
+    assert_eq!(found, expected, "each path names nothing");
 }
 
 #[test]
@@ -494,22 +486,23 @@ To [`score`].
 fn a_host_page_named_after_a_core_page_is_its_own_page() {
     let core = DocSetInput::new();
     let name = core.language()[0].name();
-    let set = build(&DocSetInput::new().with_host_pages([titled_page(name, "The program")]));
-    let host_resolution = set.lookup(&format!("host.{name}"));
-    let language_resolution = set.lookup(&format!("lang.{name}"));
+    let [to_host, to_language] = ["host", "lang"].map(|prefix| format!("{prefix}.{name}"));
+    let set = build(&DocSetInput::new().with_host_pages([
+        titled_page(name, "The program"),
+        linking_page(&[&to_host, &to_language]),
+    ]));
     assert_eq!(
-        host_resolution,
-        Resolution::Found(host_target(name)),
-        "`host.{name}` is the host's page"
+        target_of(&set, &linking_document(), &to_host),
+        Some(host_target(name)),
+        "`{to_host}` is the host's page"
     );
     assert_eq!(
-        language_resolution,
-        Resolution::Found(Target::Document {
+        target_of(&set, &linking_document(), &to_language),
+        Some(Target::Document {
             document: page(PageFamily::Language, name)
         }),
-        "`lang.{name}` is the core's page"
+        "`{to_language}` is the core's page"
     );
-    assert_ne!(host_resolution, language_resolution);
 
     let book = render(&set, "Names", "program");
     let path = name.replace('.', "/");
@@ -657,7 +650,7 @@ To [`host.missing`] and [the start](frost:host.running#missing).
 fn check_host_fails_on_a_host_page_it_cannot_read_or_that_is_misnamed() {
     let unreadable = check_host_failures([host_page("running", "No title.\n")]);
     assert!(
-        matches!(unreadable.as_slice(), [(location, Problem::Unreadable(_))] if *location == on_page("running")),
+        matches!(unreadable.as_slice(), [(location, Problem::Invalid { .. })] if *location == on_page("running")),
         "{unreadable:?}"
     );
     let misnamed = check_host_failures([titled_page("running.arguments", "Arguments")]);
@@ -757,7 +750,7 @@ fn check_host_fails_when_a_module_s_documentation_cannot_be_read() {
         .with_host_pages(pages());
     let failures = failures(check_host(&input, &importer));
     assert!(
-        matches!(failures.as_slice(), [failure] if matches!(failure.problem, Problem::Unreadable(_))
+        matches!(failures.as_slice(), [failure] if matches!(failure.problem, Problem::Invalid { .. })
             && failure.location.document == DocumentId::Module { path: "ext.geometry".to_string() }),
         "{failures:?}"
     );
@@ -810,9 +803,8 @@ With [`ext.geometry.double`], [`std.math`], [`game.score`], and [`map`].
     let set = build(&input);
     for path in ["ext.geometry.double", "std.math", "game.score", "map"] {
         assert!(
-            matches!(set.resolve(&host("running"), path), Resolution::Found(_)),
-            "`{path}` resolves from the page, not {:?}",
-            set.resolve(&host("running"), path)
+            target_of(&set, &host("running"), path).is_some(),
+            "the page's link to `{path}` has a target"
         );
     }
 }

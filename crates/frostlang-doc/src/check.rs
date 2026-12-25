@@ -8,16 +8,16 @@ use frostlang::{
     DocSetInput, Extension, Importer, ImporterBuilder, MapKey, ModuleMarkdown, Stdlib, Value,
 };
 
-use crate::assembly::Assembly;
-use crate::docset::{SetLinks, assemble};
-use crate::documents::{ModuleKind, module_id, page_id};
+use crate::documents::{Documents, ModuleKind, module_id};
 use crate::failure::{DocError, Failure, Problem};
-use crate::items::Items;
-use crate::place::{DocumentId, PageFamily, Target};
+use crate::live_items::LiveItems;
+use crate::place::{DocumentId, PageFamily};
+use crate::read_documents::Origins;
 use crate::resolve::path_within;
 use crate::run::{self, Fixture};
 use crate::signature::{self, Misfit};
-use crate::walk::{FoundEntry, FoundExample, FoundItem, FrostLink};
+use crate::walk::{FoundEntry, FoundExample, FoundItem};
+use crate::{DocSet, Link};
 
 /// Checks `docs`, the documentation of an extension that requires no other, against the extension in each of `configurations`.
 ///
@@ -75,8 +75,8 @@ pub fn check_extension_with_importers(
         "an extension is checked against at least one importer"
     );
     let path = format!("ext.{}", docs.name());
-    let (assembly, links) = assemble(&input.clone().with_extension(docs))?;
-    DocError::unless_any(module_failures(&assembly, &links, &path, &importers))
+    let set = SetWithOrigins::build(&input.clone().with_extension(docs))?;
+    DocError::unless_any(module_failures(&set, &path, &importers))
 }
 
 /// Checks what a host wrote, `input`, against what it installs, `importer`:
@@ -92,7 +92,7 @@ pub fn check_extension_with_importers(
 /// For a standard library module, add its documentation with [`DocSetInput::with_stdlib`], or name the module in a code span instead.
 /// The documentation of the core, of standard library modules, and of extensions is checked by their own crates, not here.
 pub fn check_host(input: &DocSetInput, importer: &Arc<Importer>) -> Result<(), DocError> {
-    let (assembly, links) = assemble(input)?;
+    let set = SetWithOrigins::build(input)?;
     let fixtures = [(
         1,
         Fixture {
@@ -100,27 +100,24 @@ pub fn check_host(input: &DocSetInput, importer: &Arc<Importer>) -> Result<(), D
             binding: None,
         },
     )];
-    let mut failures: Vec<Failure> = assembly
-        .documents
-        .pages_of(PageFamily::Host)
-        .iter()
-        .flat_map(|page| {
-            let document = page_id(PageFamily::Host, &page.name);
-            document_failures(&assembly, &links, &document, &fixtures)
-        })
+    let host_pages = set.documents.iter().filter(|(document, _)| {
+        matches!(
+            document,
+            DocumentId::Page {
+                family: PageFamily::Host,
+                ..
+            }
+        )
+    });
+    let mut failures: Vec<Failure> = host_pages
+        .flat_map(|(document, _)| document_failures(&set, document, &fixtures))
         .collect();
-    for path in assembly.documents.modules.keys() {
+    for path in set.documents.modules() {
         if !registers(importer, path) {
-            let own = module_id(path);
             let problem = Problem::Unregistered { importer: 1 };
-            failures.push(Failure::at(assembly.origin(&own), own, None, problem));
+            failures.push(set.failure(&module_id(path), None, problem));
         } else if ModuleKind::of(path) == ModuleKind::Host {
-            failures.extend(module_failures(
-                &assembly,
-                &links,
-                path,
-                std::slice::from_ref(importer),
-            ));
+            failures.extend(module_failures(&set, path, std::slice::from_ref(importer)));
         }
     }
     DocError::unless_any(failures)
@@ -133,7 +130,7 @@ pub fn check_host(input: &DocSetInput, importer: &Arc<Importer>) -> Result<(), D
 /// against the functions every script may call.
 /// The examples of the introduction's and the reference's pages are run with nothing bound.
 pub fn check_core() -> Result<(), DocError> {
-    let (assembly, links) = assemble(&DocSetInput::new().with_stdlib(&complete_stdlib()))?;
+    let set = SetWithOrigins::build(&DocSetInput::new().with_stdlib(&complete_stdlib()))?;
     let importer = ImporterBuilder::new()
         .with_stdlib(complete_stdlib())
         .build();
@@ -144,40 +141,50 @@ pub fn check_core() -> Result<(), DocError> {
             binding: None,
         },
     )];
-    let global_items = Items::globals();
-    let mut failures = coverage_failures(&assembly, &DocumentId::Globals, &global_items);
+    let global_items = LiveItems::globals();
+    let mut failures = coverage_failures(&set, &DocumentId::Globals, &global_items);
     // The filter names the core's families, so that a future family is considered here.
-    let core_documents = assembly
-        .documents
-        .iter()
-        .map(|(document, _)| document)
-        .filter(|document| {
-            matches!(
-                document,
-                DocumentId::Globals
-                    | DocumentId::Page {
-                        family: PageFamily::Introduction | PageFamily::Language,
-                        ..
-                    }
-            )
-        });
-    for document in core_documents {
-        failures.extend(document_failures(&assembly, &links, &document, &fixtures));
+    let core_documents = set.documents.iter().filter(|(document, _)| {
+        matches!(
+            document,
+            DocumentId::Globals
+                | DocumentId::Page {
+                    family: PageFamily::Introduction | PageFamily::Language,
+                    ..
+                }
+        )
+    });
+    for (document, _) in core_documents {
+        failures.extend(document_failures(&set, document, &fixtures));
     }
-    failures.extend(entry_failures(
-        &assembly,
-        &DocumentId::Globals,
-        &global_items,
-    ));
-    for path in assembly.documents.modules.keys() {
-        failures.extend(module_failures(
-            &assembly,
-            &links,
-            path,
-            std::slice::from_ref(&importer),
-        ));
+    failures.extend(entry_failures(&set, &DocumentId::Globals, &global_items));
+    for path in set.documents.modules() {
+        failures.extend(module_failures(&set, path, std::slice::from_ref(&importer)));
     }
     DocError::unless_any(failures)
+}
+
+/// The set a check builds, whose documents it then checks, with where each came from, to locate failures by.
+struct SetWithOrigins {
+    /// The set's documents, their links resolved.
+    documents: Documents,
+    origins: Origins,
+}
+
+impl SetWithOrigins {
+    /// The set built from `input`, failing as [`DocSet::build`] fails.
+    fn build(input: &DocSetInput) -> Result<Self, DocError> {
+        let (set, origins) = DocSet::build_with_origins(input)?;
+        Ok(Self {
+            documents: set.documents,
+            origins,
+        })
+    }
+
+    /// The failure of `problem` at `item`, if any, in `document`, one of the set's.
+    fn failure(&self, document: &DocumentId, item: Option<&str>, problem: Problem) -> Failure {
+        Failure::at(&self.origins[document], document.clone(), item, problem)
+    }
 }
 
 /// The complete standard library, in its default configuration, as the checks install and document it.
@@ -195,22 +202,17 @@ fn registers(importer: &Importer, path: &str) -> bool {
 
 /// The failures of the documentation of the module at `path`, against that module in each of `importers`
 /// (see [Checking](crate#checking)).
-/// The module is one of `assembly`'s, and `links` holds what its documents' links point to.
-fn module_failures(
-    assembly: &Assembly,
-    links: &SetLinks,
-    path: &str,
-    importers: &[Arc<Importer>],
-) -> Vec<Failure> {
+/// The module is one of `set`'s.
+fn module_failures(set: &SetWithOrigins, path: &str, importers: &[Arc<Importer>]) -> Vec<Failure> {
     let own = module_id(path);
     // The examples of the module's own document call it by that document's name.
-    let name = &assembly
+    let name = &set
         .documents
         .get(&own)
-        .expect("the module is one of the assembly's")
+        .expect("the module is one of the set's")
         .name;
     let mut failures = Vec::new();
-    let mut items = Items::default();
+    let mut items = LiveItems::default();
     let mut fixtures = Vec::new();
     for (position, importer) in (1..).zip(importers) {
         match importer
@@ -219,7 +221,7 @@ fn module_failures(
             .find(|module| module.path() == path)
         {
             Some(registered) => {
-                items.add(Items::of_content(registered.content()));
+                items.add(LiveItems::of_content(registered.content()));
                 let binding = (name.clone(), registered.content().clone());
                 let fixture = Fixture {
                     importer: Arc::clone(importer),
@@ -227,19 +229,17 @@ fn module_failures(
                 };
                 fixtures.push((position, fixture));
             }
-            None => failures.push(Failure::at(
-                assembly.origin(&own),
-                own.clone(),
-                None,
-                Problem::Unregistered { importer: position },
-            )),
+            None => {
+                let problem = Problem::Unregistered { importer: position };
+                failures.push(set.failure(&own, None, problem));
+            }
         }
     }
-    failures.extend(coverage_failures(assembly, &own, &items));
-    for document in assembly.documents_of(&own) {
-        let fixtures = fixtures_of(&document, &fixtures);
-        failures.extend(document_failures(assembly, links, &document, &fixtures));
-        failures.extend(entry_failures(assembly, &document, &items));
+    failures.extend(coverage_failures(set, &own, &items));
+    for document in set.documents.of_scope(&own) {
+        let fixtures = fixtures_of(document, &fixtures);
+        failures.extend(document_failures(set, document, &fixtures));
+        failures.extend(entry_failures(set, document, &items));
     }
     failures
 }
@@ -248,10 +248,7 @@ fn module_failures(
 /// by its own name, as a script importing it would (`json`, for `ext.formats.json`).
 /// An importer whose module lacks the namespace binds nothing.
 fn fixtures_of(document: &DocumentId, fixtures: &[(u32, Fixture)]) -> Vec<(u32, Fixture)> {
-    let namespace = match document {
-        DocumentId::Namespace { namespace, .. } => Some(namespace.as_str()),
-        _ => None,
-    };
+    let namespace = document.namespace();
     fixtures
         .iter()
         .map(|(position, fixture)| {
@@ -291,17 +288,11 @@ fn namespace_name(namespace: &str) -> &str {
 
 /// The failures of `scope`'s documentation, the globals' or a module's, to cover `items`:
 /// items needing an entry without one, entries naming nothing, and namespace documents of namespaces the module lacks.
-fn coverage_failures(assembly: &Assembly, scope: &DocumentId, items: &Items) -> Vec<Failure> {
-    let failure = |document: &DocumentId, item: Option<&str>, problem| {
-        Failure::at(assembly.origin(document), document.clone(), item, problem)
-    };
-    let documents: Vec<_> = assembly
-        .documents_of(scope)
-        .into_iter()
-        .map(|document| {
-            let contents = assembly.walk(&document);
-            (document, contents)
-        })
+fn coverage_failures(set: &SetWithOrigins, scope: &DocumentId, items: &LiveItems) -> Vec<Failure> {
+    let documents: Vec<_> = set
+        .documents
+        .of_scope(scope)
+        .map(|document| (document, set.documents.contents(document)))
         .collect();
     // Only an entry documents an item; a type documents a kind of value, even one named like an item.
     let documented: BTreeSet<&str> = documents
@@ -314,60 +305,74 @@ fn coverage_failures(assembly: &Assembly, scope: &DocumentId, items: &Items) -> 
             let problem = Problem::Undocumented {
                 item: item.to_string(),
             };
-            failure(scope, None, problem)
+            set.failure(scope, None, problem)
         })
         .collect();
     for (document, contents) in &documents {
-        if let DocumentId::Namespace { namespace, .. } = document
+        if let Some(namespace) = document.namespace()
             && !items.has_namespace(namespace)
         {
-            failures.push(failure(document, None, Problem::UnknownNamespace));
+            failures.push(set.failure(document, None, Problem::UnknownNamespace));
         }
         failures.extend(
             contents
                 .entries
                 .iter()
                 .filter(|entry| items.names_nothing(entry.path, entry.member_of))
-                .map(|entry| failure(document, Some(entry.path), Problem::NamesNothing)),
+                .map(|entry| set.failure(document, Some(entry.path), Problem::NamesNothing)),
         );
     }
     failures
 }
 
 /// The failures of `document`'s examples and links, checked against each of `fixtures` (see [Checking](crate#checking)).
-/// The document is one of `assembly`'s, and `links` holds what its links point to.
+/// The document is one of `set`'s.
 fn document_failures(
-    assembly: &Assembly,
-    links: &SetLinks,
+    set: &SetWithOrigins,
     document: &DocumentId,
     fixtures: &[(u32, Fixture)],
 ) -> Vec<Failure> {
-    let origin = assembly.origin(document);
-    let contents = assembly.walk(document);
+    let contents = set.documents.contents(document);
     let example_failures = contents.examples.iter().filter_map(|example| {
         let problem = example_problem(example, fixtures)?;
-        Some(Failure::at(origin, document.clone(), example.item, problem))
+        Some(set.failure(document, example.item, problem))
     });
-    // Assembling fails unless every link resolves, so each has an entry here: its target, or `None` where unavailable.
-    let targets = &links.by_document[document];
-    let link_failures = contents.links.iter().filter_map(|link| {
-        let target = targets[&link.target.to_link_target()].as_ref();
+    let link_failures = contents.links.iter().filter_map(|found| {
         let importers = fixtures.iter().map(|(_, fixture)| &*fixture.importer);
-        let problem = link_problem(link.target, target, importers)?;
-        let item = link.item.map(FoundItem::name);
-        Some(Failure::at(origin, document.clone(), item, problem))
+        let problem = link_problem(found.link, importers)?;
+        let item = found.item.map(FoundItem::name);
+        Some(set.failure(document, item, problem))
     });
     example_failures.chain(link_failures).collect()
 }
 
-/// The problem with `link`, if any: it has no `target`, or one of `importers` does not register its target's module.
+/// The problem with `link`, if any: it is a Frost link without a target, or one of `importers` does not register its target's module.
 fn link_problem<'a>(
-    link: FrostLink,
-    target: Option<&Target>,
+    link: &Link,
     mut importers: impl Iterator<Item = &'a Importer>,
 ) -> Option<Problem> {
-    let Some(target) = target else {
-        return Some(broken_link(link));
+    let target = match link {
+        Link::Url { .. } => return None,
+        Link::Frost {
+            path,
+            disambiguator,
+            target,
+        } => target.as_ref().ok_or_else(|| Problem::BrokenLink {
+            path: path.clone(),
+            disambiguator: *disambiguator,
+        }),
+        Link::Section {
+            path,
+            section,
+            target,
+        } => target.as_ref().ok_or_else(|| Problem::BrokenSectionLink {
+            path: path.clone(),
+            section: section.clone(),
+        }),
+    };
+    let target = match target {
+        Ok(target) => target,
+        Err(broken) => return Some(broken),
     };
     // The globals and the pages are in no module, and need none registered.
     let module = target.document().module()?;
@@ -378,47 +383,29 @@ fn link_problem<'a>(
     })
 }
 
-/// The problem of `link` having no target: [`Problem::BrokenLink`], or [`Problem::BrokenSectionLink`] for a link to a section.
-fn broken_link(link: FrostLink) -> Problem {
-    match link {
-        FrostLink::Path {
-            path,
-            disambiguator,
-        } => Problem::BrokenLink {
-            path: path.to_string(),
-            disambiguator,
-        },
-        FrostLink::Section { path, section } => Problem::BrokenSectionLink {
-            path: path.to_string(),
-            section: section.to_string(),
-        },
-    }
-}
-
 /// The failures of the kinds and signatures of `document`'s entries, `items` being those of the globals or of the module it documents.
-fn entry_failures(assembly: &Assembly, document: &DocumentId, items: &Items) -> Vec<Failure> {
-    let origin = assembly.origin(document);
-    let name = &assembly
+fn entry_failures(set: &SetWithOrigins, document: &DocumentId, items: &LiveItems) -> Vec<Failure> {
+    let name = &set
         .documents
         .get(document)
-        .expect("the document is one of the assembly's")
+        .expect("the document is one of the set's")
         .name;
     let binding = EntryBinding::of(document, name);
-    assembly
-        .walk(document)
+    set.documents
+        .contents(document)
         .entries
         .iter()
         .flat_map(|entry| {
             entry_problems(&binding, entry, items)
                 .into_iter()
-                .map(|problem| Failure::at(origin, document.clone(), Some(entry.path), problem))
+                .map(|problem| set.failure(document, Some(entry.path), problem))
         })
         .collect()
 }
 
 /// What is wrong with `entry`'s kind, which must be its item's, or with its signature, if it has one;
 /// `binding` being what its document's examples call its entries through.
-fn entry_problems(binding: &EntryBinding, entry: &FoundEntry, items: &Items) -> Vec<Problem> {
+fn entry_problems(binding: &EntryBinding, entry: &FoundEntry, items: &LiveItems) -> Vec<Problem> {
     if let Some(actual) = items.kind(entry.path)
         && actual != entry.item_kind
     {

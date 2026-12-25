@@ -6,12 +6,12 @@ use frostlang::{
     Value,
 };
 use frostlang_doc::{
-    Candidate, Disambiguator, DocSet, DocumentId, Location, PageFamily, Problem, Resolution,
-    Target, check_extension, check_extension_with_importers,
+    Candidate, Disambiguator, DocSet, DocumentId, Location, Problem, Target, check_extension,
+    check_extension_with_importers,
 };
 
-use crate::geometry::{self, ORIGIN, at, failures, problems};
-use crate::helpers;
+use crate::geometry::{self, ORIGIN, at, failures, located, problems};
+use crate::helpers::{linking_document, linking_page, links_section, target_of};
 
 /// A type of the extension's own name as its Function `double`.
 const DOUBLE_TYPE: &str = r"## `double` {.type}
@@ -46,14 +46,23 @@ fn of_type(name: &str) -> Target {
     }
 }
 
-/// A page about the language, from which links resolve only absolutely.
-fn a_page() -> DocumentId {
-    helpers::page(PageFamily::Language, "overview")
-}
-
 /// A set of the extension documented by `docs`.
 fn set_of(docs: ModuleMarkdown) -> DocSet {
     DocSet::build(&DocSetInput::new().with_extension(docs)).expect("the set builds")
+}
+
+/// The problems of building a set of the extension documented by `docs` and a page linking to each of `paths`.
+fn page_link_problems(docs: ModuleMarkdown, paths: &[&str]) -> Vec<Problem> {
+    let input = DocSetInput::new()
+        .with_extension(docs)
+        .with_host_pages([linking_page(paths)]);
+    located(&failures(DocSet::build(&input)))
+        .into_iter()
+        .map(|(location, problem)| {
+            assert_eq!(location.document, linking_document(), "{problem:?}");
+            problem
+        })
+        .collect()
 }
 
 /// The extension documented with `units` in a document of its own and, in its own document, a type `units` too, then `more`.
@@ -109,20 +118,6 @@ units.half(n)
         .with_namespace(MarkdownSource::new("geometry.units", ORIGIN, units))
 }
 
-/// Checks that `resolution` is ambiguous among exactly `expected`, in any order.
-fn assert_ambiguous(resolution: Resolution, expected: &[Target], context: &str) {
-    let Resolution::Ambiguous(targets) = resolution else {
-        panic!("{context}: ambiguous among {expected:?}, not {resolution:?}");
-    };
-    assert_eq!(targets.len(), expected.len(), "{context}: {targets:?}");
-    for target in expected {
-        assert!(
-            targets.contains(target),
-            "{context}: {target:?} among {targets:?}"
-        );
-    }
-}
-
 /// Checks that `problem` is an ambiguous link to `path`, with `disambiguator`, among exactly `expected`, in any order.
 fn assert_ambiguous_link(
     problem: &Problem,
@@ -155,35 +150,50 @@ fn assert_ambiguous_link(
 // -- Resolution --
 
 #[test]
-fn a_bare_path_naming_an_entry_and_a_type_is_ambiguous() {
-    let set = geometry::set(DOUBLE_TYPE);
-    let both = [entry("double"), of_type("double")];
-    assert_ambiguous(
-        set.resolve(&own_document(), "double"),
-        &both,
-        "relative to the module",
-    );
-    assert_ambiguous(
-        set.resolve(&a_page(), "ext.geometry.double"),
-        &both,
-        "absolutely",
+fn an_absolute_path_naming_an_entry_and_a_type_is_ambiguous() {
+    let problems = page_link_problems(geometry::docs(DOUBLE_TYPE), &["ext.geometry.double"]);
+    let [problem] = problems.as_slice() else {
+        panic!("one failure, not {problems:?}");
+    };
+    assert_ambiguous_link(
+        problem,
+        "ext.geometry.double",
+        None,
+        &[
+            Candidate {
+                target: entry("double"),
+                disambiguators: vec![Disambiguator::Item],
+            },
+            Candidate {
+                target: of_type("double"),
+                disambiguators: vec![Disambiguator::Type],
+            },
+        ],
     );
 }
 
 #[test]
 fn a_disambiguator_chooses_a_type_or_an_item() {
-    let set = geometry::set(DOUBLE_TYPE);
-    let cases = [
-        (own_document(), "type@double", of_type("double")),
-        (own_document(), "item@double", entry("double")),
-        (a_page(), "type@ext.geometry.double", of_type("double")),
-        (a_page(), "item@ext.geometry.double", entry("double")),
-    ];
-    for (from, path, target) in cases {
+    let from_module = ["type@double", "item@double"];
+    let from_page = ["type@ext.geometry.double", "item@ext.geometry.double"];
+    let docs = geometry::docs(&format!("{DOUBLE_TYPE}\n{}", links_section(&from_module)));
+    let input = DocSetInput::new()
+        .with_extension(docs)
+        .with_host_pages([linking_page(&from_page)]);
+    let set = DocSet::build(&input).expect("the set builds");
+    for (from, [to_type, to_item]) in [
+        (own_document(), from_module),
+        (linking_document(), from_page),
+    ] {
         assert_eq!(
-            set.resolve(&from, path),
-            Resolution::Found(target),
-            "`{path}` from {from}"
+            target_of(&set, &from, to_type),
+            Some(of_type("double")),
+            "`{to_type}` from {from}"
+        );
+        assert_eq!(
+            target_of(&set, &from, to_item),
+            Some(entry("double")),
+            "`{to_item}` from {from}"
         );
     }
 }
@@ -191,81 +201,95 @@ fn a_disambiguator_chooses_a_type_or_an_item() {
 #[test]
 fn a_disambiguator_chooses_a_namespace_s_document_or_a_type_of_its_name() {
     // As `ext.formats` has a namespace `u64`, with a document of its own, and a type `u64`.
-    let set = set_of(units_namespace_and_type(""));
+    let paths = [
+        "item@units",
+        "type@units",
+        "item@ext.geometry.units",
+        "type@ext.geometry.units",
+    ];
+    let set = set_of(units_namespace_and_type(&links_section(&paths)));
     let namespace = Target::Document {
         document: units_document(),
     };
-    let both = [namespace.clone(), of_type("units")];
-    for from in [own_document(), units_document()] {
-        assert_ambiguous(set.resolve(&from, "units"), &both, &format!("from {from}"));
+    for path in paths {
+        let expected = if path.starts_with("item@") {
+            namespace.clone()
+        } else {
+            of_type("units")
+        };
         assert_eq!(
-            set.resolve(&from, "item@units"),
-            Resolution::Found(namespace.clone()),
-            "from {from}"
-        );
-        assert_eq!(
-            set.resolve(&from, "type@units"),
-            Resolution::Found(of_type("units")),
-            "from {from}"
+            target_of(&set, &own_document(), path),
+            Some(expected),
+            "`{path}`"
         );
     }
-    assert_ambiguous(
-        set.resolve(&a_page(), "ext.geometry.units"),
-        &both,
-        "absolutely",
-    );
-    assert_eq!(
-        set.resolve(&a_page(), "item@ext.geometry.units"),
-        Resolution::Found(namespace)
-    );
 }
 
 #[test]
 fn a_disambiguator_may_prefix_any_path_it_admits() {
     // Needed only where a path is ambiguous, a disambiguator is welcome anywhere, but must fit what the path names.
-    let set = geometry::set("");
     let cases = [
-        ("item@units.half", Resolution::Found(entry("units.half"))),
-        ("type@pen", Resolution::Found(of_type("pen"))),
+        ("item@units.half", entry("units.half")),
+        ("type@pen", of_type("pen")),
         (
             "item@ext.geometry",
-            Resolution::Found(Target::Document {
+            Target::Document {
                 document: own_document(),
-            }),
+            },
         ),
-        ("type@units.half", Resolution::Broken),
-        ("item@pen", Resolution::Broken),
     ];
-    for (path, expected) in cases {
-        assert_eq!(set.resolve(&own_document(), path), expected, "`{path}`");
+    let paths = cases.each_ref().map(|(path, _)| *path);
+    let set = geometry::set(&links_section(&paths));
+    for (path, target) in cases {
+        assert_eq!(
+            target_of(&set, &own_document(), path),
+            Some(target),
+            "`{path}`"
+        );
     }
-}
 
-#[test]
-fn a_path_whose_at_sign_follows_no_disambiguator_is_broken() {
-    let set = geometry::set("");
+    let unfit = links_section(&["type@units.half", "item@pen"]);
+    let input = DocSetInput::new().with_extension(geometry::docs(&unfit));
+    let broken = |path: &str, disambiguator| {
+        (
+            at(None),
+            Problem::BrokenLink {
+                path: path.to_string(),
+                disambiguator: Some(disambiguator),
+            },
+        )
+    };
     assert_eq!(
-        set.resolve(&own_document(), "kind@double"),
-        Resolution::Broken
+        problems(&failures(DocSet::build(&input))),
+        [
+            broken("units.half", Disambiguator::Type),
+            broken("pen", Disambiguator::Item),
+        ]
     );
 }
 
 #[test]
 fn global_reaches_a_global_that_a_module_entry_shadows() {
     // `tools` documents a constant named as the global `print`.
-    let docs = ModuleMarkdown::new(MarkdownSource::new(
-        "tools",
-        "the tools docs",
-        r"# Tools
+    let own = r"# Tools
 
 Tools.
 
 ## `print`
 
 A constant.
-",
-    ));
-    let set = DocSet::build(&DocSetInput::new().with_component(docs)).expect("the set builds");
+";
+    let docs = |paths: &[&str]| {
+        ModuleMarkdown::new(MarkdownSource::new(
+            "tools",
+            "the tools docs",
+            format!("{own}\n{}", links_section(paths)),
+        ))
+    };
+    let input = DocSetInput::new()
+        .with_component(docs(&["print", "global@print"]))
+        .with_host_pages([linking_page(&["global@print"])]);
+    let set = DocSet::build(&input).expect("the set builds");
     let tools = DocumentId::Module {
         path: "tools".to_string(),
     };
@@ -274,47 +298,46 @@ A constant.
         path: "print".to_string(),
     };
     assert_eq!(
-        set.resolve(&tools, "print"),
-        Resolution::Found(Target::Entry {
+        target_of(&set, &tools, "print"),
+        Some(Target::Entry {
             document: tools.clone(),
             path: "print".to_string(),
         }),
         "a bare name resolves relative to its module first"
     );
-    assert_eq!(
-        set.resolve(&tools, "global@print"),
-        Resolution::Found(global_print.clone())
-    );
-    assert_eq!(
-        set.resolve(&a_page(), "global@print"),
-        Resolution::Found(global_print)
-    );
-    assert_eq!(
-        set.resolve(&tools, "global@tools"),
-        Resolution::Broken,
-        "only a global"
-    );
-}
-
-/// Documentation following the extension's: a section linking to each of `links`.
-fn links_section(links: &[&str]) -> String {
-    links
-        .iter()
-        .fold(String::from("## Links\n\n"), |more, link| {
-            more + &format!("To [`{link}`].\n\n")
-        })
+    for from in [&tools, &linking_document()] {
+        assert_eq!(
+            target_of(&set, from, "global@print"),
+            Some(global_print.clone()),
+            "from {from}"
+        );
+    }
 }
 
 #[test]
-fn a_disambiguated_link_into_a_standard_library_module_the_set_lacks_is_unavailable() {
+fn global_names_only_a_global() {
+    // A module, and a path into a standard library module the set lacks, which without `global@` would have no target.
+    let problems = page_link_problems(
+        geometry::docs(""),
+        &["global@ext.geometry", "global@std.math.floor"],
+    );
+    let broken = ["ext.geometry", "std.math.floor"].map(|path| Problem::BrokenLink {
+        path: path.to_string(),
+        disambiguator: Some(Disambiguator::Global),
+    });
+    assert_eq!(problems, broken);
+}
+
+#[test]
+fn a_disambiguated_link_into_a_standard_library_module_the_set_lacks_has_no_target() {
     // The set documents no standard library module.
     let links = ["item@std.math.floor", "type@std.random.rng"];
     let set = geometry::set(&links_section(&links));
     for link in links {
         assert_eq!(
-            set.resolve(&own_document(), link),
-            Resolution::Unavailable,
-            "`{link}`, written in a set that builds, is unavailable as a bare path into the module would be"
+            target_of(&set, &own_document(), link),
+            None,
+            "`{link}` has no target, as a bare path into the module would have none"
         );
     }
 }

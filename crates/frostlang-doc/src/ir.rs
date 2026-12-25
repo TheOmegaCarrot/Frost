@@ -17,14 +17,8 @@ pub(crate) fn as_nullable<T: Serialize, S: Serializer>(
 
 /// One document: a module's own (the globals', a `std.*` module's, an extension's, or a host component's),
 /// one of a module's namespaces' (see [`frostlang::docs`]), or a page (see [`DocumentId::Page`](crate::DocumentId::Page)).
-///
-/// Read a module's document from its Markdown with [`Document::read_module`], and a page with [`Document::read_page`];
-/// write either back with [`Document::to_markdown`].
-///
-/// `L` is what its links point to: as read, a [`LinkTarget`];
-/// in a [`DocSet`](crate::DocSet), whose links are checked, a [`ResolvedLink`].
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Document<L = LinkTarget> {
+pub struct Document {
     /// The document's name, as its [`MarkdownSource`](frostlang::MarkdownSource) gives it.
     /// A module's own document is named for the module, as `geometry`, and a namespace's for the module and the namespace, as `geometry.units`;
     /// a page is named by its path among the pages of its family, as `functions.closures` (see [`DocumentId::Page`](crate::DocumentId::Page)).
@@ -32,135 +26,21 @@ pub struct Document<L = LinkTarget> {
     /// The title, from the document's single top-level heading.
     pub title: String,
     /// What the document is about, in brief: the paragraph after the title.
-    pub summary: Vec<Inline<L>>,
+    pub summary: Vec<Inline>,
     /// Everything after the summary, in the order written.
     /// A page holds no [`Block::Entry`] or [`Block::Type`].
-    pub body: Vec<Block<L>>,
-}
-
-impl<L> Document<L> {
-    /// This document with each link's target replaced by what `f` gives for it, called on each link in the order written:
-    /// the summary's, then the body's.
-    pub fn map_links<M>(self, mut f: impl FnMut(L) -> M) -> Document<M> {
-        let Self {
-            name,
-            title,
-            summary,
-            body,
-        } = self;
-        Document {
-            name,
-            title,
-            summary: map_inlines(summary, &mut f),
-            body: map_blocks(body, &mut f),
-        }
-    }
-}
-
-impl<L> Block<L> {
-    /// This block with each link's target replaced by what `f` gives for it, called on each link in the order written.
-    pub fn map_links<M>(self, mut f: impl FnMut(L) -> M) -> Block<M> {
-        self.map_with(&mut f)
-    }
-
-    // Takes `f` by reference, as the recursion needs: a generic `impl FnMut` passed down as `&mut f` would nest without end.
-    fn map_with<M, F: FnMut(L) -> M>(self, f: &mut F) -> Block<M> {
-        match self {
-            Self::Paragraph { text } => Block::Paragraph {
-                text: map_inlines(text, f),
-            },
-            Self::Example { code, expect } => Block::Example { code, expect },
-            Self::Code { language, code } => Block::Code { language, code },
-            Self::Signature { path, forms } => Block::Signature { path, forms },
-            Self::Section {
-                title,
-                name,
-                content,
-            } => Block::Section {
-                title: map_inlines(title, f),
-                name,
-                content: map_blocks(content, f),
-            },
-            Self::Entry {
-                path,
-                item_kind,
-                summary,
-                body,
-            } => Block::Entry {
-                path,
-                item_kind,
-                summary: map_inlines(summary, f),
-                body: map_blocks(body, f),
-            },
-            Self::Type {
-                name,
-                summary,
-                body,
-            } => Block::Type {
-                name,
-                summary: map_inlines(summary, f),
-                body: map_blocks(body, f),
-            },
-            Self::List { ordered, items } => Block::List {
-                ordered,
-                items: items.into_iter().map(|item| map_blocks(item, f)).collect(),
-            },
-            Self::Table {
-                alignments,
-                header,
-                rows,
-            } => Block::Table {
-                alignments,
-                header: header
-                    .into_iter()
-                    .map(|cell| map_inlines(cell, f))
-                    .collect(),
-                rows: rows
-                    .into_iter()
-                    .map(|row| row.into_iter().map(|cell| map_inlines(cell, f)).collect())
-                    .collect(),
-            },
-        }
-    }
-}
-
-impl<L> Inline<L> {
-    /// This element with each link's target replaced by what `f` gives for it, called on each link in the order written:
-    /// a link's own before any within its text.
-    pub fn map_links<M>(self, mut f: impl FnMut(L) -> M) -> Inline<M> {
-        self.map_with(&mut f)
-    }
-
-    fn map_with<M, F: FnMut(L) -> M>(self, f: &mut F) -> Inline<M> {
-        match self {
-            Self::Text { text } => Inline::Text { text },
-            Self::Code { code } => Inline::Code { code },
-            Self::Emphasis { text } => Inline::Emphasis {
-                text: map_inlines(text, f),
-            },
-            Self::Strong { text } => Inline::Strong {
-                text: map_inlines(text, f),
-            },
-            Self::Link { target, text } => {
-                let target = f(target);
-                Inline::Link {
-                    target,
-                    text: map_inlines(text, f),
-                }
-            }
-        }
-    }
+    pub body: Vec<Block>,
 }
 
 /// The name of a section titled `title` (see [`Block::Section`]), if it is not empty.
-pub(crate) fn section_name<L>(title: &[Inline<L>]) -> Option<String> {
+pub(crate) fn section_name(title: &[Inline]) -> Option<String> {
     let mut text = String::new();
     push_plain_text(title, &mut text);
     name_from_text(&text)
 }
 
 /// Appends the plain text of `inlines` to `text`: each element's text, a code span's code, and a link's text.
-fn push_plain_text<L>(inlines: &[Inline<L>], text: &mut String) {
+fn push_plain_text(inlines: &[Inline], text: &mut String) {
     for inline in inlines {
         match inline {
             Inline::Text { text: plain } => text.push_str(plain),
@@ -197,25 +77,14 @@ pub(crate) fn written_section_link(path: &str, section: &str) -> String {
     format!("{path}#{section}")
 }
 
-fn map_blocks<L, M, F: FnMut(L) -> M>(blocks: Vec<Block<L>>, f: &mut F) -> Vec<Block<M>> {
-    blocks.into_iter().map(|block| block.map_with(f)).collect()
-}
-
-fn map_inlines<L, M, F: FnMut(L) -> M>(inlines: Vec<Inline<L>>, f: &mut F) -> Vec<Inline<M>> {
-    inlines
-        .into_iter()
-        .map(|inline| inline.map_with(f))
-        .collect()
-}
-
-/// One block of content, whose links point to `L`.
+/// One block of content.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Block<L = LinkTarget> {
+pub enum Block {
     /// A paragraph of prose.
     Paragraph {
         /// The paragraph's text.
-        text: Vec<Inline<L>>,
+        text: Vec<Inline>,
     },
     /// Frost code, tested unless illustrative.
     Example {
@@ -243,14 +112,14 @@ pub enum Block<L = LinkTarget> {
     /// A titled section, holding the content under its heading.
     Section {
         /// The heading's text.
-        title: Vec<Inline<L>>,
-        /// The name a [`LinkTarget::Section`] names the section by, made from its title as the crate documentation's
+        title: Vec<Inline>,
+        /// The name a [`Link::Section`] names the section by, made from its title as the crate documentation's
         /// [Markdown](crate#the-markdown) states, as `rest-parameters` for the title `Rest parameters`;
         /// `None` where the title makes no name.
         #[serde(serialize_with = "as_nullable")]
         name: Option<String>,
         /// The content under the heading.
-        content: Vec<Block<L>>,
+        content: Vec<Block>,
     },
     /// The documentation of one item of a module, or of a type's member.
     Entry {
@@ -260,34 +129,34 @@ pub enum Block<L = LinkTarget> {
         /// The kind of item documented, as the entry's Markdown says.
         item_kind: ItemKind,
         /// What the item is or does, in brief: the paragraph after its heading.
-        summary: Vec<Inline<L>>,
+        summary: Vec<Inline>,
         /// Everything else documenting the item.
-        body: Vec<Block<L>>,
+        body: Vec<Block>,
     },
     /// A kind of value a module's functions return, such as a bundle of functions over shared state, with its members.
     Type {
         /// The name of the type, which its members' paths begin with.
         name: String,
         /// What the type is and where it comes from, in brief: the paragraph after its heading.
-        summary: Vec<Inline<L>>,
+        summary: Vec<Inline>,
         /// Everything else documenting the type, including an [`Entry`](Block::Entry) for each member.
-        body: Vec<Block<L>>,
+        body: Vec<Block>,
     },
     /// A list, each of whose items is content of its own.
     List {
         /// Whether the items are numbered.
         ordered: bool,
         /// The items.
-        items: Vec<Vec<Block<L>>>,
+        items: Vec<Vec<Block>>,
     },
     /// A table.
     Table {
         /// How each column is aligned.
         alignments: Vec<Alignment>,
         /// The header row's cells.
-        header: Vec<Vec<Inline<L>>>,
+        header: Vec<Vec<Inline>>,
         /// The body rows, each a list of cells.
-        rows: Vec<Vec<Vec<Inline<L>>>>,
+        rows: Vec<Vec<Vec<Inline>>>,
     },
 }
 
@@ -377,10 +246,10 @@ pub enum Alignment {
     Right,
 }
 
-/// An element of text within a block, whose links point to `L`.
+/// An element of text within a block.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Inline<L = LinkTarget> {
+pub enum Inline {
     /// Plain text.
     Text {
         /// The text.
@@ -394,34 +263,45 @@ pub enum Inline<L = LinkTarget> {
     /// Emphasized text.
     Emphasis {
         /// The emphasized text.
-        text: Vec<Inline<L>>,
+        text: Vec<Inline>,
     },
     /// Strongly emphasized text.
     Strong {
         /// The strongly emphasized text.
-        text: Vec<Inline<L>>,
+        text: Vec<Inline>,
     },
     /// A link.
     Link {
         /// What the link points to.
-        target: L,
+        target: Link,
         /// The link's text.
-        text: Vec<Inline<L>>,
+        text: Vec<Inline>,
     },
 }
 
-/// What a link points to.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+/// What a link points to: something documented in Frost's documentation, by a Frost link, or a URL.
+///
+/// A Frost link holds its path as its Markdown writes it, and the [`Target`] the path names
+/// (see [What a Frost link names](crate#what-a-frost-link-names)).
+///
+/// In a [`DocSet`](crate::DocSet), a Frost link without a target is one into a standard library module that exists,
+/// but whose documentation the set lacks: a backend shows its text without the link.
+/// Only the module's name is known to be right: whatever follows it, as `raed` in `std.fs.raed`, may name nothing.
+// A document's Frost links have no targets from when it is read until `resolve_links` fills them in, while its set is built.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum LinkTarget {
-    /// Something documented in Frost's documentation, other than a section (see [`LinkTarget::Section`]), by its path:
+pub enum Link {
+    /// Something documented in Frost's documentation, other than a section (see [`Link::Section`]), by its path:
     /// `[text](frost:path)`, or the shortcut ``[`path`]``, the path perhaps with a disambiguator, as `type@u64`.
     Frost {
-        /// The path, without its disambiguator.
+        /// The path, as written, without its disambiguator.
         path: String,
         /// What kind of thing the path names, where the link says.
         #[serde(serialize_with = "as_nullable")]
         disambiguator: Option<Disambiguator>,
+        /// What the path names, or `None` where the set lacks its documentation (see [`Link`]).
+        #[serde(serialize_with = "as_nullable")]
+        target: Option<Target>,
     },
     /// A section of a document in Frost's documentation, by the document's path and the section's name:
     /// `[text](frost:path#section)`, as `[text](frost:lang.functions#rest-parameters)`.
@@ -429,10 +309,13 @@ pub enum LinkTarget {
     /// Its Frost form's `kind` is `frost_section`, since a [`Block::Section`]'s `kind` is `section`.
     #[serde(rename = "frost_section")]
     Section {
-        /// The document's path.
+        /// The document's path, as written.
         path: String,
         /// The section's [name](Block::Section::name).
         section: String,
+        /// The section, a [`Target::Section`], or `None` where the set lacks its documentation (see [`Link`]).
+        #[serde(serialize_with = "as_nullable")]
+        target: Option<Target>,
     },
     /// Anything else, by its URL.
     Url {
@@ -441,46 +324,24 @@ pub enum LinkTarget {
     },
 }
 
-/// What a link of a [`DocSet`](crate::DocSet) points to, its Frost links resolved.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum ResolvedLink {
-    /// Something documented in Frost's documentation, other than a section (see [`ResolvedLink::Section`]),
-    /// as a [`LinkTarget::Frost`] names it.
-    Frost {
-        /// The path, as written, without its disambiguator.
-        path: String,
-        /// The disambiguator, as written, if any.
-        #[serde(serialize_with = "as_nullable")]
-        disambiguator: Option<Disambiguator>,
-        /// What the path names, or `None` where the set leaves it out
-        /// (see [`Resolution::Unavailable`](crate::Resolution::Unavailable)): then a renderer shows the link's text alone.
-        #[serde(serialize_with = "as_nullable")]
-        target: Option<Target>,
-    },
-    /// A section of a document in Frost's documentation, as a [`LinkTarget::Section`] names it.
-    ///
-    /// Its Frost form's `kind` is `frost_section`, as for a [`LinkTarget::Section`].
-    #[serde(rename = "frost_section")]
-    Section {
-        /// The document's path, as written.
-        path: String,
-        /// The section's name, as written.
-        section: String,
-        /// The section, a [`Target::Section`], or `None` where the set leaves it out
-        /// (see [`Resolution::Unavailable`](crate::Resolution::Unavailable)): then a renderer shows the link's text alone.
-        #[serde(serialize_with = "as_nullable")]
-        target: Option<Target>,
-    },
-    /// Anything else, by its URL.
-    Url {
-        /// The URL.
-        url: String,
-    },
+impl Link {
+    /// The link as its Markdown writes it, a Frost link without its scheme:
+    /// `type@u64`, `lang.functions#rest-parameters`, or `https://example.com`.
+    pub(crate) fn written(&self) -> String {
+        match self {
+            Self::Frost {
+                path,
+                disambiguator,
+                ..
+            } => Disambiguator::written(*disambiguator, path),
+            Self::Section { path, section, .. } => written_section_link(path, section),
+            Self::Url { url } => url.clone(),
+        }
+    }
 }
 
 /// What kind of thing a Frost link names, written as a prefix of its path, as in `type@u64`,
-/// where the path alone could name more than one thing (see [`DocSet::resolve`](crate::DocSet::resolve)).
+/// where the path alone could name more than one thing (see [What a Frost link names](crate#what-a-frost-link-names)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Disambiguator {

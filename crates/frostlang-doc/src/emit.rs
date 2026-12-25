@@ -4,17 +4,21 @@ use frostlang::is_identifier_like_and_not_keyword;
 
 use crate::expect;
 use crate::ingest::{FROST_SCHEME, ILLUSTRATIVE, NAMESPACE_CLASS, SIGNATURE, TESTED, TYPE_CLASS};
-use crate::ir::written_section_link;
-use crate::{Alignment, Block, CallForm, Disambiguator, Document, Inline, ItemKind, LinkTarget};
+use crate::{Alignment, Block, CallForm, Document, Inline, ItemKind, Link};
+
+#[cfg(test)]
+mod canonical_spelling_tests;
+#[cfg(test)]
+mod round_trip_tests;
 
 impl Document {
-    /// This document as Markdown.
+    /// This document as Markdown, its headings spelled as the source spells them.
     ///
     /// Markdown written from a document read by [`Document::read_module`] reads back through `read_module` as an equal document,
     /// and likewise for [`Document::read_page`]; writing that again gives the same text.
-    /// A document built otherwise may break the format's rules, such as an entry inside an entry,
-    /// and then its Markdown does not read back.
-    pub fn to_markdown(&self) -> String {
+    // Only the tests spell headings so: reading the result back checks the writer that `mdbook` writes a book's pages with.
+    #[cfg(test)]
+    pub(crate) fn to_markdown(&self) -> String {
         document(&self.title, &self.summary, &self.body, &CanonicalHeadings)
     }
 }
@@ -538,19 +542,11 @@ fn can_close(delimiter: char, before: char, after: char) -> bool {
 }
 
 /// A link, followed in its content by `next`.
-fn link(
-    target: &LinkTarget,
-    text: &[Inline],
-    next: Option<&Inline>,
-    context: InlineContext,
-) -> String {
+fn link(link: &Link, text: &[Inline], next: Option<&Inline>, context: InlineContext) -> String {
     let link_text = inlines(text, context.in_link());
-    match target {
-        LinkTarget::Frost {
-            path,
-            disambiguator,
-        } => {
-            let written = Disambiguator::written(*disambiguator, path);
+    let written = link.written();
+    match link {
+        Link::Frost { path, .. } => {
             // The shortcut reads back as itself only for a path its label carries intact (an entry's path does),
             // and only when what follows cannot extend it:
             // `(` would make a destination, `[` a reference, `:` a definition, and a link another reference.
@@ -572,16 +568,11 @@ fn link(
             }
         }
         // Always inline: no shortcut names a section.
-        LinkTarget::Section { path, section } => format!(
+        Link::Section { .. } => format!(
             "[{link_text}]({})",
-            destination(
-                &format!("{FROST_SCHEME}{}", written_section_link(path, section)),
-                context.cell
-            )
+            destination(&format!("{FROST_SCHEME}{written}"), context.cell)
         ),
-        LinkTarget::Url { url } => {
-            format!("[{link_text}]({})", destination(url, context.cell))
-        }
+        Link::Url { .. } => format!("[{link_text}]({})", destination(&written, context.cell)),
     }
 }
 

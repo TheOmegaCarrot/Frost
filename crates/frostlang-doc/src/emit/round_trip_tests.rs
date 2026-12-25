@@ -3,9 +3,12 @@
 //! For each input: md1 reads as IR1, which writes as md2; md2 reads as IR2, which must equal IR1;
 //! and md2 read and written again must be md2 byte for byte.
 //! Each fixture's canonical form is checked in beside it, pinning the spelling a whole document is written in.
+//!
+//! White-box: every page of a book is written by this writer, its escaping included, but nothing public reads a page back.
 
 use frostlang::MarkdownSource;
-use frostlang_doc::Document;
+
+use crate::Document;
 
 const MODULE: &str = include_str!("fixtures/module.md");
 const MODULE_CANONICAL: &str = include_str!("fixtures/module.canonical.md");
@@ -149,6 +152,10 @@ fn interacting_constructs_survive_the_round_trip() {
         (
             "disambiguated link showing its prefix",
             r"[`type@u64`](frost:type@u64)",
+        ),
+        (
+            "links to a section",
+            r"[the rule](frost:lang.functions#rest-parameters) and [`lang.functions`](frost:lang.functions#rest-parameters)",
         ),
         ("Frost path with a space", r"[x](<frost:a b>)"),
         ("destination with a backslash", r"[x](a\\*b)"),

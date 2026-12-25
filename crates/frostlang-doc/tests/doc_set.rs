@@ -1,13 +1,13 @@
-//! Building a `DocSet`, resolving links within it, and the references they make.
+//! Building a `DocSet`: the documents it holds, what a link's path resolves to, and the core's own documentation.
 
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{DocSetInput, MarkdownSource, ModuleMarkdown, Stdlib};
-use frostlang_doc::{
-    DocSet, DocumentId, PageFamily, Problem, Resolution, ResolvedLink, Target, check_core,
-};
+use frostlang_doc::{DocSet, DocumentId, PageFamily, Problem, Target, check_core};
 
 use crate::geometry::{self, at, failures, problems};
-use crate::helpers::page;
+use crate::helpers::{
+    linking_document, linking_page, links_section, module_paths, page, pages_of, target_of,
+};
 
 /// The extension's document.
 fn geometry_document() -> DocumentId {
@@ -43,30 +43,35 @@ fn complete_stdlib() -> Stdlib {
 fn a_set_holds_the_core_documentation() {
     let input = DocSetInput::new();
     let set = DocSet::build(&input).expect("the core's documentation builds");
-    assert_eq!(set.globals().name, "globals");
-    let names = |pages: &[frostlang_doc::Document<ResolvedLink>]| -> Vec<String> {
-        pages.iter().map(|page| page.name.clone()).collect()
+    let globals = set
+        .document(&DocumentId::Globals)
+        .expect("a set holds the globals' document");
+    assert_eq!(globals.name, "globals");
+    let names = |family| -> Vec<String> {
+        pages_of(&set, family)
+            .into_iter()
+            .map(|page| page.name.clone())
+            .collect()
     };
     let core_names = |pages: &[MarkdownSource]| -> Vec<String> {
         pages.iter().map(|docs| docs.name().to_string()).collect()
     };
     assert_eq!(
-        names(set.introduction()),
+        names(PageFamily::Introduction),
         core_names(input.introduction()),
         "the introduction's pages are the core's, in order"
     );
     assert_eq!(
-        names(set.language()),
+        names(PageFamily::Language),
         core_names(input.language()),
         "the reference's pages are the core's, in order"
     );
-    assert_eq!(
-        set.modules().count(),
-        0,
+    assert!(
+        module_paths(&set).is_empty(),
         "a set of the core alone holds no module"
     );
     assert!(
-        set.host_pages().is_empty(),
+        names(PageFamily::Host).is_empty(),
         "a set of the core alone holds no host page"
     );
 }
@@ -86,7 +91,10 @@ fn a_set_lists_its_documents_in_reading_order_with_their_content() {
         .with_extension(zeta)
         .with_extension(alpha);
     let set = DocSet::build(&input).expect("the set builds");
-    let documents: Vec<DocumentId> = set.documents().map(|(document, _)| document).collect();
+    let documents: Vec<DocumentId> = set
+        .documents()
+        .map(|(document, _)| document.clone())
+        .collect();
 
     let core = std::iter::once(DocumentId::Globals)
         .chain(
@@ -138,7 +146,7 @@ fn a_set_lists_its_documents_in_reading_order_with_their_content() {
 
     for (document, content) in set.documents() {
         assert_eq!(
-            set.document(&document),
+            set.document(document),
             Some(content),
             "{document}'s content is found by its identity"
         );
@@ -171,9 +179,8 @@ fn a_set_mounts_extensions_under_ext() {
         .with_stdlib(&complete_stdlib())
         .with_extension(geometry::docs(""));
     let set = DocSet::build(&input).expect("the set builds");
-    let extensions: Vec<&str> = set
-        .modules()
-        .map(|(path, _)| path)
+    let extensions: Vec<&str> = module_paths(&set)
+        .into_iter()
         .filter(|path| !path.starts_with("std."))
         .collect();
     assert_eq!(extensions, ["ext.geometry"]);
@@ -188,7 +195,7 @@ fn a_set_with_unreadable_documentation_fails() {
         panic!("one failure, not {failures:?}");
     };
     assert!(
-        matches!(failure.problem, Problem::Unreadable(_)),
+        matches!(failure.problem, Problem::Invalid { .. }),
         "{failure}"
     );
     assert_eq!(
@@ -217,57 +224,58 @@ A host component.
         .with_extension(geometry::docs(""))
         .with_component(notes);
     let set = DocSet::build(&input).expect("the set builds");
-    let modules: Vec<&str> = set.modules().map(|(path, _)| path).collect();
     assert_eq!(
-        modules,
+        module_paths(&set),
         ["ext.geometry", "notes", "std.math"],
         "the extension under `ext`, the component at its name, and the one standard library module under `std`, \
          in path order; no other standard library module"
     );
 }
 
-// -- Resolution --
+// -- Links --
 
 #[test]
-fn links_into_standard_library_modules_the_set_lacks_are_unavailable() {
-    let set = geometry::set("");
-    let from = geometry_document();
-    for path in ["std.math", "std.math.pi", "std.fs.raed"] {
+fn links_into_standard_library_modules_the_set_lacks_have_no_target() {
+    let paths = ["std.math", "std.math.pi", "std.fs.raed"];
+    let set = geometry::set(&links_section(&paths));
+    for path in paths {
         assert_eq!(
-            set.resolve(&from, path),
-            Resolution::Unavailable,
+            target_of(&set, &geometry_document(), path),
+            None,
             "`{path}` names something in a standard library module whose documentation the set lacks, \
-             whatever follows the module's name"
+             and whatever follows the module's name is not checked"
         );
     }
 }
 
 #[test]
-fn links_to_nothing_are_broken() {
-    let set = geometry::set("");
-    let from = geometry_document();
-    for path in [
+fn a_set_fails_on_each_link_to_nothing() {
+    // Nothing the set holds, nor anything in a standard library module it lacks:
+    // though the set holds no such module's documentation, a misspelled module's name is known to name nothing.
+    let paths = [
         "missing",
         "ext.geometry.missing",
         "ext.missing",
         "ext.missing.thing",
         "elsewhere.thing",
         "lang.missing",
+        "std",
         "std.missing",
         "std.maht.floor",
-    ] {
-        assert_eq!(
-            set.resolve(&from, path),
-            Resolution::Broken,
-            "`{path}` names nothing the set holds, nor anything in a standard library module it lacks"
-        );
-    }
+    ];
+    let input = DocSetInput::new().with_extension(geometry::docs(&links_section(&paths)));
+    let expected = paths.map(|path| {
+        let problem = Problem::BrokenLink {
+            path: path.to_string(),
+            disambiguator: None,
+        };
+        (at(None), problem)
+    });
+    assert_eq!(problems(&failures(DocSet::build(&input))), expected);
 }
 
 #[test]
 fn links_resolve_to_documents_and_items() {
-    let set = geometry::set("");
-    let from = geometry_document();
     let page_target = |family, name| Target::Document {
         document: page(family, name),
     };
@@ -290,159 +298,41 @@ fn links_resolve_to_documents_and_items() {
             "lang.overview",
             page_target(PageFamily::Language, "overview"),
         ),
+        (
+            "map",
+            Target::Entry {
+                document: DocumentId::Globals,
+                path: "map".to_string(),
+            },
+        ),
     ];
+    let paths = cases.each_ref().map(|(path, _)| *path);
+    let set = geometry::set(&links_section(&paths));
     for (path, target) in cases {
         assert_eq!(
-            set.resolve(&from, path),
-            Resolution::Found(target),
+            target_of(&set, &geometry_document(), path),
+            Some(target),
             "`{path}`"
         );
     }
 }
 
 #[test]
-fn a_page_resolves_only_absolutely() {
-    let set = geometry::set("");
-    let from = page(PageFamily::Introduction, "welcome");
-    assert_eq!(set.resolve(&from, "double"), Resolution::Broken);
-    assert_eq!(
-        set.resolve(&from, "ext.geometry.double"),
-        Resolution::Found(geometry_entry("double"))
-    );
-}
-
-// -- Checking links --
-
-#[test]
-fn a_set_gives_each_target_with_what_links_to_it() {
-    let uses = MarkdownSource::new(
-        "uses",
-        "the uses docs",
-        r"# Uses
-
-Uses [`ext.geometry.double`].
-
-## `twice`
-
-Like [`ext.geometry.double`], see [`ext.geometry`].
-",
-    );
-    let input = DocSetInput::new()
-        .with_extension(geometry::docs(""))
-        .with_extension(ModuleMarkdown::new(uses));
-    let set = DocSet::build(&input).expect("every link resolves");
-    let references = set.references();
-    let uses = DocumentId::Module {
-        path: "ext.uses".to_string(),
+fn a_page_s_links_resolve_only_absolutely() {
+    let with_page = |path| {
+        DocSetInput::new()
+            .with_extension(geometry::docs(""))
+            .with_host_pages([linking_page(&[path])])
     };
-    let twice = Target::Entry {
-        document: uses.clone(),
-        path: "twice".to_string(),
-    };
-    let referencing = |target: &Target| {
-        references
-            .referenced_by(target)
-            .cloned()
-            .collect::<Vec<_>>()
-    };
+    let set = DocSet::build(&with_page("ext.geometry.double")).expect("the set builds");
     assert_eq!(
-        referencing(&geometry_entry("double")),
-        [Target::Document { document: uses }, twice.clone()],
-        "`double` is linked to from the summary of `uses`, under no entry, and from its entry `twice`"
+        target_of(&set, &linking_document(), "ext.geometry.double"),
+        Some(geometry_entry("double"))
     );
-    assert_eq!(
-        referencing(&geometry_entry("units.half")),
-        [geometry_entry("double")],
-        "`units.half` is linked to from the entry `double`"
-    );
-    assert_eq!(
-        referencing(&Target::Document {
-            document: geometry_document()
-        }),
-        [twice],
-        "the extension's document is linked to from the entry `twice`"
-    );
-    let into_extensions: Vec<&Target> = references
-        .iter()
-        .map(|(target, _)| target)
-        .filter(|target| {
-            target
-                .document()
-                .module()
-                .is_some_and(|module| module.starts_with("ext."))
-        })
-        .collect();
-    assert_eq!(
-        into_extensions.len(),
-        3,
-        "nothing else in the extensions is linked to: {into_extensions:?}"
-    );
-}
-
-#[test]
-fn a_set_fails_on_each_broken_link() {
-    let more = r"## Links
-
-To [`nowhere`].
-";
-    let input = DocSetInput::new().with_extension(geometry::docs(more));
-    let problems: Vec<_> = failures(DocSet::build(&input))
-        .iter()
-        .map(|failure| (failure.location.clone(), failure.problem.clone()))
-        .collect();
-    assert_eq!(
-        problems,
-        [(
-            at(None),
-            Problem::BrokenLink {
-                path: "nowhere".to_string(),
-                disambiguator: None,
-            }
-        )],
-        "the set fails on the link"
-    );
-}
-
-#[test]
-fn a_set_admits_links_into_standard_library_modules_it_lacks() {
-    let more = r"## Links
-
-To [`std.math`], [`std.math.pi`], and [`std.fs.raed`].
-";
-    let set = DocSet::build(&DocSetInput::new().with_extension(geometry::docs(more))).expect(
-        "links into standard library modules whose documentation the set lacks are not failures",
-    );
-    assert_eq!(
-        set.resolve(&geometry_document(), "std.fs.raed"),
-        Resolution::Unavailable,
-        "the rest of the path is not checked where the module's documentation is lacking"
-    );
-}
-
-#[test]
-fn a_set_fails_on_links_into_extensions_it_lacks_and_standard_library_modules_that_do_not_exist() {
-    let more = r"## Links
-
-To [`ext.missing`], [`ext.missing.thing`], and [`std.maht.floor`].
-";
-    // The set holds no standard library module's documentation, yet a misspelled module's name is known to name nothing.
-    let input = DocSetInput::new().with_extension(geometry::docs(more));
-    let broken = |path: &str| {
-        (
-            at(None),
-            Problem::BrokenLink {
-                path: path.to_string(),
-                disambiguator: None,
-            },
-        )
-    };
-    assert_eq!(
-        problems(&failures(DocSet::build(&input))),
-        [
-            broken("ext.missing"),
-            broken("ext.missing.thing"),
-            broken("std.maht.floor"),
-        ]
+    let failures = failures(DocSet::build(&with_page("double")));
+    assert!(
+        matches!(failures.as_slice(), [failure] if matches!(&failure.problem, Problem::BrokenLink { path, .. } if path == "double")),
+        "`double` is relative to a module: {failures:?}"
     );
 }
 
@@ -479,7 +369,6 @@ fn a_set_with_the_complete_standard_library_holds_every_module_of_it() {
     let stdlib = complete_stdlib();
     let set = DocSet::build(&DocSetInput::new().with_stdlib(&stdlib))
         .expect("the core's and the standard library's documentation build, their links resolving");
-    let modules: Vec<&str> = set.modules().map(|(path, _)| path).collect();
     let mut expected: Vec<String> = stdlib
         .modules()
         .iter()
@@ -487,7 +376,8 @@ fn a_set_with_the_complete_standard_library_holds_every_module_of_it() {
         .collect();
     expected.sort();
     assert_eq!(
-        modules, expected,
+        module_paths(&set),
+        expected,
         "every standard library module is in the set, in path order"
     );
 }

@@ -9,12 +9,12 @@ use frostlang::{
     ModuleMarkdown, Stdlib, frost_fn,
 };
 use frostlang_doc::{
-    Disambiguator, DocSet, Document, DocumentId, Location, PageFamily, Problem, ResolvedLink,
-    check_extension, check_extension_with_importers, check_host,
+    Disambiguator, DocSet, Document, DocumentId, Location, PageFamily, Problem, check_extension,
+    check_extension_with_importers, check_host,
 };
 
 use crate::geometry::{self, at, failures, located, problems};
-use crate::helpers::page;
+use crate::helpers::{frost_links, page};
 
 /// The complete standard library, which every importer here holds unless it says otherwise.
 fn complete_stdlib() -> Stdlib {
@@ -162,8 +162,14 @@ fn importer(with_compass: bool) -> Arc<Importer> {
     builder.build()
 }
 
-/// The geometry documentation's `pen.ink`, then a section, linking into `ext.compass` in each way a link may.
+/// The geometry documentation's `pen.ink`, then a type's body, then a section, linking into `ext.compass` in each way a link may.
 const INTO_THE_COMPASS: &str = r"Its ink points [`ext.compass.north`].
+
+## `heading` {.type}
+
+A direction.
+
+As [`ext.compass.north`] gives.
 
 ## Links
 
@@ -181,6 +187,7 @@ fn a_link_into_a_module_an_importer_does_not_register_fails_where_it_is() {
         problems(&failures),
         [
             into_unregistered_compass(at(Some("pen.ink")), "ext.compass.north"),
+            into_unregistered_compass(at(Some("heading")), "ext.compass.north"),
             into_unregistered_compass(at(None), "ext.compass"),
             into_unregistered_compass(at(None), "item@ext.compass.north"),
             into_unregistered_compass(at(None), "ext.compass.points"),
@@ -397,16 +404,10 @@ fn game_importer() -> Arc<Importer> {
 }
 
 /// Whether `content` holds a Frost link without a target.
-fn has_link_without_target(content: &Document<ResolvedLink>) -> bool {
-    let mut found = false;
-    // Mapping visits every link; the mapped document itself is not wanted.
-    content.clone().map_links(|link| {
-        found |= matches!(
-            link,
-            ResolvedLink::Frost { target: None, .. } | ResolvedLink::Section { target: None, .. }
-        );
-    });
-    found
+fn has_link_without_target(content: &Document) -> bool {
+    frost_links(content)
+        .iter()
+        .any(|(_, target)| target.is_none())
 }
 
 #[test]
@@ -477,7 +478,7 @@ fn check_host_checks_the_links_of_no_documents_but_the_host_s() {
     let is_core_page = |document: &DocumentId| matches!(document, DocumentId::Page { family, .. } if *family != PageFamily::Host);
     assert!(
         set.documents()
-            .any(|(document, content)| is_core_page(&document) && has_link_without_target(content)),
+            .any(|(document, content)| is_core_page(document) && has_link_without_target(content)),
         "a core page must hold a link without a target, or passing the check below proves nothing"
     );
     let geometry = set

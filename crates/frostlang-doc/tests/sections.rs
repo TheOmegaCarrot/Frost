@@ -1,13 +1,13 @@
 //! Sections: the names their headings make, and links to them, written `frost:<document>#<section>`.
 
 use frostlang::{DocSetInput, MarkdownSource, ModuleMarkdown};
-use frostlang_doc::{
-    Block, Disambiguator, DocSet, Document, DocumentId, Inline, LinkTarget, PageFamily, Problem,
-    Resolution, ResolvedLink, Target,
-};
+use frostlang_doc::{Block, DocSet, DocumentId, Link, PageFamily, Problem, Target};
 
 use crate::geometry::{self, failures};
-use crate::helpers::{code, page, section_names, text};
+use crate::helpers::{
+    linking_document, linking_page, links, links_section, page, pages_of, read_module, read_page,
+    section_names, target_of,
+};
 
 // -- Names --
 
@@ -53,8 +53,7 @@ How a heading names its section.
 ",
         e = '\u{e9}'
     );
-    let page = Document::read_page(&MarkdownSource::new("names", "a test", markdown))
-        .expect("the page reads");
+    let page = read_page("names", &markdown);
     let expected = [
         Some("rest-parameters"),
         // A code span gives its code.
@@ -92,8 +91,7 @@ Seeds.
 
 A generator.
 ";
-    let module = Document::read_module(&MarkdownSource::new("module", "a test", markdown))
-        .expect("the module reads");
+    let module = read_module("module", markdown);
     assert!(
         matches!(
             module.body.as_slice(),
@@ -120,53 +118,9 @@ A module.
 
 Text, an entry beside the section of its name.
 ";
-    let module = Document::read_module(&MarkdownSource::new("module", "a test", markdown))
-        .expect("only sections' names are unique, and only those that have them");
+    // It reads, since only sections' names are unique, and only those that have them.
+    let module = read_module("module", markdown);
     assert_eq!(section_names(&module.body), ["text"]);
-}
-
-#[test]
-fn a_link_to_a_section_reads_back_from_its_markdown() {
-    let markdown = r"# Links
-
-To [the rule](frost:lang.functions#rest-parameters), [`lang.functions`](frost:lang.functions#rest-parameters), and [`lang.functions`].
-";
-    let page = Document::read_page(&MarkdownSource::new("links", "a test", markdown))
-        .expect("the page reads");
-    let section_link = |text: Inline| Inline::Link {
-        target: LinkTarget::Section {
-            path: "lang.functions".to_string(),
-            section: "rest-parameters".to_string(),
-        },
-        text: vec![text],
-    };
-    let page_link = Inline::Link {
-        target: LinkTarget::Frost {
-            path: "lang.functions".to_string(),
-            disambiguator: None,
-        },
-        text: vec![code("lang.functions")],
-    };
-    assert_eq!(
-        page.summary,
-        [
-            text("To "),
-            section_link(text("the rule")),
-            text(", "),
-            section_link(code("lang.functions")),
-            text(", and "),
-            page_link,
-            text("."),
-        ]
-    );
-    let written = page.to_markdown();
-    assert!(
-        written.contains("[`lang.functions`](frost:lang.functions#rest-parameters)"),
-        "a link to a section is written inline even where its text is its path's code, as no shortcut names a section:\n{written}"
-    );
-    let reread = Document::read_page(&MarkdownSource::new("links", "a test", written.clone()))
-        .unwrap_or_else(|error| panic!("the written page reads back: {error}\n{written}"));
-    assert_eq!(reread, page, "the written page reads back as the page");
 }
 
 // -- Resolution --
@@ -255,17 +209,25 @@ fn input(more: &str) -> DocSetInput {
     DocSetInput::new().with_extension(docs(more))
 }
 
-/// A set of the core's documentation and the extension's, documented with `more`.
-fn set_with(more: &str) -> DocSet {
-    DocSet::build(&input(more)).expect("the set builds")
+/// A set of the core's documentation and the extension's, documented with `more`, or the problems of building it.
+fn problems_or_set(more: &str) -> Result<DocSet, Vec<Problem>> {
+    DocSet::build(&input(more)).map_err(|error| {
+        error
+            .failures()
+            .iter()
+            .map(|failure| failure.problem.clone())
+            .collect()
+    })
 }
 
-/// The problems of building a set of the core's documentation and the extension's, documented with `more`.
+/// The set of the core's documentation and the extension's, documented with `more`, which must build.
+fn set_with(more: &str) -> DocSet {
+    problems_or_set(more).expect("the set builds")
+}
+
+/// The problems of building the set of [`set_with`], which must fail.
 fn problems_with(more: &str) -> Vec<Problem> {
-    failures(DocSet::build(&input(more)))
-        .into_iter()
-        .map(|failure| failure.problem)
-        .collect()
+    problems_or_set(more).expect_err("the set fails to build")
 }
 
 fn own_document() -> DocumentId {
@@ -281,11 +243,6 @@ fn units_document() -> DocumentId {
     }
 }
 
-/// A page about the language, from which links resolve only absolutely.
-fn a_page() -> DocumentId {
-    page(PageFamily::Language, "overview")
-}
-
 fn section(document: DocumentId, name: &str) -> Target {
     Target::Section {
         document,
@@ -293,158 +250,139 @@ fn section(document: DocumentId, name: &str) -> Target {
     }
 }
 
-/// Checks that `path`, written in each of `froms`, and looked up, resolves to `expected`.
-fn assert_resolves(set: &DocSet, froms: &[DocumentId], path: &str, expected: &Resolution) {
-    for from in froms {
-        assert_eq!(&set.resolve(from, path), expected, "`{path}` from {from}");
+/// Checks that a link to each path of `cases`, written in the extension's own document and in a page, points to its target.
+fn assert_targets(cases: &[(&str, Target)]) {
+    let paths: Vec<&str> = cases.iter().map(|(path, _)| *path).collect();
+    let input = input(&links_section(&paths)).with_host_pages([linking_page(&paths)]);
+    let set = DocSet::build(&input).expect("the set builds");
+    for (path, target) in cases {
+        for from in [own_document(), linking_document()] {
+            assert_eq!(
+                target_of(&set, &from, path).as_ref(),
+                Some(target),
+                "`{path}` from {from}"
+            );
+        }
     }
-    assert_eq!(&set.lookup(path), expected, "`{path}` looked up");
 }
 
 #[test]
-fn a_link_names_a_section_of_a_module_s_own_document() {
-    let set = set_with("");
-    let measuring = Resolution::Found(section(own_document(), "measuring"));
-    assert_resolves(
-        &set,
-        &[
-            own_document(),
-            units_document(),
-            a_page(),
-            DocumentId::Globals,
-        ],
-        "ext.geometry#measuring",
-        &measuring,
-    );
+fn a_link_names_a_section_of_any_of_a_module_s_documents() {
+    assert_targets(&[
+        (
+            "ext.geometry#measuring",
+            section(own_document(), "measuring"),
+        ),
+        (
+            "ext.geometry.units#rounding",
+            section(units_document(), "rounding"),
+        ),
+        // Within an entry, a section is named by its document alone.
+        (
+            "ext.geometry#doubling-negatives",
+            section(own_document(), "doubling-negatives"),
+        ),
+        // So too within an entry of a namespace's document, and within a type's member.
+        (
+            "ext.geometry.units#third-notes",
+            section(units_document(), "third-notes"),
+        ),
+        (
+            "ext.geometry#cap-notes",
+            section(own_document(), "cap-notes"),
+        ),
+    ]);
 }
 
 #[test]
-fn a_link_names_a_section_of_a_namespace_s_document() {
-    let set = set_with("");
-    let rounding = Resolution::Found(section(units_document(), "rounding"));
-    assert_resolves(
-        &set,
-        &[own_document(), a_page()],
-        "ext.geometry.units#rounding",
-        &rounding,
-    );
-    for from in [own_document(), units_document()] {
-        assert_eq!(
-            set.resolve(&from, "units#rounding"),
-            rounding,
-            "relative to the module, from {from}"
-        );
-    }
+fn a_page_s_link_to_a_section_resolves_only_absolutely() {
+    let input = input("").with_host_pages([linking_page(&["units#rounding"])]);
+    let problems: Vec<Problem> = failures(DocSet::build(&input))
+        .into_iter()
+        .map(|failure| failure.problem)
+        .collect();
     assert_eq!(
-        set.resolve(&a_page(), "units#rounding"),
-        Resolution::Broken,
-        "a page resolves only absolutely"
-    );
-}
-
-#[test]
-fn a_section_within_an_entry_is_named_by_its_document_alone() {
-    let set = set_with("");
-    assert_resolves(
-        &set,
-        &[own_document(), a_page()],
-        "ext.geometry#doubling-negatives",
-        &Resolution::Found(section(own_document(), "doubling-negatives")),
-    );
-    assert_resolves(
-        &set,
-        &[own_document(), a_page()],
-        "ext.geometry.double#doubling-negatives",
-        &Resolution::Broken,
+        problems,
+        [Problem::BrokenSectionLink {
+            path: "units".to_string(),
+            section: "rounding".to_string(),
+        }],
+        "`units` is relative to the extension"
     );
 }
 
 #[test]
 fn a_link_names_a_section_of_a_page() {
-    let set = set_with("");
-    let pages = set
-        .introduction()
+    let core = DocSet::build(&DocSetInput::new()).expect("the core's documentation builds");
+    let sections: Vec<(String, Target)> = [PageFamily::Introduction, PageFamily::Language]
+        .into_iter()
+        .flat_map(|family| {
+            pages_of(&core, family)
+                .into_iter()
+                .map(move |content| (family, content))
+        })
+        .flat_map(|(family, content)| {
+            section_names(&content.body).into_iter().map(move |name| {
+                let path = format!("{}.{}#{name}", family.prefix(), content.name);
+                (path, section(page(family, &content.name), &name))
+            })
+        })
+        .collect();
+    assert!(
+        !sections.is_empty(),
+        "the pages about the language have sections"
+    );
+    let cases: Vec<(&str, Target)> = sections
         .iter()
-        .map(|content| (PageFamily::Introduction, content))
-        .chain(
-            set.language()
-                .iter()
-                .map(|content| (PageFamily::Language, content)),
-        );
-    let mut resolved = 0;
-    for (family, content) in pages {
-        let document = page(family, &content.name);
-        for name in section_names(&content.body) {
-            let path = format!("{}.{}#{name}", family.prefix(), content.name);
-            assert_resolves(
-                &set,
-                &[own_document(), a_page()],
-                &path,
-                &Resolution::Found(section(document.clone(), &name)),
-            );
-            resolved += 1;
-        }
-    }
-    assert!(resolved > 0, "the pages about the language have sections");
+        .map(|(path, target)| (path.as_str(), target.clone()))
+        .collect();
+    assert_targets(&cases);
 }
 
 #[test]
 fn a_link_to_a_section_names_a_document_before_a_namesake() {
     // `units` names both the namespace's document and a type, but only a document has sections.
-    let more = r"## `units` {.type}
+    let units_type = r"## `units` {.type}
 
 A unit of measure.
 ";
-    let set = set_with(more);
-    let units_type = Target::Type {
-        document: own_document(),
-        name: "units".to_string(),
-    };
-    let Resolution::Ambiguous(targets) = set.resolve(&own_document(), "units") else {
-        panic!("`units` alone is ambiguous");
-    };
-    assert!(targets.contains(&units_type), "{targets:?}");
+    let with_link =
+        |path: &str| problems_or_set(&format!("{units_type}\n{}", links_section(&[path])));
+    let problems = with_link("units").expect_err("`units` alone is ambiguous");
+    assert!(
+        matches!(problems.as_slice(), [Problem::AmbiguousLink { path, .. }] if path == "units"),
+        "{problems:?}"
+    );
+    let set = with_link("units#rounding").expect("the link to a section is not ambiguous");
     assert_eq!(
-        set.resolve(&own_document(), "units#rounding"),
-        Resolution::Found(section(units_document(), "rounding"))
+        target_of(&set, &own_document(), "units#rounding"),
+        Some(section(units_document(), "rounding"))
     );
 }
 
 #[test]
-fn a_link_to_a_section_of_an_entry_or_a_type_resolves_to_nothing() {
-    let set = set_with("");
-    let cases = [
-        (own_document(), "double#doubling-negatives"),
-        (own_document(), "pen#x"),
-        (a_page(), "ext.geometry.pen#x"),
-        (own_document(), "map#x"),
-        (own_document(), "nowhere#x"),
-    ];
-    for (from, path) in cases {
-        assert_eq!(
-            set.resolve(&from, path),
-            Resolution::Broken,
-            "`{path}` from {from}"
-        );
-    }
-}
-
-#[test]
 fn a_set_fails_on_a_link_to_a_section_whose_path_names_no_document() {
-    let more = r"## Links
-
-To [doubling](frost:double#doubling-negatives), [the pen](frost:pen#ink), and [nothing](frost:nowhere#x).
-";
     let broken = |path: &str, name: &str| Problem::BrokenSectionLink {
         path: path.to_string(),
         section: name.to_string(),
     };
-    let problems = problems_with(more);
+    // An entry, a type, each of them absolutely, a global, and nothing.
+    let problems = problems_with(&links_section(&[
+        "double#doubling-negatives",
+        "pen#ink",
+        "ext.geometry.double#doubling-negatives",
+        "ext.geometry.pen#ink",
+        "map#x",
+        "nowhere#x",
+    ]));
     assert_eq!(
         problems,
         [
             broken("double", "doubling-negatives"),
             broken("pen", "ink"),
+            broken("ext.geometry.double", "doubling-negatives"),
+            broken("ext.geometry.pen", "ink"),
+            broken("map", "x"),
             broken("nowhere", "x"),
         ]
     );
@@ -452,18 +390,6 @@ To [doubling](frost:double#doubling-negatives), [the pen](frost:pen#ink), and [n
         problems[0].to_string(),
         "the link to `double#doubling-negatives` resolves to nothing: `double` names no document, and only a document has sections"
     );
-    let set = set_with("");
-    for (path, name) in [
-        ("double", "doubling-negatives"),
-        ("pen", "ink"),
-        ("nowhere", "x"),
-    ] {
-        assert_eq!(
-            set.resolve_section_link(&own_document(), path, name),
-            Resolution::Broken,
-            "`{path}#{name}` by its parts"
-        );
-    }
 }
 
 #[test]
@@ -490,52 +416,6 @@ To [nothing](frost:units#nowhere) and [nothing either](frost:ext.geometry#roundi
         problems[0].to_string(),
         "the link to `units#nowhere` names no section of `ext.geometry.units`"
     );
-    let set = set_with("");
-    assert_eq!(
-        set.resolve(&own_document(), "units#nowhere"),
-        Resolution::Broken
-    );
-    assert_eq!(
-        set.resolve_section_link(&own_document(), "units", "nowhere"),
-        Resolution::Broken,
-        "by its parts"
-    );
-}
-
-#[test]
-fn a_link_to_a_section_with_a_disambiguator_resolves_to_nothing() {
-    let set = set_with("");
-    for disambiguator in [
-        Disambiguator::Type,
-        Disambiguator::Item,
-        Disambiguator::Global,
-    ] {
-        let written = format!("{}units#rounding", disambiguator.prefix());
-        assert_eq!(
-            set.resolve(&own_document(), &written),
-            Resolution::Broken,
-            "`{written}`"
-        );
-        assert_eq!(
-            set.lookup(&format!(
-                "{}ext.geometry.units#rounding",
-                disambiguator.prefix()
-            )),
-            Resolution::Broken,
-            "`{written}` looked up absolutely"
-        );
-    }
-    let rounding = Resolution::Found(section(units_document(), "rounding"));
-    assert_eq!(
-        set.resolve(&own_document(), "units#rounding"),
-        rounding,
-        "without one"
-    );
-    assert_eq!(
-        set.resolve_section_link(&own_document(), "units", "rounding"),
-        rounding,
-        "without one, by its parts, which take no disambiguator"
-    );
 }
 
 #[test]
@@ -549,13 +429,10 @@ fn the_set_s_links_to_sections_carry_their_targets() {
     let units = set
         .document(&units_document())
         .expect("the set holds the document");
-    let link_in = |content: &Document<ResolvedLink>| match &content.summary[1] {
-        Inline::Link { target, .. } => target.clone(),
-        other => panic!("the summary's second element is a link, not {other:?}"),
-    };
+    // Each document's first link is its summary's.
     assert_eq!(
-        link_in(own),
-        ResolvedLink::Section {
+        links(own)[0],
+        Link::Section {
             path: "units".to_string(),
             section: "rounding".to_string(),
             target: Some(rounding.clone()),
@@ -563,8 +440,8 @@ fn the_set_s_links_to_sections_carry_their_targets() {
         "the link holds its path and section as written, and its target"
     );
     assert_eq!(
-        link_in(units),
-        ResolvedLink::Section {
+        links(units)[0],
+        Link::Section {
             path: "ext.geometry".to_string(),
             section: "measuring".to_string(),
             target: Some(measuring.clone()),
@@ -591,81 +468,10 @@ fn the_set_s_links_to_sections_carry_their_targets() {
 }
 
 #[test]
-fn a_set_gives_the_block_of_a_section() {
-    let set = set_with("");
-    // The plain title of the section's block.
-    let title = |document: DocumentId, name: &str| {
-        let target = section(document, name);
-        match set.block(&target) {
-            Some(Block::Section { title, .. }) => match title.as_slice() {
-                [Inline::Text { text }] => text.clone(),
-                other => panic!("{target} has a plain title, not {other:?}"),
-            },
-            other => panic!("{target} is a section's block, not {other:?}"),
-        }
-    };
-    assert_eq!(title(own_document(), "measuring"), "Measuring");
-    assert_eq!(
-        title(own_document(), "doubling-negatives"),
-        "Doubling negatives",
-        "a section within an entry"
-    );
-    assert_eq!(title(units_document(), "rounding"), "Rounding");
-    assert!(
-        set.block(&section(own_document(), "rounding")).is_none(),
-        "a document holds only its own sections"
-    );
-    assert!(
-        set.record(&section(own_document(), "measuring")).is_none(),
-        "the index lists no sections"
-    );
-}
-
-/// The target of each link to a section in the section of links that ends the extension's own document in `set`.
-fn targets_of_section_links(set: &DocSet) -> Vec<Option<Target>> {
-    let own = set
-        .document(&own_document())
-        .expect("the set holds the document");
-    let Some(Block::Section { content, .. }) = own.body.last() else {
-        panic!("the document ends with the section of links");
-    };
-    let [Block::Paragraph { text }] = content.as_slice() else {
-        panic!("the section is one paragraph");
-    };
-    text.iter()
-        .filter_map(|inline| match inline {
-            Inline::Link {
-                target: ResolvedLink::Section { target, .. },
-                ..
-            } => Some(target.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
-#[test]
-fn a_link_to_a_section_of_a_standard_library_module_whose_documentation_a_set_lacks_is_unavailable()
+fn a_link_to_a_section_of_a_standard_library_module_whose_documentation_a_set_lacks_has_no_target()
 {
-    let more = r"## Links
-
-To [rounding](frost:std.math#rounding).
-";
-    let set = set_with(more);
-    assert_eq!(
-        targets_of_section_links(&set),
-        [None],
-        "a standard library module whose documentation the set lacks is unavailable"
-    );
-    assert_eq!(
-        set.lookup("std.math#rounding"),
-        Resolution::Unavailable,
-        "looked up"
-    );
-    assert_eq!(
-        set.resolve_section_link(&own_document(), "std.math", "rounding"),
-        Resolution::Unavailable,
-        "by its parts"
-    );
+    let set = set_with(&links_section(&["std.math#rounding"]));
+    assert_eq!(target_of(&set, &own_document(), "std.math#rounding"), None);
 }
 
 #[test]
@@ -681,29 +487,5 @@ To [the north](frost:ext.compass#north).
             section: "north".to_string(),
         }],
         "the path names no document the set holds"
-    );
-}
-
-#[test]
-fn a_link_names_a_section_within_a_namespace_s_entry_or_a_type_s_member() {
-    let more = r"## Links
-
-To [thirds](frost:units#third-notes) and [the cap](frost:ext.geometry#cap-notes).
-";
-    let set = set_with(more);
-    let third_notes = section(units_document(), "third-notes");
-    let cap_notes = section(own_document(), "cap-notes");
-    assert_eq!(
-        targets_of_section_links(&set),
-        [Some(third_notes.clone()), Some(cap_notes.clone())],
-        "a section within an entry of a namespace's document, and one within a member of a type, are each named by their document"
-    );
-    assert_eq!(
-        set.lookup("ext.geometry.units#third-notes"),
-        Resolution::Found(third_notes)
-    );
-    assert_eq!(
-        set.lookup("ext.geometry#cap-notes"),
-        Resolution::Found(cap_notes)
     );
 }

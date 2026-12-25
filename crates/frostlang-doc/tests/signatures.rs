@@ -10,11 +10,10 @@ use frostlang::{
     Value, Vm, frost_fn,
 };
 use frostlang_doc::{
-    Block, CallForm, DocSet, Document, DocumentId, ItemKind, Location, Problem, check_extension,
-    mdbook,
+    Block, CallForm, DocSet, DocumentId, ItemKind, Location, Problem, check_extension, mdbook,
 };
 
-use crate::helpers::{paragraph, text};
+use crate::helpers::{paragraph, read_module, text};
 
 // -- The fixture: `ext.calls`, holding Functions of each arity, built anew for each case --
 
@@ -183,7 +182,7 @@ calls.gather(...all)
 More about it.
 ",
     );
-    let document = Document::read_module(&docs).expect("the document reads");
+    let document = read_module("calls", docs.markdown().expect("the Markdown is included"));
     let form = |parameters: &[&str], rest: Option<&str>| CallForm {
         parameters: parameters.iter().map(ToString::to_string).collect(),
         rest: rest.map(str::to_string),
@@ -228,7 +227,7 @@ shape.scale(factor)
 ```
 ",
     );
-    let document = Document::read_module(&docs).expect("the document reads");
+    let document = read_module("calls", docs.markdown().expect("the Markdown is included"));
     let [Block::Type { body, .. }] = document.body.as_slice() else {
         panic!("one type, not {:?}", document.body);
     };
@@ -257,35 +256,6 @@ fn a_call_form_is_written_as_a_signature_line() {
         };
         assert_eq!(form.written("f"), expected, "{form:?}");
     }
-}
-
-#[test]
-fn a_signature_survives_the_round_trip_as_a_signature_fence() {
-    let markdown = r"# Calls
-
-Functions of each arity.
-
-## `gather`
-
-Sums.
-
-```frost signature
-calls.gather(first)
-calls.gather(first, ...more)
-```
-
-```frost
-calls.gather(1, 2, 3)
-#= {result: 6}
-```
-";
-    let document = Document::read_module(&MarkdownSource::new("calls", ORIGIN, markdown))
-        .expect("the document reads");
-    assert_eq!(
-        document.to_markdown(),
-        markdown,
-        "a signature is written back as the fence it was read from"
-    );
 }
 
 // -- Checking: a Function with an exact arity --

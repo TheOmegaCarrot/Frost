@@ -4,7 +4,6 @@
 mod geometry;
 mod helpers;
 
-mod canonical_spelling;
 mod check_scope;
 mod checked_links;
 mod checking;
@@ -19,6 +18,5 @@ mod module_names;
 mod namespaces;
 mod rejections;
 mod resolved_set;
-mod round_trip;
 mod sections;
 mod signatures;

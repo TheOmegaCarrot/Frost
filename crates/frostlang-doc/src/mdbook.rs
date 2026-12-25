@@ -8,8 +8,8 @@ use frostlang::{RenderLimits, Value};
 use crate::documents::ModuleKind;
 use crate::emit::{self, Headings};
 use crate::{
-    Block, DocSet, Document, DocumentId, Expectation, Inline, ItemKind, LinkTarget, Outcome,
-    PageFamily, ResolvedLink, Target,
+    Block, DocSet, Document, DocumentId, Expectation, Inline, ItemKind, Link, Outcome, PageFamily,
+    Target,
 };
 
 /// The source of a book: its files, by their paths within the book's root directory.
@@ -58,13 +58,13 @@ impl Book {
 /// and the document of a namespace under its module's, as `ext/formats/json.md`.
 ///
 /// Each Frost link leads to the page, and the heading, of its target;
-/// a link to something the set leaves out (see [`ResolvedLink::Frost`] and [`ResolvedLink::Section`]) is rendered as its text.
+/// one without a target (see [`Link`]) is rendered as its text.
 pub fn render(set: &DocSet, title: &str, program: &str) -> Book {
     let mut files = BTreeMap::new();
     files.insert("book.toml".to_string(), book_toml(title));
     files.insert("src/SUMMARY.md".to_string(), summary(set, program));
     for (document, content) in set.documents() {
-        let file = page_file(&document);
+        let file = page_file(document);
         let page = PageRenderer { file: &file }.page(content);
         files.insert(format!("src/{file}"), page);
     }
@@ -258,15 +258,14 @@ impl Part {
 /// the host's pages headed `program`.
 /// The globals are listed at the end of the language reference, and parts with no pages are left out.
 fn summary(set: &DocSet, program: &str) -> String {
-    let documents: Vec<(DocumentId, &Document<ResolvedLink>)> = set.documents().collect();
     let mut namespaces: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for (document, _) in &documents {
+    for (document, _) in set.documents() {
         if let DocumentId::Namespace { module, namespace } = document {
             namespaces.entry(module).or_default().insert(namespace);
         }
     }
     let mut parts: BTreeMap<Part, Vec<String>> = BTreeMap::new();
-    for (document, content) in &documents {
+    for (document, content) in set.documents() {
         let item = format!(
             "{}- [{}]({})",
             "    ".repeat(depth(document, &namespaces)),
@@ -317,7 +316,7 @@ struct PageRenderer<'a> {
 
 impl PageRenderer<'_> {
     /// The page holding `content`, the document's.
-    fn page(&self, content: &Document<ResolvedLink>) -> String {
+    fn page(&self, content: &Document) -> String {
         let summary = self.inlines(&content.summary);
         let body = self.blocks(&content.body);
         escape_directives(&emit::document(
@@ -329,11 +328,11 @@ impl PageRenderer<'_> {
     }
 
     /// `blocks` as a book shows them: links leading within the book, and examples as code showing their expectations.
-    fn blocks(&self, blocks: &[Block<ResolvedLink>]) -> Vec<Block> {
+    fn blocks(&self, blocks: &[Block]) -> Vec<Block> {
         blocks.iter().map(|block| self.block(block)).collect()
     }
 
-    fn block(&self, block: &Block<ResolvedLink>) -> Block {
+    fn block(&self, block: &Block) -> Block {
         match block {
             Block::Paragraph { text } => Block::Paragraph {
                 text: self.inlines(text),
@@ -342,10 +341,7 @@ impl PageRenderer<'_> {
                 language: Some("frost".to_string()),
                 code: example_code(code, expect.as_ref()),
             },
-            Block::Code { language, code } => Block::Code {
-                language: language.clone(),
-                code: code.clone(),
-            },
+            Block::Code { .. } => block.clone(),
             // Not marked as Frost: a signature line is not code to run, and `...name` is no Frost expression.
             Block::Signature { path, forms } => Block::Code {
                 language: None,
@@ -399,8 +395,8 @@ impl PageRenderer<'_> {
         }
     }
 
-    /// `inlines` with each Frost link leading within the book, or as its text where unavailable.
-    fn inlines(&self, inlines: &[Inline<ResolvedLink>]) -> Vec<Inline> {
+    /// `inlines` with each Frost link leading within the book, or as its text where it has no target.
+    fn inlines(&self, inlines: &[Inline]) -> Vec<Inline> {
         join_text(
             inlines
                 .iter()
@@ -409,10 +405,9 @@ impl PageRenderer<'_> {
         )
     }
 
-    fn inline(&self, inline: &Inline<ResolvedLink>) -> Vec<Inline> {
+    fn inline(&self, inline: &Inline) -> Vec<Inline> {
         match inline {
-            Inline::Text { text } => vec![Inline::Text { text: text.clone() }],
-            Inline::Code { code } => vec![Inline::Code { code: code.clone() }],
+            Inline::Text { .. } | Inline::Code { .. } => vec![inline.clone()],
             Inline::Emphasis { text } => vec![Inline::Emphasis {
                 text: self.inlines(text),
             }],
@@ -421,20 +416,21 @@ impl PageRenderer<'_> {
             }],
             Inline::Link { target, text } => {
                 let url = match target {
-                    ResolvedLink::Url { url } => url.clone(),
-                    ResolvedLink::Frost {
+                    Link::Url { url } => url.clone(),
+                    Link::Frost {
                         target: Some(target),
                         ..
                     }
-                    | ResolvedLink::Section {
+                    | Link::Section {
                         target: Some(target),
                         ..
                     } => self.url(target),
-                    ResolvedLink::Frost { target: None, .. }
-                    | ResolvedLink::Section { target: None, .. } => return self.inlines(text),
+                    Link::Frost { target: None, .. } | Link::Section { target: None, .. } => {
+                        return self.inlines(text);
+                    }
                 };
                 vec![Inline::Link {
-                    target: LinkTarget::Url { url },
+                    target: Link::Url { url },
                     text: self.inlines(text),
                 }]
             }

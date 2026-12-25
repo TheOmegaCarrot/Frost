@@ -5,6 +5,8 @@ use frostlang::stdlib::StdlibConfig;
 use frostlang::{DocSetInput, MarkdownSource, ModuleMarkdown, Stdlib};
 use frostlang_doc::{DocSet, DocumentId, Location, Problem};
 
+use crate::helpers::module_paths;
+
 /// The documentation of a module named `name`, its Markdown labeled `origin`.
 fn module(name: &str, origin: &str) -> ModuleMarkdown {
     let markdown = r"# Module
@@ -146,9 +148,8 @@ fn an_extension_may_be_named_for_a_root_the_documentation_claims() {
         input.with_extension(module(root, root))
     });
     let set = DocSet::build(&input).unwrap_or_else(|error| panic!("the set builds: {error}"));
-    let paths: Vec<&str> = set.modules().map(|(path, _)| path).collect();
     assert_eq!(
-        paths,
+        module_paths(&set),
         ["ext.ext", "ext.host", "ext.intro", "ext.lang", "ext.std"]
     );
 }
@@ -223,9 +224,8 @@ fn an_extension_and_a_component_may_share_a_name() {
         .with_extension(module("geometry", "the extension"))
         .with_component(module("geometry", "the component"));
     let set = DocSet::build(&input).unwrap_or_else(|error| panic!("the set builds: {error}"));
-    let paths: Vec<&str> = set.modules().map(|(path, _)| path).collect();
     assert_eq!(
-        paths,
+        module_paths(&set),
         ["ext.geometry", "geometry"],
         "they mount at different paths"
     );

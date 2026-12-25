@@ -7,11 +7,11 @@ use frostlang::Arity;
 use frostlang::bytecode::GLOBAL_NAMES;
 
 use crate::ItemKind;
-use crate::items::Items;
+use crate::live_items::LiveItems;
 
 #[test]
 fn every_global_is_a_function_with_its_arity() {
-    let items = Items::globals();
+    let items = LiveItems::globals();
     for name in GLOBAL_NAMES {
         assert_eq!(
             items.kind(name),
@@ -24,7 +24,7 @@ fn every_global_is_a_function_with_its_arity() {
 
 #[test]
 fn a_global_s_arity_is_its_function_s() {
-    let items = Items::globals();
+    let items = LiveItems::globals();
     let cases = [
         ("split", Arity::Exact(2)),
         ("range", Arity::Between(1, 3)),

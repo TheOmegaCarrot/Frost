@@ -10,10 +10,12 @@ use frostlang::{
     frost_fn,
 };
 use frostlang_doc::mdbook::{Book, render};
-use frostlang_doc::{DocSet, check_extension, check_extension_with_importers, check_host};
+use frostlang_doc::{
+    DocSet, PageFamily, check_extension, check_extension_with_importers, check_host,
+};
 
 use crate::geometry;
-use crate::helpers::section_names;
+use crate::helpers::{pages_of, section_names};
 
 /// The environment variable that, when set, rewrites the golden book from the fixture instead of comparing with it.
 const BLESS: &str = "FROSTDOC_BLESS";
@@ -367,9 +369,8 @@ The degrees in a full turn.
 #[test]
 fn a_link_to_a_section_of_a_page_leads_to_its_heading_s_anchor() {
     let set = DocSet::build(&stdlib_input()).expect("the core's documentation builds");
-    let (page, name) = set
-        .language()
-        .iter()
+    let (page, name) = pages_of(&set, PageFamily::Language)
+        .into_iter()
         .find_map(|page| Some((page.name.clone(), section_names(&page.body).pop()?)))
         .expect("a page about the language has a section");
     let markdown = format!(

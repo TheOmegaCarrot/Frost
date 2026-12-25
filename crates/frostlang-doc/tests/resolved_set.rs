@@ -1,16 +1,17 @@
-//! A `DocSet` as the checked, resolved form: its links carrying their targets, its index of what it documents, and lookups.
+//! What a built `DocSet` holds: each link's target, wherever the link is; its index of what it documents;
+//! and what refers to each target.
 
 use std::collections::BTreeSet;
 
 use frostlang::stdlib::StdlibConfig;
 use frostlang::{DocSetInput, MarkdownSource, ModuleMarkdown, Stdlib};
 use frostlang_doc::{
-    Block, Disambiguator, DocSet, Document, DocumentId, IndexRecord, Inline, ItemKind, LinkTarget,
-    PageFamily, Problem, Resolution, ResolvedLink, Target,
+    Block, Disambiguator, DocSet, Document, DocumentId, IndexRecord, ItemKind, Link, PageFamily,
+    Problem, Target,
 };
 
 use crate::geometry::{self, failures};
-use crate::helpers::page;
+use crate::helpers::{frost_links, links, page, section_names};
 
 /// The extension's document.
 fn geometry_document() -> DocumentId {
@@ -41,47 +42,8 @@ fn geometry_set_with_stdlib(more: &str) -> DocSet {
     DocSet::build(&input).expect("the set builds, every link resolving")
 }
 
-/// One Frost link of a resolved document: its path and disambiguator as written, and its target.
-type FrostLink = (String, Option<Disambiguator>, Option<Target>);
-
-/// Each Frost link of `content` to an entry, a type, or a document, in the order written.
-fn frost_links(content: &Document<ResolvedLink>) -> Vec<FrostLink> {
-    let mut links = Vec::new();
-    // Mapping visits every link in order; the mapped document itself is not wanted.
-    content.clone().map_links(|link| {
-        if let ResolvedLink::Frost {
-            path,
-            disambiguator,
-            target,
-        } = link
-        {
-            links.push((path, disambiguator, target));
-        }
-    });
-    links
-}
-
-/// One link to a section of a resolved document: its path and section's name as written, and its target.
-type SectionLink = (String, String, Option<Target>);
-
-/// Each link of `content` to a section, in the order written.
-fn section_links(content: &Document<ResolvedLink>) -> Vec<SectionLink> {
-    let mut links = Vec::new();
-    content.clone().map_links(|link| {
-        if let ResolvedLink::Section {
-            path,
-            section,
-            target,
-        } = link
-        {
-            links.push((path, section, target));
-        }
-    });
-    links
-}
-
 /// The content of the extension's document in `set`.
-fn geometry_content(set: &DocSet) -> &Document<ResolvedLink> {
+fn geometry_content(set: &DocSet) -> &Document {
     set.document(&geometry_document())
         .expect("the extension's document is the set's")
 }
@@ -96,104 +58,114 @@ To [`double`], [`type@pen`], [`ext.geometry`], [`lang.overview`], [`global@map`]
 ";
 
 #[test]
-fn each_frost_link_carries_its_target_or_is_unavailable() {
+fn each_frost_link_holds_what_it_writes_and_its_target_and_a_url_stays_a_url() {
     let set = geometry::set(LINKS);
-    let found = |target: Target| Some(target);
-    let expected: Vec<FrostLink> = vec![
-        // From the summary of `double`.
-        (
-            "units.half".to_string(),
-            None,
-            found(geometry_entry("units.half")),
-        ),
-        ("double".to_string(), None, found(geometry_entry("double"))),
-        (
-            "pen".to_string(),
-            Some(Disambiguator::Type),
-            found(Target::Type {
-                document: geometry_document(),
-                name: "pen".to_string(),
-            }),
-        ),
-        (
-            "ext.geometry".to_string(),
-            None,
-            found(Target::Document {
-                document: geometry_document(),
-            }),
-        ),
-        (
-            "lang.overview".to_string(),
-            None,
-            found(Target::Document {
-                document: page(PageFamily::Language, "overview"),
-            }),
-        ),
-        (
-            "map".to_string(),
-            Some(Disambiguator::Global),
-            found(global_entry("map")),
-        ),
-        // A standard library module whose documentation the set lacks.
-        ("std.math.floor".to_string(), None, None),
-    ];
+    let frost = |path: &str, disambiguator, target| Link::Frost {
+        path: path.to_string(),
+        disambiguator,
+        target,
+    };
+    let document = |document| Some(Target::Document { document });
+    let pen = Target::Type {
+        document: geometry_document(),
+        name: "pen".to_string(),
+    };
     assert_eq!(
-        frost_links(geometry_content(&set)),
-        expected,
-        "each Frost link holds its path and disambiguator as written, with its target, or none where unavailable"
+        links(geometry_content(&set)),
+        [
+            // From the summary of `double`.
+            frost("units.half", None, Some(geometry_entry("units.half"))),
+            frost("double", None, Some(geometry_entry("double"))),
+            frost("pen", Some(Disambiguator::Type), Some(pen)),
+            frost("ext.geometry", None, document(geometry_document())),
+            frost(
+                "lang.overview",
+                None,
+                document(page(PageFamily::Language, "overview"))
+            ),
+            frost(
+                "map",
+                Some(Disambiguator::Global),
+                Some(global_entry("map"))
+            ),
+            // A standard library module whose documentation the set lacks.
+            frost("std.math.floor", None, None),
+            Link::Url {
+                url: "https://example.com".to_string()
+            },
+        ]
     );
 }
 
 #[test]
-fn a_url_link_stays_a_url() {
-    let set = geometry::set(LINKS);
-    let mut urls = Vec::new();
-    geometry_content(&set).clone().map_links(|link| {
-        if let ResolvedLink::Url { url } = link {
-            urls.push(url);
-        }
-    });
-    assert_eq!(urls, ["https://example.com"]);
+fn a_link_has_its_target_wherever_text_is() {
+    let more = r"## Links in [`double`]
+
+- [`double`]
+
+  1. [`double`]
+
+| [`double`] |
+| --- |
+| [`double`] |
+
+*[`double`]* and **_[`double`]_**.
+
+## `shape` {.type}
+
+A shape, as [`double`].
+
+### Area of [`double`]
+
+#### `shape.area`
+
+Its area, as [`double`].
+
+```frost signature
+shape.area()
+```
+
+As [`double`].
+";
+    let set = geometry::set(more);
+    let targets: Vec<Option<Target>> = frost_links(geometry_content(&set))
+        .into_iter()
+        .filter_map(|(path, target)| (path == "double").then_some(target))
+        .collect();
+    assert_eq!(targets, vec![Some(geometry_entry("double")); 11]);
 }
 
 #[test]
-fn every_link_of_every_document_carries_what_resolving_it_gives() {
-    for set in [geometry::set(LINKS), geometry_set_with_stdlib("")] {
-        // What the set's own link resolves to, `None` where unavailable.
-        let expected =
-            |resolution: Resolution, written: &str, document: &DocumentId| match resolution {
-                Resolution::Found(target) => Some(target),
-                Resolution::Unavailable => None,
-                failing => panic!("the link to `{written}` in {document} fails: {failing:?}"),
-            };
-        let (mut checked, mut checked_sections) = (0, 0);
-        for (document, content) in set.documents() {
-            for (path, disambiguator, target) in frost_links(content) {
-                let resolution = set.resolve_link(&document, disambiguator, &path);
-                assert_eq!(
-                    target,
-                    expected(resolution, &path, &document),
-                    "the link to `{path}` in {document}"
-                );
-                checked += 1;
-            }
-            for (path, section, target) in section_links(content) {
-                let written = format!("{path}#{section}");
-                let resolution = set.resolve_section_link(&document, &path, &section);
-                assert_eq!(
-                    target,
-                    expected(resolution, &written, &document),
-                    "the link to `{written}` in {document}"
-                );
-                checked_sections += 1;
-            }
-        }
-        assert!(checked > 0, "the documents hold links to check");
-        assert!(
-            checked_sections > 0,
-            "the documents hold links to sections to check"
+fn every_target_in_a_set_is_something_it_holds() {
+    // With the complete standard library's documentation, no link lacks its target.
+    let set = geometry_set_with_stdlib("");
+    let mut held: BTreeSet<Target> = set.index().iter().map(IndexRecord::target).collect();
+    for (document, content) in set.documents() {
+        held.extend(
+            section_names(&content.body)
+                .into_iter()
+                .map(|name| Target::Section {
+                    document: document.clone(),
+                    name,
+                }),
         );
     }
+    let mut sections_linked = 0;
+    for (document, content) in set.documents() {
+        for (path, target) in frost_links(content) {
+            let target =
+                target.unwrap_or_else(|| panic!("the link to `{path}` in {document} has a target"));
+            assert!(
+                held.contains(&target),
+                "the link to `{path}` in {document} points to {target}, which the set holds"
+            );
+            sections_linked += usize::from(matches!(target, Target::Section { .. }));
+        }
+    }
+    assert!(
+        sections_linked > 0,
+        "the documents hold links to sections to check"
+    );
 }
 
 #[test]
@@ -251,30 +223,57 @@ fn recorded_kind(record: &IndexRecord) -> Option<ItemKind> {
     }
 }
 
+/// The path and the kind of each entry in `blocks`, at any depth, in the order written.
+fn entry_kinds(blocks: &[Block]) -> Vec<(String, ItemKind)> {
+    blocks
+        .iter()
+        .flat_map(|block| match block {
+            Block::Entry {
+                path, item_kind, ..
+            } => vec![(path.clone(), *item_kind)],
+            Block::Type { body, .. } => entry_kinds(body),
+            Block::Section { content, .. } => entry_kinds(content),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
 /// Asserts that `set` records each target of `cases` with its kind, `None` for a document or a type,
-/// and that an entry's block holds the kind its record holds.
+/// and that every entry's record holds the kind its block holds.
 fn assert_recorded_kinds(
     set: &DocSet,
     cases: impl IntoIterator<Item = (Target, Option<ItemKind>)>,
 ) {
     for (target, kind) in cases {
         let record = set
-            .record(&target)
+            .index()
+            .iter()
+            .find(|record| record.target() == target)
             .unwrap_or_else(|| panic!("the set records {target}"));
-        assert_eq!(record.target(), target, "the record is of {target}");
         assert_eq!(
             recorded_kind(record),
             kind,
             "the item kind recorded for {target}"
         );
-        if let Some(kind) = kind {
-            let block = set.block(&target);
-            assert!(
-                matches!(block, Some(Block::Entry { item_kind, .. }) if *item_kind == kind),
-                "the entry block of {target} holds the kind its record holds, {kind:?}: {block:?}"
-            );
-        }
     }
+    let recorded: Vec<(String, ItemKind)> = set
+        .index()
+        .iter()
+        .filter_map(|record| match record {
+            IndexRecord::Entry {
+                path, item_kind, ..
+            } => Some((path.clone(), *item_kind)),
+            _ => None,
+        })
+        .collect();
+    let written: Vec<(String, ItemKind)> = set
+        .documents()
+        .flat_map(|(_, content)| entry_kinds(&content.body))
+        .collect();
+    assert_eq!(
+        recorded, written,
+        "each entry's record holds the kind its block holds"
+    );
 }
 
 #[test]
@@ -396,12 +395,12 @@ fn the_index_records_the_kinds_of_entries_in_a_namespace_document() {
 #[test]
 fn the_index_records_each_document_in_reading_order_then_what_it_documents() {
     let set = geometry::set(MORE_ITEMS);
-    let documents: Vec<DocumentId> = set.documents().map(|(document, _)| document).collect();
-    let indexed_documents: Vec<DocumentId> = set
+    let documents: Vec<&DocumentId> = set.documents().map(|(document, _)| document).collect();
+    let indexed_documents: Vec<&DocumentId> = set
         .index()
         .iter()
         .filter_map(|record| match record {
-            IndexRecord::Document { document } => Some(document.clone()),
+            IndexRecord::Document { document } => Some(document),
             _ => None,
         })
         .collect();
@@ -450,99 +449,73 @@ fn the_index_records_each_document_in_reading_order_then_what_it_documents() {
     );
 }
 
-// -- Lookup --
-
-#[test]
-fn lookup_resolves_an_absolute_path_from_no_document() {
-    let set = geometry::set("");
-    let cases = [
-        (
-            "ext.geometry",
-            Resolution::Found(Target::Document {
-                document: geometry_document(),
-            }),
-        ),
-        (
-            "ext.geometry.double",
-            Resolution::Found(geometry_entry("double")),
-        ),
-        (
-            "type@ext.geometry.pen",
-            Resolution::Found(Target::Type {
-                document: geometry_document(),
-                name: "pen".to_string(),
-            }),
-        ),
-        ("map", Resolution::Found(global_entry("map"))),
-        (
-            "lang.overview",
-            Resolution::Found(Target::Document {
-                document: page(PageFamily::Language, "overview"),
-            }),
-        ),
-        // A path relative to a module names nothing from no document.
-        ("double", Resolution::Broken),
-        ("ext.missing", Resolution::Broken),
-        ("std.math", Resolution::Unavailable),
-        ("kind@map", Resolution::Broken),
-    ];
-    for (path, resolution) in cases {
-        assert_eq!(set.lookup(path), resolution, "`{path}`");
-    }
-}
-
-#[test]
-fn a_target_s_block_and_document_are_found() {
-    let set = geometry::set("");
-    let Some(Block::Entry { path, summary, .. }) = set.block(&geometry_entry("double")) else {
-        panic!("`double` is an entry");
-    };
-    assert_eq!(path, "double");
-    assert_eq!(
-        summary.first(),
-        Some(&Inline::Text {
-            text: "Twice a number, as ".to_string()
-        }),
-        "the entry's summary is its own"
-    );
-
-    let pen = Target::Type {
-        document: geometry_document(),
-        name: "pen".to_string(),
-    };
-    assert!(
-        matches!(set.block(&pen), Some(Block::Type { name, .. }) if name == "pen"),
-        "`pen` is a type"
-    );
-    assert!(
-        matches!(set.block(&geometry_entry("pen.ink")), Some(Block::Entry { path, .. }) if path == "pen.ink"),
-        "a type's member is found within it"
-    );
-
-    let own = Target::Document {
-        document: geometry_document(),
-    };
-    assert_eq!(set.block(&own), None, "a document is no block");
-    assert_eq!(
-        set.document(own.document())
-            .map(|content| content.title.as_str()),
-        Some("Geometry")
-    );
-
-    let missing = geometry_entry("missing");
-    assert_eq!(set.block(&missing), None);
-    assert_eq!(set.record(&missing), None);
-    assert_eq!(
-        set.block(&Target::Type {
-            document: geometry_document(),
-            name: "double".to_string(),
-        }),
-        None,
-        "an entry is not found as a type of its name"
-    );
-}
-
 // -- References --
+
+#[test]
+fn a_set_gives_each_target_with_what_links_to_it() {
+    let uses = MarkdownSource::new(
+        "uses",
+        "the uses docs",
+        r"# Uses
+
+Uses [`ext.geometry.double`].
+
+## `twice`
+
+Like [`ext.geometry.double`], see [`ext.geometry`].
+",
+    );
+    let input = DocSetInput::new()
+        .with_extension(geometry::docs(""))
+        .with_extension(ModuleMarkdown::new(uses));
+    let set = DocSet::build(&input).expect("every link resolves");
+    let references = set.references();
+    let uses = DocumentId::Module {
+        path: "ext.uses".to_string(),
+    };
+    let twice = Target::Entry {
+        document: uses.clone(),
+        path: "twice".to_string(),
+    };
+    let referencing = |target: &Target| {
+        references
+            .referenced_by(target)
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        referencing(&geometry_entry("double")),
+        [Target::Document { document: uses }, twice.clone()],
+        "`double` is linked to from the summary of `uses`, under no entry, and from its entry `twice`"
+    );
+    assert_eq!(
+        referencing(&geometry_entry("units.half")),
+        [geometry_entry("double")],
+        "`units.half` is linked to from the entry `double`"
+    );
+    assert_eq!(
+        referencing(&Target::Document {
+            document: geometry_document()
+        }),
+        [twice],
+        "the extension's document is linked to from the entry `twice`"
+    );
+    let into_extensions: Vec<&Target> = references
+        .iter()
+        .map(|(target, _)| target)
+        .filter(|target| {
+            target
+                .document()
+                .module()
+                .is_some_and(|module| module.starts_with("ext."))
+        })
+        .collect();
+    assert_eq!(
+        into_extensions.len(),
+        3,
+        "nothing else in the extensions is linked to: {into_extensions:?}"
+    );
+}
 
 #[test]
 fn the_references_are_those_the_links_make() {
@@ -550,15 +523,9 @@ fn the_references_are_those_the_links_make() {
     let from_links: BTreeSet<(Target, DocumentId)> = set
         .documents()
         .flat_map(|(document, content)| {
-            let item_targets = frost_links(content)
+            frost_links(content)
                 .into_iter()
-                .map(|(_, _, target)| target);
-            let section_targets = section_links(content)
-                .into_iter()
-                .map(|(_, _, target)| target);
-            item_targets
-                .chain(section_targets)
-                .filter_map(move |target| Some((target?, document.clone())))
+                .filter_map(move |(_, target)| Some((target?, document.clone())))
         })
         .collect();
     let from_references: BTreeSet<(Target, DocumentId)> = set
@@ -622,6 +589,50 @@ What doubling gives, halved by [`units.half`].
 }
 
 #[test]
+fn a_link_in_the_body_of_an_entry_or_a_type_is_referred_to_by_it() {
+    // After each summary, one link directly in the body and one in a section of it.
+    let more = r"## `full_turn`
+
+The degrees in a full turn.
+
+As [`double`] gives from a half.
+
+### Parts
+
+- From [`origin`].
+
+## `shape` {.type}
+
+A kind of value.
+
+Drawn with [`pen`].
+
+### Drawing
+
+In [`pen.ink`].
+";
+    let set = geometry::set(more);
+    let of_type = |name: &str| Target::Type {
+        document: geometry_document(),
+        name: name.to_string(),
+    };
+    let cases = [
+        (geometry_entry("double"), geometry_entry("full_turn")),
+        (geometry_entry("origin"), geometry_entry("full_turn")),
+        (of_type("pen"), of_type("shape")),
+        (geometry_entry("pen.ink"), of_type("shape")),
+    ];
+    for (target, referrer) in cases {
+        let referencing: Vec<&Target> = set.references().referenced_by(&target).collect();
+        assert_eq!(
+            referencing,
+            [&referrer],
+            "{target} is linked to from the body of {referrer}"
+        );
+    }
+}
+
+#[test]
 fn a_link_in_a_type_s_member_is_referred_to_by_the_member_not_the_type() {
     // The type `pen` links to `double` in its own summary; its member `pen.ink` links to `units.half`.
     let markdown = r"# Geometry
@@ -672,51 +683,5 @@ pen.ink()
         referring_to_half,
         [&geometry_entry("pen.ink")],
         "the link in the member `pen.ink` is referred to by the member, not the type `pen` enclosing it"
-    );
-}
-
-// -- Mapping links --
-
-#[test]
-fn mapping_links_keeps_the_document_s_shape_and_visits_each_link_in_order() {
-    let markdown = r"# Title
-
-See [`a`].
-
-## Section [`b`]
-
-- [`c`] and *[`d`]*
-
-| [`e`] |
-| --- |
-| [`f`] |
-
-## `entry`
-
-To [`g`](https://example.com/g).
-";
-    let document = Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
-        .expect("the module reads");
-    let mut visited = Vec::new();
-    let mapped = document.clone().map_links(|link| {
-        visited.push(link.clone());
-        link
-    });
-    assert_eq!(
-        mapped, document,
-        "mapping each link to itself changes nothing"
-    );
-    let written: Vec<String> = visited
-        .iter()
-        .map(|link| match link {
-            LinkTarget::Frost { path, .. } => path.clone(),
-            LinkTarget::Section { path, section } => format!("{path}#{section}"),
-            LinkTarget::Url { url } => url.clone(),
-        })
-        .collect();
-    assert_eq!(
-        written,
-        ["a", "b", "c", "d", "e", "f", "https://example.com/g"],
-        "each link is visited once, in the order written"
     );
 }

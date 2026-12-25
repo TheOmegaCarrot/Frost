@@ -1,8 +1,6 @@
-//! Walking a document's content, noting where each entry, example, and link sits.
+//! Walking a document's content: noting where each entry, example, and link sits, or visiting its links to change them.
 
-use crate::ir::written_section_link;
-use crate::place::{DocumentId, Target};
-use crate::{Block, CallForm, Disambiguator, Expectation, Inline, ItemKind, LinkTarget};
+use crate::{Block, CallForm, Document, Expectation, Inline, ItemKind, Link};
 
 /// What a document's content holds, each part with the item it sits under.
 #[derive(Default)]
@@ -43,67 +41,7 @@ pub(crate) struct FoundExample<'a> {
 pub(crate) struct FoundLink<'a> {
     // The innermost entry or type the link sits under, if any.
     pub(crate) item: Option<FoundItem<'a>>,
-    pub(crate) target: FrostLink<'a>,
-}
-
-/// A Frost link's target, as written: a [`LinkTarget`] other than a URL.
-#[derive(Clone, Copy)]
-pub(crate) enum FrostLink<'a> {
-    /// A link to a path: a [`LinkTarget::Frost`].
-    Path {
-        path: &'a str,
-        disambiguator: Option<Disambiguator>,
-    },
-    /// A [`LinkTarget::Section`].
-    Section { path: &'a str, section: &'a str },
-}
-
-impl FrostLink<'_> {
-    /// The link's target as written, as `type@u64` or `lang.functions#rest-parameters`.
-    pub(crate) fn written(self) -> String {
-        match self {
-            Self::Path {
-                path,
-                disambiguator,
-            } => Disambiguator::written(disambiguator, path),
-            Self::Section { path, section } => written_section_link(path, section),
-        }
-    }
-
-    /// The [`LinkTarget`] this is.
-    pub(crate) fn to_link_target(self) -> LinkTarget {
-        match self {
-            Self::Path {
-                path,
-                disambiguator,
-            } => LinkTarget::Frost {
-                path: path.to_string(),
-                disambiguator,
-            },
-            Self::Section { path, section } => LinkTarget::Section {
-                path: path.to_string(),
-                section: section.to_string(),
-            },
-        }
-    }
-}
-
-impl FoundLink<'_> {
-    /// What holds the link in `document`, the document holding it: the innermost entry or type, or else the document itself.
-    pub(crate) fn referrer(&self, document: &DocumentId) -> Target {
-        let document = document.clone();
-        match self.item {
-            None => Target::Document { document },
-            Some(FoundItem::Entry(path)) => Target::Entry {
-                document,
-                path: path.to_string(),
-            },
-            Some(FoundItem::Type(name)) => Target::Type {
-                document,
-                name: name.to_string(),
-            },
-        }
-    }
+    pub(crate) link: &'a Link,
 }
 
 /// An entry, by its path, or a type, by its name, that parts of a document sit under.
@@ -123,13 +61,89 @@ impl<'a> FoundItem<'a> {
 }
 
 impl<'a> Contents<'a> {
-    /// The contents of a document with this summary and body.
-    pub(crate) fn of(summary: &'a [Inline], body: &'a [Block]) -> Self {
+    /// What `document` holds.
+    pub(crate) fn of(document: &'a Document) -> Self {
         let mut walker = Walker::default();
         let top = Scope::default();
-        walker.inlines(summary, top);
-        walker.blocks(body, top);
+        walker.inlines(&document.summary, top);
+        walker.blocks(&document.body, top);
         walker.contents
+    }
+}
+
+/// Calls `visit` on each link of `document`, in the order written, with the innermost entry or type the link sits under, if any.
+pub(crate) fn visit_links_mut(
+    document: &mut Document,
+    mut visit: impl FnMut(Option<FoundItem>, &mut Link),
+) {
+    visit_inline_links(&mut document.summary, None, &mut visit);
+    visit_block_links(&mut document.body, None, &mut visit);
+}
+
+// These take `visit` by reference, as the recursion needs: an `impl FnMut` passed down as `&mut visit` would nest without end.
+
+fn visit_block_links<F: FnMut(Option<FoundItem>, &mut Link)>(
+    blocks: &mut [Block],
+    item: Option<FoundItem>,
+    visit: &mut F,
+) {
+    for block in blocks {
+        match block {
+            Block::Paragraph { text } => visit_inline_links(text, item, visit),
+            Block::Example { .. } | Block::Code { .. } | Block::Signature { .. } => {}
+            Block::Section { title, content, .. } => {
+                visit_inline_links(title, item, visit);
+                visit_block_links(content, item, visit);
+            }
+            Block::Entry {
+                path,
+                summary,
+                body,
+                ..
+            } => {
+                let item = Some(FoundItem::Entry(path));
+                visit_inline_links(summary, item, visit);
+                visit_block_links(body, item, visit);
+            }
+            Block::Type {
+                name,
+                summary,
+                body,
+            } => {
+                let item = Some(FoundItem::Type(name));
+                visit_inline_links(summary, item, visit);
+                visit_block_links(body, item, visit);
+            }
+            Block::List { items, .. } => {
+                for list_item in items {
+                    visit_block_links(list_item, item, visit);
+                }
+            }
+            Block::Table { header, rows, .. } => {
+                for cell in header.iter_mut().chain(rows.iter_mut().flatten()) {
+                    visit_inline_links(cell, item, visit);
+                }
+            }
+        }
+    }
+}
+
+fn visit_inline_links<F: FnMut(Option<FoundItem>, &mut Link)>(
+    inlines: &mut [Inline],
+    item: Option<FoundItem>,
+    visit: &mut F,
+) {
+    for inline in inlines {
+        match inline {
+            Inline::Text { .. } | Inline::Code { .. } => {}
+            Inline::Emphasis { text } | Inline::Strong { text } => {
+                visit_inline_links(text, item, visit);
+            }
+            Inline::Link { target, text } => {
+                visit(item, target);
+                visit_inline_links(text, item, visit);
+            }
+        }
     }
 }
 
@@ -235,25 +249,10 @@ impl<'a> Walker<'a> {
                 Inline::Text { .. } | Inline::Code { .. } => {}
                 Inline::Emphasis { text } | Inline::Strong { text } => self.inlines(text, scope),
                 Inline::Link { target, text } => {
-                    let frost_link = match target {
-                        LinkTarget::Frost {
-                            path,
-                            disambiguator,
-                        } => Some(FrostLink::Path {
-                            path,
-                            disambiguator: *disambiguator,
-                        }),
-                        LinkTarget::Section { path, section } => {
-                            Some(FrostLink::Section { path, section })
-                        }
-                        LinkTarget::Url { .. } => None,
-                    };
-                    self.contents
-                        .links
-                        .extend(frost_link.map(|target| FoundLink {
-                            item: scope.item,
-                            target,
-                        }));
+                    self.contents.links.push(FoundLink {
+                        item: scope.item,
+                        link: target,
+                    });
                     self.inlines(text, scope);
                 }
             }

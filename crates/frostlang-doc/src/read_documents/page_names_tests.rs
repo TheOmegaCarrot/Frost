@@ -5,9 +5,9 @@
 
 use frostlang::MarkdownSource;
 
-use crate::assembly::Reader;
 use crate::failure::Problem;
 use crate::place::{DocumentId, PageFamily};
+use crate::read_documents::Reader;
 
 /// A page named `name`, with a title and a summary.
 fn page(name: &'static str) -> MarkdownSource {
@@ -27,7 +27,7 @@ fn every_family_s_page_names_follow_the_rules() {
     for family in PageFamily::ALL {
         let mut reader = Reader::default();
         let read = reader.read_pages(family, &pages);
-        let names: Vec<&str> = read.iter().map(|page| page.name.as_str()).collect();
+        let names: Vec<&str> = read.iter().map(|(_, page)| page.name.as_str()).collect();
         assert_eq!(
             names,
             ["a", "b", "a.x", "two words"],

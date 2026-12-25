@@ -5,11 +5,12 @@ use frostlang::{
     DocSetInput, Extension, ImporterBuilder, MarkdownSource, ModuleMarkdown, Stdlib, frost_fn,
 };
 use frostlang_doc::{
-    DocError, DocSet, DocumentId, Location, Problem, Resolution, Target, check_extension,
+    DocError, DocSet, DocumentId, Location, Problem, Target, check_extension,
     check_extension_with_importers,
 };
 
 use crate::geometry::{self, ORIGIN, failures, located};
+use crate::helpers::{links_section, target_of};
 
 /// The extension's own document, leaving `units.half` to the document of `units`.
 const OWN: &str = r"# Geometry
@@ -122,7 +123,15 @@ fn split_documentation_passes() {
 
 #[test]
 fn links_name_what_any_of_a_module_s_documents_documents() {
-    let set = set_with_stdlib(split("", "")).expect("the set builds");
+    let from_own = [
+        "units.half",
+        "units",
+        "ext.geometry.units",
+        "ext.geometry.units.half",
+    ];
+    let from_units = ["double", "units.half"];
+    let docs = split(&links_section(&from_own), &links_section(&from_units));
+    let set = set_with_stdlib(docs).expect("the set builds");
     let half = Target::Entry {
         document: units_document(),
         path: "units.half".to_string(),
@@ -144,8 +153,8 @@ fn links_name_what_any_of_a_module_s_documents_documents() {
     ];
     for (from, path, target) in cases {
         assert_eq!(
-            set.resolve(&from, path),
-            Resolution::Found(target),
+            target_of(&set, &from, path),
+            Some(target),
             "`{path}` from {from}"
         );
     }
@@ -154,19 +163,19 @@ fn links_name_what_any_of_a_module_s_documents_documents() {
 #[test]
 fn a_set_holds_each_namespace_document_with_its_module() {
     let set = set_with_stdlib(split("", "")).expect("the set builds");
-    let extensions: Vec<_> = set
-        .modules()
-        .filter(|(path, _)| path.starts_with("ext."))
+    let extensions: Vec<(&DocumentId, &str)> = set
+        .documents()
+        .filter(|(document, _)| {
+            document
+                .module()
+                .is_some_and(|path| path.starts_with("ext."))
+        })
+        .map(|(document, content)| (document, content.title.as_str()))
         .collect();
-    let [("ext.geometry", module)] = extensions.as_slice() else {
-        panic!("one extension, not {extensions:?}");
-    };
-    assert_eq!(module.own().title, "Geometry");
-    let namespaces: Vec<(&str, &str)> = module
-        .namespaces()
-        .map(|(namespace, document)| (namespace, document.title.as_str()))
-        .collect();
-    assert_eq!(namespaces, [("units", "Units")]);
+    assert_eq!(
+        extensions,
+        [(&own_document(), "Geometry"), (&units_document(), "Units")]
+    );
 }
 
 // -- Coverage across documents --

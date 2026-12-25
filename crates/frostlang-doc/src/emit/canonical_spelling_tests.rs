@@ -1,11 +1,39 @@
 //! The canonical Markdown each construct is written as, and that it reads back as what was written.
+//!
+//! White-box, as `round_trip_tests` is.
 
 use frostlang::{MarkdownSource, Value};
-use frostlang_doc::{
-    Alignment, Block, CallForm, Document, Expectation, Inline, ItemKind, LinkTarget, Outcome,
+
+use crate::{
+    Alignment, Block, CallForm, Disambiguator, Document, Expectation, Inline, ItemKind, Link,
+    Outcome,
 };
 
-use crate::helpers::{code, paragraph, strings, text};
+/// Plain text reading `content`.
+fn text(content: &str) -> Inline {
+    Inline::Text {
+        text: content.to_string(),
+    }
+}
+
+/// A code span holding `source`.
+fn code(source: &str) -> Inline {
+    Inline::Code {
+        code: source.to_string(),
+    }
+}
+
+/// A paragraph of plain text reading `content`.
+fn paragraph(content: &str) -> Block {
+    Block::Paragraph {
+        text: vec![text(content)],
+    }
+}
+
+/// Owned copies of `texts`, as an expectation's fragments or printed lines.
+fn strings(texts: &[&str]) -> Vec<String> {
+    texts.iter().map(ToString::to_string).collect()
+}
 
 /// The Markdown written for a module whose body is `body`, checked to read back as that module.
 fn write(body: Vec<Block>) -> String {
@@ -266,7 +294,6 @@ Summary.
 
 #[test]
 fn inline_content_escapes_what_markdown_would_read_as_syntax() {
-    let link = |target: LinkTarget, text: Vec<Inline>| Inline::Link { target, text };
     let written = write(vec![
         Block::Paragraph {
             text: vec![
@@ -280,32 +307,6 @@ fn inline_content_escapes_what_markdown_would_read_as_syntax() {
                 },
             ],
         },
-        Block::Paragraph {
-            text: vec![
-                link(
-                    LinkTarget::Frost {
-                        path: "seed".to_string(),
-                        disambiguator: None,
-                    },
-                    vec![code("seed")],
-                ),
-                text(" "),
-                link(
-                    LinkTarget::Frost {
-                        path: "seed".to_string(),
-                        disambiguator: None,
-                    },
-                    vec![text("seeding")],
-                ),
-                text(" "),
-                link(
-                    LinkTarget::Url {
-                        url: "https://example.com/a b".to_string(),
-                    },
-                    vec![text("spaced")],
-                ),
-            ],
-        },
         paragraph("- not a list"),
     ]);
     assert_eq!(
@@ -316,9 +317,61 @@ Summary.
 
 1\. 2 \* 3 \[x\] \&amp; \#``a`b``*em*__strong__
 
-[`seed`] [seeding](frost:seed) [spaced](<https://example.com/a b>)
-
 \- not a list
+"
+    );
+}
+
+#[test]
+fn a_link_is_inline_but_for_a_shortcut_showing_its_path() {
+    let frost = |path: &str, disambiguator| Link::Frost {
+        path: path.to_string(),
+        disambiguator,
+        target: None,
+    };
+    let section = || Link::Section {
+        path: "lang.functions".to_string(),
+        section: "rest-parameters".to_string(),
+        target: None,
+    };
+    let url = Link::Url {
+        url: "https://example.com/a b".to_string(),
+    };
+    let links = [
+        (frost("seed", None), code("seed")),
+        (frost("seed", None), text("seeding")),
+        (frost("u64", Some(Disambiguator::Type)), code("u64")),
+        // No shortcut names a section, so one is inline even where its text is its path's code.
+        (section(), text("the rule")),
+        (section(), code("lang.functions")),
+        (url, text("spaced")),
+    ];
+    let body = links
+        .into_iter()
+        .map(|(target, text)| Block::Paragraph {
+            text: vec![Inline::Link {
+                target,
+                text: vec![text],
+            }],
+        })
+        .collect();
+    assert_eq!(
+        write(body),
+        r"# Title
+
+Summary.
+
+[`seed`]
+
+[seeding](frost:seed)
+
+[`type@u64`]
+
+[the rule](frost:lang.functions#rest-parameters)
+
+[`lang.functions`](frost:lang.functions#rest-parameters)
+
+[spaced](<https://example.com/a b>)
 "
     );
 }

@@ -1,23 +1,16 @@
 //! What each Markdown construct reads as.
 
-use frostlang::{MarkdownSource, Value};
+use frostlang::Value;
 use frostlang_doc::{
-    Alignment, Block, CallForm, Disambiguator, Document, Expectation, Inline, ItemKind, LinkTarget,
-    Outcome,
+    Alignment, Block, CallForm, Disambiguator, DocumentId, Expectation, Inline, ItemKind, Link,
+    Outcome, Target,
 };
 
-use crate::helpers::{code, paragraph, strings, text};
+use crate::helpers::{code, extension, paragraph, read_module, read_page, strings, text};
 
-/// A module's Markdown: a title, a summary, and then `body`.
-fn module(body: &str) -> Document {
-    let markdown = format!("# Title\n\nSummary.\n\n{body}");
-    Document::read_module(&MarkdownSource::new("fixture", "a test", markdown))
-        .unwrap_or_else(|error| panic!("the module reads: {error}"))
-}
-
-/// The body of a module whose body is `body`.
+/// The body of a module, `ext.fixture`, whose Markdown is a title, a summary, and then `body`.
 fn body(body: &str) -> Vec<Block> {
-    module(body).body
+    read_module("fixture", &format!("# Title\n\nSummary.\n\n{body}")).body
 }
 
 /// An expectation of `value` as the result, with nothing said of what is printed.
@@ -36,8 +29,7 @@ fn a_module_has_its_name_title_and_summary() {
 
 Shapes and *their* measures.
 ";
-    let module = Document::read_module(&MarkdownSource::new("geometry", "a test", markdown))
-        .expect("the module reads");
+    let module = read_module("geometry", markdown);
     assert_eq!(
         module.name, "geometry",
         "the name is the `MarkdownSource`'s"
@@ -66,8 +58,7 @@ How arms are chosen.
 
 First match wins.
 ";
-    let page = Document::read_page(&MarkdownSource::new("matching", "a test", markdown))
-        .expect("the page reads");
+    let page = read_page("matching", markdown);
     assert_eq!(page.name, "matching");
     assert_eq!(page.title, "Matching");
     assert_eq!(page.summary, [text("How arms are chosen.")]);
@@ -572,25 +563,43 @@ fn emphasis_and_strong_nest() {
 #[test]
 fn links_point_to_urls_or_frost_paths() {
     let blocks = body(
-        "[a](https://example.com) [b](frost:std.math.pi) [`seed`] <https://example.com/auto>\n",
+        "[a](https://example.com) [b](frost:ext.fixture) [`map`] [c](frost:ext.fixture#links) <https://example.com/auto>\n\n## Links\n",
     );
-    let link = |target: LinkTarget, text: Vec<Inline>| Inline::Link { target, text };
-    let url = |url: &str| LinkTarget::Url {
+    let link = |target: Link, text: Vec<Inline>| Inline::Link { target, text };
+    let url = |url: &str| Link::Url {
         url: url.to_string(),
     };
-    let frost = |path: &str| LinkTarget::Frost {
+    let frost = |path: &str, target: Target| Link::Frost {
         path: path.to_string(),
         disambiguator: None,
+        target: Some(target),
+    };
+    let module = Target::Document {
+        document: extension("fixture"),
+    };
+    let map = Target::Entry {
+        document: DocumentId::Globals,
+        path: "map".to_string(),
+    };
+    let section = Link::Section {
+        path: "ext.fixture".to_string(),
+        section: "links".to_string(),
+        target: Some(Target::Section {
+            document: extension("fixture"),
+            name: "links".to_string(),
+        }),
     };
     assert_eq!(
-        blocks,
+        blocks[..1],
         [Block::Paragraph {
             text: vec![
                 link(url("https://example.com"), vec![text("a")]),
                 text(" "),
-                link(frost("std.math.pi"), vec![text("b")]),
+                link(frost("ext.fixture", module), vec![text("b")]),
                 text(" "),
-                link(frost("seed"), vec![code("seed")]),
+                link(frost("map", map), vec![code("map")]),
+                text(" "),
+                link(section, vec![text("c")]),
                 text(" "),
                 link(
                     url("https://example.com/auto"),
@@ -604,28 +613,65 @@ fn links_point_to_urls_or_frost_paths() {
 #[test]
 fn a_link_path_may_carry_a_disambiguator() {
     let blocks = body(
-        "[`type@u64`] [`item@u64`] [`global@map`] [the type](frost:type@u64) [`type@u64`](frost:type@u64)\n",
+        r"[`type@u64`] [`item@u64`] [`global@map`] [the type](frost:type@u64) [`type@u64`](frost:type@u64)
+
+## `u64` {.type}
+
+A type.
+
+## `u64`
+
+A constant.
+",
     );
-    let link = |target: LinkTarget, text: Vec<Inline>| Inline::Link { target, text };
-    let frost = |disambiguator: Disambiguator, path: &str| LinkTarget::Frost {
+    let link = |target: &Link, text: Inline| Inline::Link {
+        target: target.clone(),
+        text: vec![text],
+    };
+    let frost = |disambiguator: Disambiguator, path: &str, target: Target| Link::Frost {
         path: path.to_string(),
         disambiguator: Some(disambiguator),
+        target: Some(target),
     };
+    let u64_type = frost(
+        Disambiguator::Type,
+        "u64",
+        Target::Type {
+            document: extension("fixture"),
+            name: "u64".to_string(),
+        },
+    );
+    let u64_item = frost(
+        Disambiguator::Item,
+        "u64",
+        Target::Entry {
+            document: extension("fixture"),
+            path: "u64".to_string(),
+        },
+    );
+    let map = frost(
+        Disambiguator::Global,
+        "map",
+        Target::Entry {
+            document: DocumentId::Globals,
+            path: "map".to_string(),
+        },
+    );
     assert_eq!(
-        blocks,
+        blocks[..1],
         [Block::Paragraph {
             text: vec![
                 // A shortcut shows its bare path.
-                link(frost(Disambiguator::Type, "u64"), vec![code("u64")]),
+                link(&u64_type, code("u64")),
                 text(" "),
-                link(frost(Disambiguator::Item, "u64"), vec![code("u64")]),
+                link(&u64_item, code("u64")),
                 text(" "),
-                link(frost(Disambiguator::Global, "map"), vec![code("map")]),
+                link(&map, code("map")),
                 text(" "),
                 // Any other link keeps the text it was given.
-                link(frost(Disambiguator::Type, "u64"), vec![text("the type")]),
+                link(&u64_type, text("the type")),
                 text(" "),
-                link(frost(Disambiguator::Type, "u64"), vec![code("type@u64")]),
+                link(&u64_type, code("type@u64")),
             ],
         }]
     );

@@ -3,14 +3,13 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use frostlang::docs::MarkdownOrigin;
 use frostlang::{MarkdownSource, is_identifier_like_and_not_keyword};
 use pulldown_cmark::{
     BrokenLink, CodeBlockKind, CowStr, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd,
 };
 
 use crate::ir::{name_from_text, section_name, split_section};
-use crate::{Alignment, Block, Disambiguator, Document, IngestError, Inline, ItemKind, LinkTarget};
+use crate::{Alignment, Block, Disambiguator, Document, Inline, ItemKind, Link, Problem};
 use crate::{expect, signature};
 
 /// The scheme of a link to something documented in Frost's documentation.
@@ -60,19 +59,23 @@ impl HeadingMark {
     }
 }
 
+/// The result of reading, failing with [`Problem::NotIncluded`] or [`Problem::Invalid`].
+type IngestResult<T> = Result<T, Problem>;
+
 impl Document {
     /// Reads a document of a module's documentation (its own, or a namespace's) from the Markdown of `docs`.
-    pub fn read_module(docs: &MarkdownSource) -> Result<Self, IngestError> {
+    /// Its Frost links have no targets.
+    pub(crate) fn read_module(docs: &MarkdownSource) -> IngestResult<Self> {
         Self::read(docs, Context::Module)
     }
 
     /// Reads a page, about the language or a host's own, from the Markdown of `docs`,
     /// as [`read_module`](Self::read_module) reads a module's document, except that a page documents no entries or types.
-    pub fn read_page(docs: &MarkdownSource) -> Result<Self, IngestError> {
+    pub(crate) fn read_page(docs: &MarkdownSource) -> IngestResult<Self> {
         Self::read(docs, Context::Page)
     }
 
-    fn read(docs: &MarkdownSource, context: Context) -> Result<Self, IngestError> {
+    fn read(docs: &MarkdownSource, context: Context) -> IngestResult<Self> {
         let (title, summary, body) = read_document(docs, context)?;
         Ok(Self {
             name: docs.name().to_string(),
@@ -99,13 +102,9 @@ enum Context {
 /// A document's title, summary, and body.
 type DocumentParts = (String, Vec<Inline>, Vec<Block>);
 
-fn read_document(docs: &MarkdownSource, context: Context) -> Result<DocumentParts, IngestError> {
-    let Some(markdown) = docs.markdown() else {
-        return Err(IngestError::NotIncluded {
-            origin: docs.origin().clone(),
-        });
-    };
-    Reader::new(markdown, docs.origin())?.document(context)
+fn read_document(docs: &MarkdownSource, context: Context) -> IngestResult<DocumentParts> {
+    let markdown = docs.markdown().ok_or(Problem::NotIncluded)?;
+    Reader::new(markdown)?.document(context)
 }
 
 /// Resolves a shortcut link whose label is a code span, as in ``[`random.seed`]``, as a Frost link to that path.
@@ -125,7 +124,6 @@ struct Reader<'a> {
     events: Vec<(Event<'a>, Range<usize>)>,
     next: usize,
     markdown: &'a str,
-    origin: &'a MarkdownOrigin,
     /// The paths of the entries read so far, each documented once.
     entry_paths: HashSet<String>,
     /// The names of the types read so far, each documented once.
@@ -134,10 +132,8 @@ struct Reader<'a> {
     section_names: HashSet<String>,
 }
 
-type IngestResult<T> = Result<T, IngestError>;
-
 impl<'a> Reader<'a> {
-    fn new(markdown: &'a str, origin: &'a MarkdownOrigin) -> IngestResult<Self> {
+    fn new(markdown: &'a str) -> IngestResult<Self> {
         // Footnotes are parsed only to be rejected: unparsed, their syntax would read as links.
         let options =
             Options::ENABLE_TABLES | Options::ENABLE_HEADING_ATTRIBUTES | Options::ENABLE_FOOTNOTES;
@@ -146,7 +142,6 @@ impl<'a> Reader<'a> {
             events: Vec::new(),
             next: 0,
             markdown,
-            origin,
             entry_paths: HashSet::new(),
             type_names: HashSet::new(),
             section_names: HashSet::new(),
@@ -212,11 +207,10 @@ impl<'a> Reader<'a> {
             .map_or(self.markdown.len(), |(_, range)| range.start)
     }
 
-    fn error(&self, offset: usize, message: impl Into<String>) -> IngestError {
+    fn error(&self, offset: usize, message: impl Into<String>) -> Problem {
         let before = &self.markdown[..offset];
         let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
-        IngestError::Invalid {
-            origin: self.origin.clone(),
+        Problem::Invalid {
             line: to_u32(before.matches('\n').count() + 1),
             column: to_u32(before[line_start..].chars().count() + 1),
             message: message.into(),
@@ -784,7 +778,7 @@ impl<'a> Reader<'a> {
         }
         let Some(written) = destination.strip_prefix(FROST_SCHEME) else {
             return Ok(Inline::Link {
-                target: LinkTarget::Url {
+                target: Link::Url {
                     url: destination.to_string(),
                 },
                 text: self.inlines(TagEnd::Link)?,
@@ -803,9 +797,10 @@ impl<'a> Reader<'a> {
         if let Some(section) = section {
             self.check_section_link(offset, link_type, disambiguator, path, section)?;
             return Ok(Inline::Link {
-                target: LinkTarget::Section {
+                target: Link::Section {
                     path: path.to_string(),
                     section: section.to_string(),
+                    target: None,
                 },
                 text: self.inlines(TagEnd::Link)?,
             });
@@ -822,9 +817,10 @@ impl<'a> Reader<'a> {
             *code = path.to_string();
         }
         Ok(Inline::Link {
-            target: LinkTarget::Frost {
+            target: Link::Frost {
                 path: path.to_string(),
                 disambiguator,
+                target: None,
             },
             text,
         })
@@ -873,7 +869,7 @@ impl<'a> Reader<'a> {
     }
 
     /// The error for a construct the documentation format has no place for.
-    fn unsupported(&self, offset: usize, event: &Event<'_>) -> IngestError {
+    fn unsupported(&self, offset: usize, event: &Event<'_>) -> Problem {
         let construct = match event {
             Event::Html(_) | Event::InlineHtml(_) | Event::Start(Tag::HtmlBlock) => "raw HTML",
             Event::Start(Tag::Image { .. }) => "an image",

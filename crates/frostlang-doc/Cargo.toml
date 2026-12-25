@@ -15,7 +15,6 @@ frostlang-parse = { workspace = true }
 # command-line tool.
 pulldown-cmark = { version = "0.13", default-features = false }
 serde = { version = "1", features = ["derive"] }
-thiserror = "2"
 
 [dev-dependencies]
 # To build the mdbook backend's output with an unmodified mdbook. No defaults: they are its server and file watcher.
