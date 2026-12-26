@@ -1,4 +1,4 @@
-# Encoding
+# std.encoding
 
 The `std.encoding` module converts values to and from encoded forms:
 Ints in any base from 2 to 36, numbers with a fixed number of decimal places,

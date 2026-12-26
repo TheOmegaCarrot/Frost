@@ -1,4 +1,4 @@
-# Formats
+# ext.formats
 
 The `ext.formats` extension turns values into data formats and back: JSON, YAML, TOML, CBOR, and MessagePack.
 It is for reading and writing configuration and data files, and for exchanging data with other programs.

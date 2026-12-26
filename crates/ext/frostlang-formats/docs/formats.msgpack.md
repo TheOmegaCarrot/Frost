@@ -1,4 +1,4 @@
-# MessagePack
+# ext.formats.msgpack
 
 The `msgpack` module of [`ext.formats`] encodes values as [MessagePack](https://msgpack.org/) data and decodes MessagePack data back into values.
 MessagePack is a compact binary format for exchanging data.

@@ -1,4 +1,4 @@
-# Bits
+# std.bits
 
 The `std.bits` module works with an Int as a row of 64 bits rather than as a number.
 It has bitwise logic, shifts and rotations, bit counts, and arithmetic that wraps around instead of raising an error on overflow.

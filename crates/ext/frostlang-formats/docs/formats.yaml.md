@@ -1,4 +1,4 @@
-# YAML
+# ext.formats.yaml
 
 The `ext.formats.yaml` module decodes YAML text into values and encodes values as YAML text.
 [YAML](https://yaml.org) is a text format often used for configuration files.

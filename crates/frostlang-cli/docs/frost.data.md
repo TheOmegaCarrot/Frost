@@ -58,7 +58,7 @@ To find a document by its id:
 ```frost illustrative
 def math = docs.documents @ find($($.document == {kind: 'module', path: 'std.math'}))
 
-math.content.title   # 'Math'
+math.content.title   # 'std.math'
 ```
 
 ### Document content

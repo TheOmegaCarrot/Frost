@@ -1,4 +1,4 @@
-# Time
+# std.time
 
 The `std.time` module converts between Int microseconds, Frost's one unit of time, and everyday units such as seconds and days.
 It does not read the clock.

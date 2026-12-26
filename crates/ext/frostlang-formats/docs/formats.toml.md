@@ -1,4 +1,4 @@
-# TOML
+# ext.formats.toml
 
 The `ext.formats.toml` module reads and writes [TOML](https://toml.io) 1.1, a text format often used for configuration files.
 It is part of the [`ext.formats`] extension:

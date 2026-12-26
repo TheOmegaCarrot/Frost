@@ -139,7 +139,7 @@ fn fixture_set() -> DocSet {
 
 /// The fixture's book.
 fn fixture_book() -> Book {
-    render(&fixture_set(), "Fixture", PROGRAM)
+    render(&fixture_set(), PROGRAM)
 }
 
 /// The book's file at `path`.
@@ -316,7 +316,7 @@ To [the page](frost:lang.{page}).
     let set = set_with_extension(ModuleMarkdown::new(MarkdownSource::new(
         "linking", "a test", markdown,
     )));
-    let book = render(&set, "Linking", PROGRAM);
+    let book = render(&set, PROGRAM);
     let expected = format!("[the page](../lang/{}.md)", page.replace('.', "/"));
     let linking = file(&book, "src/ext/linking.md");
     assert!(
@@ -334,7 +334,7 @@ To [the globals](frost:lang.globals).
     let set = set_with_extension(ModuleMarkdown::new(MarkdownSource::new(
         "linking", "a test", markdown,
     )));
-    let book = render(&set, "Linking", PROGRAM);
+    let book = render(&set, PROGRAM);
     let linking = file(&book, "src/ext/linking.md");
     assert!(
         linking.contains("[the globals](../globals.md)"),
@@ -375,7 +375,7 @@ The degrees in a full turn.
     let set = set_with_extension(ModuleMarkdown::new(MarkdownSource::new(
         "kinds", "a test", markdown,
     )));
-    let book = render(&set, "Kinds", PROGRAM);
+    let book = render(&set, PROGRAM);
     let page = file(&book, "src/ext/kinds.md");
     let headings: Vec<&str> = page
         .lines()
@@ -408,7 +408,7 @@ To [the rule](frost:lang.{page}#{name}).
     let set = set_with_extension(ModuleMarkdown::new(MarkdownSource::new(
         "linking", "a test", markdown,
     )));
-    let book = render(&set, "Linking", PROGRAM);
+    let book = render(&set, PROGRAM);
     let page_file = format!("lang/{}.md", page.replace('.', "/"));
     let expected = format!("[the rule](../{page_file}#section.{name})");
     let linking = file(&book, "src/ext/linking.md");
@@ -437,7 +437,7 @@ fn linked_page(linked_markdown: &str, linking_markdown: &str) -> String {
             linking_markdown.to_string(),
         )]);
     let set = DocSet::build(&input).unwrap_or_else(|error| panic!("the set builds: {error}"));
-    file(&render(&set, "Linked", PROGRAM), "src/ext/linked.md").to_string()
+    file(&render(&set, PROGRAM), "src/ext/linked.md").to_string()
 }
 
 #[test]
@@ -577,7 +577,7 @@ A generator, [this one](frost:ext.linked.rng).
 #[test]
 fn a_global_is_named_as_a_referrer_by_its_bare_name() {
     let set = DocSet::build(&DocSetInput::new()).expect("the core's documentation builds");
-    let book = render(&set, "Core", PROGRAM);
+    let book = render(&set, PROGRAM);
     // `filter` is chosen for being a global that others refer to.
     let filter = Target::Entry {
         document: DocumentId::Globals,
@@ -614,7 +614,7 @@ fn a_global_is_named_as_a_referrer_by_its_bare_name() {
 #[test]
 fn the_globals_document_is_named_as_a_referrer_by_a_path_of_the_language_reference() {
     let set = DocSet::build(&DocSetInput::new()).expect("the core's documentation builds");
-    let book = render(&set, "Core", PROGRAM);
+    let book = render(&set, PROGRAM);
     let globals = Target::Document {
         document: DocumentId::Globals,
     };
@@ -660,7 +660,7 @@ fn the_host_s_pages_are_a_part_headed_by_the_program_after_the_language_referenc
         .with_extension(geometry_docs())
         .with_host_pages(host_pages());
     let set = DocSet::build(&input).expect("the set builds");
-    let book = render(&set, "Fixture", "my-program");
+    let book = render(&set, "my-program");
     let summary = file(&book, "src/SUMMARY.md");
     assert_eq!(
         part_headings(summary),
@@ -689,16 +689,11 @@ fn the_host_s_pages_are_a_part_headed_by_the_program_after_the_language_referenc
         .join("\n"),
         "each page is listed in order, under `program/`, a page under another nested under it"
     );
-    let configuration = file(&book, "book.toml");
-    assert!(
-        configuration.contains("\"Fixture\""),
-        "the book keeps its own title: {configuration}"
-    );
 }
 
 #[test]
 fn the_program_s_name_heading_its_part_is_escaped() {
-    let book = render(&fixture_set(), "Fixture", "*not emphasis*");
+    let book = render(&fixture_set(), "*not emphasis*");
     let summary = file(&book, "src/SUMMARY.md");
     assert!(
         summary.contains("# \\*not emphasis\\*\n"),
@@ -711,11 +706,7 @@ fn a_book_without_host_pages_has_no_program_part() {
     let input = stdlib_input()
         .with_extension(geometry_docs())
         .with_extension(survey_docs());
-    let book = render(
-        &DocSet::build(&input).expect("the set builds"),
-        "Fixture",
-        "unused",
-    );
+    let book = render(&DocSet::build(&input).expect("the set builds"), "unused");
     let summary = file(&book, "src/SUMMARY.md");
     assert!(
         !summary.contains("unused") && !summary.contains("](program/"),
@@ -758,24 +749,73 @@ fn a_host_page_and_a_component_of_one_name_each_have_a_page() {
 }
 
 #[test]
-fn the_book_s_title_reads_back_from_its_configuration() {
-    let set = DocSet::build(&DocSetInput::new()).expect("the core's documentation builds");
-    for title in [
-        "Plain",
-        r#"Quote " and backslash \"#,
-        "Tab\t, newline\n, and delete\u{7f}",
-        "Non-ASCII: \u{e9}t\u{e9}",
-    ] {
-        let book = render(&set, title, PROGRAM);
-        let toml: toml::Table = file(&book, "book.toml")
-            .parse()
-            .unwrap_or_else(|error| panic!("the configuration for {title:?} is TOML: {error}"));
-        assert_eq!(
-            toml["book"]["title"].as_str(),
-            Some(title),
-            "the title reads back as written"
-        );
-    }
+fn the_book_is_titled_for_the_language_and_sets_smart_punctuation() {
+    let book = fixture_book();
+    let toml: toml::Table = file(&book, "book.toml")
+        .parse()
+        .unwrap_or_else(|error| panic!("the configuration is TOML: {error}"));
+    assert_eq!(
+        toml["book"]["title"].as_str(),
+        Some("Frost"),
+        "the title is the language's, not the program's: {toml}"
+    );
+    assert_eq!(
+        toml["output"]["html"]["smart-punctuation"].as_bool(),
+        Some(true),
+        "smart punctuation is on, whatever mdbook's default: {toml}"
+    );
+}
+
+#[test]
+fn the_contents_list_a_page_without_the_title_it_is_nested_under() {
+    // `roads` follows deeper and sibling pages, which are not its parents.
+    // The last two: a title of its own, and one beginning like its parent's without naming something within it.
+    let atlas = ModuleMarkdown::new(titled("atlas", "ext.atlas", &[]))
+        .with_namespace(titled("atlas.land", "ext.atlas.land", &[]))
+        .with_namespace(titled("atlas.land.plots", "ext.atlas.land.plots", &[]))
+        .with_namespace(titled("atlas.roads", "ext.atlas.roads", &[]))
+        .with_namespace(titled("atlas.sea", "The sea", &[]))
+        .with_namespace(titled("atlas.sky", "ext.atlases", &[]));
+    let input = stdlib_input().with_extension(atlas).with_host_pages([
+        titled("tool", "tool", &[]),
+        titled("tool.run", "tool.run", &[]),
+    ]);
+    let set = DocSet::build(&input).unwrap_or_else(|error| panic!("the set builds: {error}"));
+    let book = render(&set, PROGRAM);
+    let summary = file(&book, "src/SUMMARY.md");
+    let (_, extensions) = summary
+        .split_once("# Extensions\n")
+        .expect("the contents have the extensions' part");
+    assert_eq!(
+        extensions.trim(),
+        [
+            "- [atlas](ext/atlas.md)",
+            "    - [land](ext/atlas/land.md)",
+            "        - [plots](ext/atlas/land/plots.md)",
+            "    - [roads](ext/atlas/roads.md)",
+            "    - [The sea](ext/atlas/sea.md)",
+            "    - [ext.atlases](ext/atlas/sky.md)",
+        ]
+        .join("\n"),
+        "a title is shortened by its nearest parent's, or by `ext` under the extensions' heading, only where it is within it"
+    );
+    assert!(
+        summary.contains("\n- [math](std/math.md)\n"),
+        "a standard library module is listed without `std`, which the heading tells: {summary}"
+    );
+    assert!(
+        file(&book, "src/std/math.md").starts_with("# std.math\n"),
+        "the module's page keeps its whole title"
+    );
+    assert!(
+        summary.contains("- [tool](program/tool.md)\n    - [run](program/tool/run.md)\n"),
+        "a page under a page is shortened alike: {summary}"
+    );
+    let plots = file(&book, "src/ext/atlas/land/plots.md");
+    assert!(
+        plots.starts_with("# ext.atlas.land.plots\n"),
+        "the page itself keeps its whole title: {plots}"
+    );
 }
 
 /// Collects every event at the level of a warning or above.
@@ -964,7 +1004,7 @@ fn documents_whose_names_a_filesystem_or_mdbook_may_confuse_each_have_a_page() {
             titled("README.Notes", "Page under a readme", &["host.README"]),
         ]);
     let set = DocSet::build(&input).unwrap_or_else(|error| panic!("the set builds: {error}"));
-    let book = render(&set, "Confusable", PROGRAM);
+    let book = render(&set, PROGRAM);
 
     let ignoring_case: BTreeSet<String> = book
         .files()

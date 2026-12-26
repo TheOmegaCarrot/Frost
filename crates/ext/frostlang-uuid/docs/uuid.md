@@ -1,4 +1,4 @@
-# Uuid
+# ext.uuid
 
 The `ext.uuid` module makes unique IDs and reads them: UUIDs, as RFC 9562 defines them, and ULIDs.
 It is an extension, which a host installs; the `frost` command installs every first-party extension.

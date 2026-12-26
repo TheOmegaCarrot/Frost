@@ -1,4 +1,4 @@
-# U64
+# ext.formats.u64
 
 The `ext.formats.u64` module handles unsigned 64-bit integers, which CBOR and MessagePack data can hold.
 Such an integer decodes to an Int if it is at most `9223372036854775807`, the greatest Int,

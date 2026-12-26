@@ -1,4 +1,4 @@
-# OS
+# std.os
 
 The `std.os` module connects a script to the world outside it: environment variables, the process and the system it runs on, the clock, other programs, and the standard input, output, and error streams.
 

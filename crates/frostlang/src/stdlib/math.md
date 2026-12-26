@@ -1,4 +1,4 @@
-# Math
+# std.math
 
 The `std.math` module holds numeric functions: rounding, powers and roots, logarithms,
 trigonometry, and a few more, along with constants such as pi.

@@ -1,4 +1,4 @@
-# String
+# std.string
 
 The `std.string` module adds text functions to the ones the globals provide:
 finding and counting substrings, removing a prefix or suffix, taking a String apart into characters and code points,

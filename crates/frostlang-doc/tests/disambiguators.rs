@@ -726,7 +726,7 @@ fn the_book_links_a_disambiguated_link_to_its_target_showing_the_bare_path() {
 To [`type@double`] and [`item@double`].
 "
     );
-    let book = frostlang_doc::mdbook::render(&geometry::set(&more), "Geometry", "geometry");
+    let book = frostlang_doc::mdbook::render(&geometry::set(&more), "geometry");
     let page = page(&book, "src/ext/geometry.md");
     assert!(
         page.contains("To [`double`](#type.double) and [`double`](#item.double)."),
@@ -742,7 +742,7 @@ fn the_book_links_item_to_a_namespace_s_own_page() {
 To [`item@units`] and [`type@units`].
 ",
     );
-    let book = frostlang_doc::mdbook::render(&set_of(docs), "Geometry", "geometry");
+    let book = frostlang_doc::mdbook::render(&set_of(docs), "geometry");
     let page = page(&book, "src/ext/geometry.md");
     assert!(
         page.contains("To [`units`](geometry/units.md) and [`units`](#type.units)."),

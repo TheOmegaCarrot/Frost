@@ -1000,7 +1000,7 @@ fn a_book_shows_a_signature_as_plain_code() {
         &["calls.gather(first)", "calls.gather(first, ...more)"],
     )));
     let set = DocSet::build(&DocSetInput::new().with_extension(docs)).expect("the set builds");
-    let book = mdbook::render(&set, "Calls", "calls");
+    let book = mdbook::render(&set, "calls");
     let (_, page) = book
         .files()
         .find(|(path, _)| *path == "src/ext/calls.md")

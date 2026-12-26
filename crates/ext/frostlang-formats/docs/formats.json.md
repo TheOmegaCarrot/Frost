@@ -1,4 +1,4 @@
-# JSON
+# ext.formats.json
 
 The `ext.formats.json` module encodes values as JSON text and decodes JSON text back into values,
 following [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259).

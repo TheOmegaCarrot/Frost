@@ -1,4 +1,4 @@
-# Datetime
+# ext.datetime
 
 The `ext.datetime` module works with dates, times, and time zones.
 It turns instants into calendar dates and times and back, reads and writes them as text, and reads and writes durations as text.

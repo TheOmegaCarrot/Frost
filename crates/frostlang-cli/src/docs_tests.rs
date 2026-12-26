@@ -3,6 +3,7 @@
 //! White-box: the crate is a binary alone, so a test outside it cannot reach its documentation or its importer.
 
 use frostlang::MarkdownSource;
+use frostlang_doc::{DocSet, DocumentId};
 
 use crate::{doc_set_input, host_pages, importer};
 
@@ -34,6 +35,26 @@ fn frost_documents_exactly_the_extensions_it_installs() {
         documented, installed,
         "the importer and the documentation are made from one list"
     );
+}
+
+#[test]
+fn each_module_s_and_namespace_s_document_is_titled_by_its_path() {
+    let set = DocSet::build(&doc_set_input()).unwrap_or_else(|error| panic!("{error}"));
+    let titled: Vec<(String, &str)> = set
+        .documents()
+        .filter_map(|(document, content)| {
+            let path = match document {
+                DocumentId::Module { path } => path.clone(),
+                DocumentId::Namespace { module, namespace } => format!("{module}.{namespace}"),
+                DocumentId::Globals | DocumentId::Page { .. } => return None,
+            };
+            Some((path, content.title.as_str()))
+        })
+        .collect();
+    assert!(!titled.is_empty(), "`frost` documents modules");
+    for (path, title) in titled {
+        assert_eq!(title, path, "the heading of the documentation of `{path}`");
+    }
 }
 
 #[test]

@@ -1,4 +1,4 @@
-# Random
+# std.random
 
 The `std.random` module draws pseudo-random values:
 Ints and Floats in a range, Bools, elements chosen from an Array, samples, and shuffled Arrays.

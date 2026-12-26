@@ -504,7 +504,7 @@ fn a_host_page_named_after_a_core_page_is_its_own_page() {
         "`{to_language}` is the core's page"
     );
 
-    let book = render(&set, "Names", "program");
+    let book = render(&set, "program");
     let path = name.replace('.', "/");
     for written in [
         format!("src/program/{path}.md"),

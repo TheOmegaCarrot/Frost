@@ -2574,8 +2574,8 @@ fn docs_writes_the_book_of_what_with_docs_gives() {
     let configuration =
         fs::read_to_string(output.join("book.toml")).expect("the book has a configuration");
     assert!(
-        configuration.contains("greeter"),
-        "the book is titled for the driver: {configuration}"
+        configuration.contains("title = \"Frost\""),
+        "the book is titled for the language, not for the program embedding it: {configuration}"
     );
 }
 

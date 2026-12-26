@@ -1,4 +1,4 @@
-# Regex
+# std.regex
 
 The `std.regex` module matches, replaces, splits, and scans text by regular expression.
 

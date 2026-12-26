@@ -1,4 +1,4 @@
-# Argparse
+# ext.argparse
 
 The `ext.argparse` module reads a script's command line: its flags, options, positional arguments, and subcommands.
 A script describes the command line it takes in a Map, its spec, and [`parse`] checks what the user typed against it and generates help from it.

@@ -1,4 +1,4 @@
-# Sqlite
+# ext.sqlite
 
 The `ext.sqlite` module works with SQLite databases: it opens a database, in a file or in memory, runs SQL on it, and reads the rows back as Maps.
 It is an extension, which a host installs; the `frost` command installs every first-party extension.

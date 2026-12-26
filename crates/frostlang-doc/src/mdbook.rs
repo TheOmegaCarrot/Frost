@@ -41,13 +41,17 @@ impl Book {
     }
 }
 
-/// `set` as the source of a book titled `title`, which an unmodified mdbook builds as it is:
+/// `set` as the source of a book titled `Frost`, which an unmodified mdbook builds as it is:
 /// `book.toml`, and under `src`, `SUMMARY.md` and a page for each document of the set.
 ///
 /// The table of contents lists the introduction, the language's reference with the globals last,
 /// the host's own pages under the heading `program`, the standard library, the extensions, and the host's components,
 /// leaving out any with no pages.
 /// `program` names the program the host's pages are about; with none, it is unused.
+/// Each page is listed by its title.
+/// Where that begins with its parent page's title and a `.`, the table of contents leaves that part out:
+/// `ext.formats.json` is listed under `ext.formats` as `json`.
+/// So too `std.` among the standard library and `ext.` among the extensions, whose headings say as much.
 ///
 /// The pages are laid out by what they document:
 /// `intro/` and `lang/` hold the pages about the language, as `lang/overview.md`, and `globals.md` the globals;
@@ -68,9 +72,9 @@ impl Book {
 /// Each entry, type, and page names what links to it, from [`DocSet::references`]:
 /// an entry or a type in a paragraph before any heading within it, and a page in a last section, `Referenced by`.
 /// A link to a section counts as one to its page, and nothing is said to refer to itself.
-pub fn render(set: &DocSet, title: &str, program: &str) -> Book {
+pub fn render(set: &DocSet, program: &str) -> Book {
     let mut files = BTreeMap::new();
-    files.insert("book.toml".to_string(), book_toml(title));
+    files.insert("book.toml".to_string(), BOOK_TOML.to_string());
     files.insert("src/SUMMARY.md".to_string(), summary(set, program));
     for (document, content) in set.documents() {
         let file = page_file(document);
@@ -132,37 +136,23 @@ fn section_anchor(name: &str) -> String {
     format!("section.{name}")
 }
 
-/// The book's configuration, naming its title, and turning off mdbook's default preprocessors, `links` and `index`.
+/// The book's configuration.
+///
+/// The title is the language's, whatever program embeds it: that is what the book documents.
+/// mdbook's default preprocessors, `links` and `index`, are off:
 /// `links` would follow the directives a page shows, even in code, as `{{#include file}}`;
 /// `index` would make a page named `readme`, in any case, its directory's `index`, breaking links to it.
-// TODO: mdbook's `smart-punctuation`, on by default, rewrites quotes, `...`, and `--` in prose;
-// whether to set `[output.html] smart-punctuation = false` waits for real content (FROST-6.6).
-fn book_toml(title: &str) -> String {
-    format!(
-        r"[book]
-title = {}
+/// Smart punctuation, which in prose curls quotes and makes `...` an ellipsis and `--` a dash,
+/// is mdbook's default, stated so as not to depend on that.
+const BOOK_TOML: &str = r#"[book]
+title = "Frost"
 
 [build]
 use-default-preprocessors = false
-",
-        toml_string(title)
-    )
-}
 
-/// `text` as a TOML basic string.
-fn toml_string(text: &str) -> String {
-    let mut quoted = String::from('"');
-    for c in text.chars() {
-        match c {
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            c if c.is_control() => quoted.push_str(&format!("\\u{:04X}", u32::from(c))),
-            c => quoted.push(c),
-        }
-    }
-    quoted.push('"');
-    quoted
-}
+[output.html]
+smart-punctuation = true
+"#;
 
 /// The path of `document`'s page, within the book's `src` directory: no other document's, even ignoring case.
 fn page_file(document: &DocumentId) -> String {
@@ -291,6 +281,17 @@ impl Part {
             Self::Host => "Host",
         }
     }
+
+    /// What the path of every module in this part begins with, before a `.`, which its heading already tells the reader.
+    fn root(self) -> Option<&'static str> {
+        match self {
+            Self::Std => Some("std"),
+            Self::Ext => Some("ext"),
+            Self::Introduction | Self::Language | Self::Globals | Self::Program | Self::Host => {
+                None
+            }
+        }
+    }
 }
 
 /// The book's table of contents: under a heading for each part, a link to each of its pages,
@@ -304,14 +305,21 @@ fn summary(set: &DocSet, program: &str) -> String {
         }
     }
     let mut parts: BTreeMap<Part, Vec<String>> = BTreeMap::new();
+    // The title of each page the current one is nested under, outermost first.
+    let mut ancestors: Vec<&str> = Vec::new();
     for (document, content) in set.documents() {
+        let part = Part::of(document);
+        let depth = depth(document, &namespaces);
+        ancestors.truncate(depth);
+        let parent = ancestors.last().copied().or(part.root());
         let item = format!(
             "{}- [{}]({})",
-            "    ".repeat(depth(document, &namespaces)),
-            emit::link_text(&content.title),
+            "    ".repeat(depth),
+            emit::link_text(title_under(parent, &content.title)),
             page_file(document)
         );
-        parts.entry(Part::of(document)).or_default().push(item);
+        parts.entry(part).or_default().push(item);
+        ancestors.push(&content.title);
     }
     let mut headed: BTreeMap<Part, Vec<String>> = BTreeMap::new();
     for (part, items) in parts {
@@ -323,6 +331,14 @@ fn summary(set: &DocSet, program: &str) -> String {
         summary.push_str(&format!("\n# {title}\n\n{}\n", items.join("\n")));
     }
     summary
+}
+
+/// `title` as the table of contents lists it under `parent`, a page's title or a part's root, if any:
+/// without `parent` and a `.`, where it begins with them, as `json` for `ext.formats.json` under `ext.formats`.
+fn title_under<'a>(parent: Option<&str>, title: &'a str) -> &'a str {
+    parent
+        .and_then(|parent| title.strip_prefix(parent)?.strip_prefix('.'))
+        .unwrap_or(title)
 }
 
 /// How deeply the table of contents nests `document`'s entry: under its parent page, or under its module and any namespace holding it.

@@ -1,4 +1,4 @@
-# Fs
+# std.fs
 
 The `std.fs` module works with files and directories: reading and writing files, taking paths apart, finding files, and copying, moving, and removing them.
 

@@ -117,9 +117,9 @@ impl Driver {
         self
     }
 
-    /// Set the name shown in help and usage messages, and the title of the
-    /// book the `docs` subcommand writes, where it also heads the part
-    /// holding the host's pages (see [`with_docs`](Self::with_docs)).
+    /// Set the name shown in help and usage messages. In the book the `docs`
+    /// subcommand writes, it heads the part holding the host's pages (see
+    /// [`with_docs`](Self::with_docs)).
     pub fn with_name(mut self, name: impl Into<String>) -> Self {
         self.name = name.into();
         self
@@ -352,7 +352,7 @@ impl Driver {
     }
 
     /// Writes the documentation [`with_docs`](Self::with_docs) gives to `output` in `format`:
-    /// as a book titled by the program's name, into the directory `output`, or as a Frost module, to the file `output`.
+    /// as a book, into the directory `output`, or as a Frost module, to the file `output`.
     #[cfg(feature = "docs")]
     fn write_docs(&self, format: DocsFormat, output: &Path, stderr: &mut dyn Write) -> Exit {
         let set = match frostlang_doc::DocSet::build(&(self.docs.0)()) {
@@ -363,9 +363,7 @@ impl Driver {
             }
         };
         let written = match format {
-            DocsFormat::Book => {
-                frostlang_doc::mdbook::render(&set, &self.name, &self.name).write_to(output)
-            }
+            DocsFormat::Book => frostlang_doc::mdbook::render(&set, &self.name).write_to(output),
             DocsFormat::Frost => fs::write(output, frostlang_doc::frost_module::render(&set)),
         };
         match written {

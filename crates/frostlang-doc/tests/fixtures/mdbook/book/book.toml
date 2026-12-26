@@ -1,5 +1,8 @@
 [book]
-title = "Fixture"
+title = "Frost"
 
 [build]
 use-default-preprocessors = false
+
+[output.html]
+smart-punctuation = true

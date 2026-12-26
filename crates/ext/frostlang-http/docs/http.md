@@ -1,4 +1,4 @@
-# Http
+# ext.http
 
 The `ext.http` module makes HTTP and HTTPS requests: calling web APIs, sending data, and downloading files.
 It is an extension, which a host installs; the `frost` command installs every first-party extension.

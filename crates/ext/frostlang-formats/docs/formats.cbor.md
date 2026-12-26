@@ -1,4 +1,4 @@
-# CBOR
+# ext.formats.cbor
 
 The `cbor` module of [`ext.formats`] encodes values as CBOR data and decodes CBOR data back into values.
 CBOR, the Concise Binary Object Representation ([RFC 8949](https://www.rfc-editor.org/rfc/rfc8949)),
